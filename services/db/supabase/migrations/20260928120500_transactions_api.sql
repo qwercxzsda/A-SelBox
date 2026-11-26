@@ -36,6 +36,7 @@ language plpgsql stable security definer set search_path = '' as $$
 declare
     filter private.transaction_filter;
     unknown jsonb;
+    statuses constant text[] := array['APPLIED', 'MISSING_FEE', 'NOT_APPLICABLE'];
 begin
     if p_filter is null or jsonb_typeof(p_filter) <> 'object' then
         raise exception 'The filter must be a JSON object' using errcode = '22023';
@@ -63,10 +64,11 @@ begin
     perform private.validate_selection(filter.company_ids);
     perform private.validate_selection(filter.fee_statuses);
     perform private.validate_selection(filter.amazon_ids);
-    if not filter.fee_statuses <@ array['APPLIED', 'MISSING_FEE', 'NOT_APPLICABLE'] then
+    if not filter.fee_statuses <@ statuses then
         raise exception 'Invalid fee status' using errcode = '22023';
     end if;
-    filter.fee_statuses := nullif(filter.fee_statuses, '{}');
+    filter.fee_statuses := case when not filter.fee_statuses @> statuses
+        then nullif(filter.fee_statuses, '{}') end;
     filter.amazon_ids := nullif(filter.amazon_ids, '{}');
     filter.selbox := nullif(filter.selbox, false);
     perform private.validate_selection(filter.skus);
@@ -94,6 +96,19 @@ begin
 end;
 $$;
 
+-- The fee status of an amount, from its fee base and the fee period that covers it. Both
+-- period tests are written for the planner. The plain `is null` lets it read a missing
+-- rate as an anti-join. `is true` around the applied test keeps it from turning the left
+-- join to the fee periods into an inner join, so a page in date order still walks the
+-- posting-time index and stops at its last row.
+create function private.matches_fee_status(
+    p_statuses text[], p_has_fee_base boolean, p_fee_period_id uuid
+) returns boolean language sql immutable parallel safe
+return p_statuses is null
+or (not p_has_fee_base and 'NOT_APPLICABLE' = any(p_statuses))
+or (p_has_fee_base and (p_fee_period_id is not null) is true and 'APPLIED' = any(p_statuses))
+or (p_has_fee_base and p_fee_period_id is null and 'MISSING_FEE' = any(p_statuses));
+
 -- The one predicate of the Transactions and Raw data reads. A raw Finances row has no
 -- company and the source FINANCES.
 -- Each indexed column is compared under its own collation, in the selections and in the
@@ -103,7 +118,7 @@ $$;
 create function private.matches_transaction(
     p_filter private.transaction_filter, p_posted_at timestamptz, p_company_id uuid, p_sku text,
     p_marketplace_name text, p_source text, p_amount_type text, p_currency text,
-    p_fee_base numeric, p_fee_period_id uuid, p_reference_id text
+    p_has_fee_base boolean, p_fee_period_id uuid, p_reference_id text
 ) returns boolean language sql immutable parallel safe as $$
     select ((p_filter.company_ids is null and p_filter.selbox is null)
         or p_company_id = any(p_filter.company_ids)
@@ -118,14 +133,7 @@ create function private.matches_transaction(
         and (p_filter.sources is null or p_source = any(p_filter.sources))
         and (p_filter.amount_types is null
             or p_amount_type collate "default" = any(p_filter.amount_types))
-        -- The fee status is spelled out as conditions on the fee base and the fee period:
-        -- the planner then knows a missing rate as an anti-join and an applied fee as a join.
-        and (p_filter.fee_statuses is null
-            or (p_fee_base is null and 'NOT_APPLICABLE' = any(p_filter.fee_statuses))
-            or (p_fee_base is not null and p_fee_period_id is not null
-                and 'APPLIED' = any(p_filter.fee_statuses))
-            or (p_fee_base is not null and p_fee_period_id is null
-                and 'MISSING_FEE' = any(p_filter.fee_statuses)))
+        and private.matches_fee_status(p_filter.fee_statuses, p_has_fee_base, p_fee_period_id)
         -- Each search list is tested for values first. The planner then sees only the
         -- lists that have some, and can answer a search from the indexes of their columns.
         and case
@@ -178,21 +186,29 @@ returns table (
     from private.finances_transactions t
     join private.source_units u on u.current_version_id = t.version_id and u.source = 'FINANCES'
     join private.finances_amounts a on a.version_id = t.version_id
-    left join private.current_sku_assignments owner on a.route = 'SKU' and a.sku = owner.sku
+    -- A filter without NOT_APPLICABLE selects only amounts that have a fee base, and the
+    -- table allows a fee base on SKU amounts alone. The route then needs no test, and the
+    -- partial index on (sku, version_id) gives both join keys without a visit to the
+    -- amount row.
+    cross join lateral (select p_filter.fee_statuses is not null
+        and not ('NOT_APPLICABLE' = any(p_filter.fee_statuses)) as fees_only) selection
+    left join private.current_sku_assignments owner
+        on (selection.fees_only or a.route = 'SKU') and a.sku = owner.sku
     -- Fee periods are read only when the filter must tell an applied fee from a missing
     -- rate, that is, when it selects exactly one of the two. Otherwise the condition is a
-    -- constant false in the custom plan, the planner drops the join, and every amount with
-    -- a fee base reads as a missing rate: the filter then treats both statuses alike.
+    -- constant false in the custom plan. No period is scanned because its presence
+    -- cannot change the selection.
     left join public.sku_fee_periods p
         on p_filter.fee_statuses is not null
         and ('APPLIED' = any(p_filter.fee_statuses)) <> ('MISSING_FEE' = any(p_filter.fee_statuses))
-        and a.fee_base is not null and p.assignment_version_id = owner.assignment_version_id
+        and (selection.fees_only or a.fee_base is not null)
+        and p.assignment_version_id = owner.assignment_version_id
         and p.marketplace_name = t.marketplace_name and t.posted_date >= lower(p.valid_period)
         and (upper(p.valid_period) is null or t.posted_date < upper(p.valid_period))
-    where t.is_activity and (a.route = 'SELBOX' or (a.route = 'SKU'
-        and owner.company_id is not null))
+    where t.is_activity and case when selection.fees_only then owner.company_id is not null
+        else a.route = 'SELBOX' or (a.route = 'SKU' and owner.company_id is not null) end
         and private.matches_transaction(p_filter, t.posted_at, owner.company_id, a.sku,
-            t.marketplace_name, 'FINANCES', a.amount_type, t.currency, a.fee_base,
+            t.marketplace_name, 'FINANCES', a.amount_type, t.currency, a.fee_base is not null,
             p.assignment_version_id, null);
 $$;
 
@@ -212,7 +228,7 @@ returns table (
         d.marketplace, p_filter.amount_types) r
     where r.outcome in ('COMPANY', 'SELBOX') and private.matches_transaction(
         p_filter, r.posted_at, r.company_id, r.sku, r.marketplace_name, r.source, r.amount_type,
-        r.currency, null, null, r.reference_id);
+        r.currency, false, null, r.reference_id);
 $$;
 
 create function private.transaction_count(p_filter jsonb) returns text
@@ -286,6 +302,7 @@ declare
     filter private.transaction_filter;
     result jsonb;
     edge date;
+    fees_only boolean;
     sort_field text;
     tie_direction text;
 begin
@@ -305,11 +322,18 @@ begin
     -- (limit + offset)-th direct amount the caller can see. The whole UTC days up to that
     -- amount hold every row of the page; with fewer direct amounts the requested range does.
     if p_order_by = 'date' and p_offset < 10000 then
+        -- Without NOT_APPLICABLE every matching row has a fee base and is a direct amount.
+        -- A short page then has an exact edge too, and an empty one is the whole answer.
+        fees_only := filter.fee_statuses is not null
+            and not ('NOT_APPLICABLE' = any(filter.fee_statuses));
         execute format($edge$
-            select (m.posted_at at time zone 'UTC')::date
-            from private.direct_transaction_measures($1) m
-            order by m.posted_at %s limit 1 offset $2
-        $edge$, p_direction) into edge using filter, p_limit + p_offset - 1;
+            select (%s(page.posted_at) at time zone 'UTC')::date
+            from (select m.posted_at from private.direct_transaction_measures($1) m
+                order by m.posted_at %s limit $2 offset $3) page
+            having count(*) = $2 or $4
+        $edge$, case p_direction when 'desc' then 'min' else 'max' end, p_direction)
+        into edge using filter, p_limit, p_offset, fees_only;
+        if fees_only and edge is null then return jsonb_build_object('rows', '[]'::jsonb); end if;
         if p_direction = 'desc' then
             filter.date_from := greatest(filter.date_from, edge);
         else
@@ -323,7 +347,7 @@ begin
                 d.first_day, d.until_day, d.marketplace, ($1).amount_types
             ) c
             where private.matches_transaction($1, c.posted_at, c.company_id, c.sku,
-                c.marketplace_name, c.source, c.amount_type, c.currency, c.fee_base,
+                c.marketplace_name, c.source, c.amount_type, c.currency, c.fee_base is not null,
                 c.fee_period_id, c.reference_id)
             %5$s
         ),
@@ -380,7 +404,7 @@ begin
     end if;
     result := (
         -- Within a rate version, marketplace and local day, the exact percentage is
-        -- linear. Unpriced and account-level groups remain separate for NULL/count semantics.
+        -- linear. Groups with a fee base retain their pricing day and assignment.
         with basis as (
             select c.marketplace_name, c.currency,
                 case when p_group_by_type or p_granularity is not null then c.amount_type end
@@ -388,17 +412,16 @@ begin
                 date_trunc(p_granularity, c.posted_at at time zone 'UTC')::date as period_start,
                 case when c.fee_base is not null then c.assignment_version_id end as rate_version,
                 case when c.fee_base is not null then c.posted_date end as rate_day,
-                c.company_id is not null as owned,
                 sum(c.source_amount) as source_amount, sum(c.fee_base) as fee_base, count(*)
                     as row_count
-            from private.filtered_transaction_measures(filter) c group by 1, 2, 3, 4, 5, 6, 7
+            from private.filtered_transaction_measures(filter) c group by 1, 2, 3, 4, 5, 6
         ), totals as (
             select case when not p_group_by_type or p_granularity is not null
                 then c.marketplace_name end as marketplace_name,
                 c.currency, c.amount_type, c.period_start, sum(c.source_amount)
                     as source_amount,
                 sum(fee.amount) as fee_amount,
-                sum(case when c.owned then c.source_amount+fee.amount else 0 end) as company_amount,
+                sum(private.company_amount(c.source_amount, fee.amount, false)) as company_amount,
                 sum(c.row_count) as row_count,
                 coalesce(sum(c.row_count) filter (where fee.amount is not null), 0)
                     as known_company_count

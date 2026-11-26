@@ -216,10 +216,7 @@ test("Company combines SelBox and companies and restores both on reload", async 
   const company = "11111111-1111-4111-8111-111111111111";
   fixture.companyIds["member-a"] = company;
   fixture.companyNames = { [company]: "Company A" };
-  fixture.liveRows = [
-    liveRow("OWN", 1, company),
-    { ...liveRow("ACCOUNT", 2), sku: null, company_id: null, outcome: "SELBOX" },
-  ];
+  fixture.liveRows = [liveRow("OWN", 1, company), { ...liveRow("ACCOUNT", 2, null), sku: null }];
   await signIn(page);
   const menu = await openColumn(page, "Company");
   const selbox = menu.getByRole("checkbox", { name: "SelBox", exact: true });

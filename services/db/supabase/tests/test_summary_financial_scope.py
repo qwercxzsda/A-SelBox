@@ -8,7 +8,7 @@ from services.db.supabase.tests.transaction_fixtures import TransactionPageFixtu
 
 
 class SummaryFinancialScopeTests(TransactionPageFixture):
-    def test_totals_keep_uncalculated_rows_and_selbox_in_separate_company_sums(self) -> None:
+    def test_totals_include_company_and_selbox_amounts(self) -> None:
         _, sku = self.owner()
         self.fee(sku, [("2026-01-01", None, "5")])
         self.finances(
@@ -24,6 +24,13 @@ class SummaryFinancialScopeTests(TransactionPageFixture):
                 self.transaction("7", 5, sku="UNKNOWN", description="Shipping"),
             ]
         )
+        self.assertEqual(
+            self.connection.execute(
+                "select company_amount from private.direct_financial_amounts(null, null) "
+                "where outcome='DIFFERENCE'"
+            ).fetchall(),
+            [(0,)],
+        )
         administrator = self.administrator()
         page = self.assert_matches_view(administrator)
         self.assertEqual(len(cast(list[object], page["rows"])), 2)
@@ -38,7 +45,7 @@ class SummaryFinancialScopeTests(TransactionPageFixture):
         self.assertEqual(totals["row_count"], "2")
         self.assertEqual(totals["known_company_count"], "2")
         self.assertEqual(Decimal(cast(str, totals["source_amount"])), Decimal(120))
-        self.assertEqual(Decimal(cast(str, totals["company_amount"])), Decimal(95))
+        self.assertEqual(Decimal(cast(str, totals["company_amount"])), Decimal(115))
 
     def test_members_do_not_see_account_level_selbox_amounts_in_totals(self) -> None:
         company, sku = self.owner()
@@ -68,3 +75,12 @@ class SummaryFinancialScopeTests(TransactionPageFixture):
                     )
                     rows = cast(list[dict[str, str]], payload["rows"])
                     self.assertEqual(sum(int(row["row_count"]) for row in rows), row_count)
+                    for row in rows:
+                        self.assertEqual(
+                            Decimal(row["company_amount"]),
+                            Decimal(row["source_amount"]) + Decimal(row["fee_amount"]),
+                        )
+                    self.assertEqual(
+                        sum(Decimal(row["company_amount"]) for row in rows),
+                        16 if visible_selbox else 19,
+                    )

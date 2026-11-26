@@ -1,3 +1,4 @@
+import { sumExactDecimals } from "../../src/decimal.ts";
 import { timestampedTransaction } from "./transaction-time-fixtures.mjs";
 
 const SELECTABLE_COLUMNS = new Set([
@@ -11,6 +12,11 @@ const SELECTABLE_COLUMNS = new Set([
 ]);
 const DATE_COLUMNS = ["posted_date", "posted_at", "created_at", "month"];
 const NUMERIC_COLUMNS = new Set(["amount", "source_amount", "company_amount"]);
+
+/** Exact amount supplied by the mock Transactions RPC for one priced row or group. */
+export function fixtureCompanyAmount(sourceAmount, feeAmount) {
+  return feeAmount === null ? null : sumExactDecimals([sourceAmount, feeAmount]);
+}
 
 function decimalParts(value) {
   if (!/^[+-]?\d+(?:\.\d+)?$/.test(value))

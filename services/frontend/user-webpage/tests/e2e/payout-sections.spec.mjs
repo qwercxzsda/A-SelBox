@@ -53,7 +53,7 @@ for (const width of [1440, 1920]) {
       "without a fee rate",
     );
     await expect(page.getByRole("dialog", { name: "Total help" })).toContainText(
-      "For amounts that belong to a company, company amount is reported amount plus service fee. SelBox types and differences are reported but have no company amount.",
+      "Company amount is reported amount plus service fee.",
     );
     await page.keyboard.press("Escape");
     await expect(drawer).toBeVisible();

@@ -1,3 +1,5 @@
+import { fixtureCompanyAmount } from "./record-fixtures.mjs";
+
 export function csv(columns, rows) {
   const quote = (value) =>
     value === null || value === undefined ? "" : `"${String(value).replaceAll('"', '""')}"`;
@@ -85,6 +87,9 @@ export function feeRow(index, keyId = assignmentId(1)) {
 }
 
 export function liveRow(prefix, index, companyId = "company-member-a") {
+  const sourceAmount = `${index}.123456789012345678`;
+  const selbox = companyId === null;
+  const feeAmount = selbox ? "0" : "0.05";
   return {
     source: "FINANCES",
     source_row_id: `${prefix}-${index}`,
@@ -92,22 +97,22 @@ export function liveRow(prefix, index, companyId = "company-member-a") {
     preprocess_version: "v0",
     seller_namespace: "synthetic-seller",
     amazon_scope: "NA",
-    route: "SKU",
+    route: selbox ? "SELBOX" : "SKU",
     reference_id: null,
     marketplace_name: "Amazon.com",
     posted_date: "2026-09-01",
     sku: `${prefix}-${String(index).padStart(3, "0")}`,
-    amount_type: "PRINCIPAL",
+    amount_type: selbox ? "SUBSCRIPTION_FEES" : "PRINCIPAL",
     currency: "USD",
-    source_amount: `${index}.123456789012345678`,
+    source_amount: sourceAmount,
     quantity: "1",
-    fee_base: `${index}.123456789012345678`,
-    outcome: "COMPANY",
-    selbox_group: null,
+    fee_base: selbox ? null : sourceAmount,
+    outcome: selbox ? "SELBOX" : "COMPANY",
+    selbox_group: selbox ? "ACCOUNT_FEE" : null,
     company_id: companyId,
-    fee_rate_percent: "5",
-    fee_status: "APPLIED",
-    fee_amount: "0.05",
-    company_amount: "0.95",
+    fee_rate_percent: selbox ? null : "5",
+    fee_status: selbox ? "NOT_APPLICABLE" : "APPLIED",
+    fee_amount: feeAmount,
+    company_amount: fixtureCompanyAmount(sourceAmount, feeAmount),
   };
 }

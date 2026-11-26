@@ -47,7 +47,7 @@ class SchemaContractTests(SourceModelFixture):
                 "select sku,company_id,source_amount,company_amount,fee_amount "
                 "from private.company_outcomes(null, null, null, null)"
             ).fetchone(),
-            (source_sku, None, -11, 0, 0),
+            (source_sku, None, -11, -11, 0),
         )
         user = self.member(company)
         self.connection.execute("select set_config('request.jwt.claim.sub',%s,true)", (user,))

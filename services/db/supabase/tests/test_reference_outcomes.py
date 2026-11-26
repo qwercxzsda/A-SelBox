@@ -337,7 +337,7 @@ class ReferenceOutcomeTests(ReferenceFixture):
                     '{"date_from": "2026-01-01", "date_to": "2026-01-31"}'
                 )->'rows'->0->>'company_amount')::numeric"""
             ),
-            83,
+            79,
         )
 
     def test_unassigned_application_account_has_no_financial_access(self) -> None:

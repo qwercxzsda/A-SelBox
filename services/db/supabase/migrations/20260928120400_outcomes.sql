@@ -190,6 +190,12 @@ returns numeric
 language sql immutable parallel safe
 return -(p_fee_base * p_fee_rate_percent * 0.01);
 
+-- A difference contributes zero. For both company and SelBox outcomes a missing fee
+-- propagates through addition, so sums retain only priced amounts.
+create function private.company_amount(p_source numeric, p_fee numeric, p_difference boolean)
+returns numeric language sql immutable parallel safe
+return case when p_difference then 0 else p_source + p_fee end;
+
 -- Only direct SKU and account amounts have an outcome without a reference lookup.
 create function private.direct_outcome(p_route text, p_has_owner boolean)
 returns text language sql immutable parallel safe
@@ -220,7 +226,8 @@ returns setof private.outcome language sql stable as $$
         owner.company_id, owner.key_id, owner.id, p.id::uuid, p.fee_rate_percent,
         case when a.fee_base is null then 'NOT_APPLICABLE' when p.id is null then 'MISSING_FEE'
             else 'APPLIED' end,
-        fee.amount, case when owner.company_id is not null then a.amount + fee.amount else 0 end,
+        fee.amount, private.company_amount(a.amount, fee.amount,
+            a.route = 'SKU' and owner.company_id is null),
         array[h.version_id], case when owner.id is null then '{}'::uuid[] else array[owner.id] end
     from private.selected_finance_headers(p_source_versions) h
     join private.finances_amounts a on a.version_id = h.version_id
@@ -522,7 +529,7 @@ returns setof private.outcome language sql stable as $$
             else 'COMPANY' end,
         r.selbox_group, r.reason, r.owner, null::uuid, null::uuid, null::uuid, null::numeric,
         'NOT_APPLICABLE'::text, 0::numeric,
-        case when r.owner is not null then r.base_amount + r.tax_amount else 0 end, r.deps,
+        private.company_amount(r.base_amount + r.tax_amount, 0, r.reason is not null), r.deps,
         r.owners
     from resolved r;
 $$;

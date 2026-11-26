@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { fixtureCompanyAmount } from "./record-fixtures.mjs";
 import { liveRow, skuAssignments } from "./api-fixtures.mjs";
 import { mockSupabase, signIn } from "./fixtures.mjs";
 import { applyDates } from "./table-actions.mjs";
@@ -16,7 +17,6 @@ const COMPANY = "11111111-1111-4111-8111-111111111111";
 function transaction(prefix, index, amount, category, fee, date = "2026-10-10") {
   const row = {
     ...liveRow(prefix, index, category === "SELBOX" ? null : COMPANY),
-    outcome: category === "SELBOX" ? "SELBOX" : "COMPANY",
     posted_date: date,
     posted_at: category === "STORAGE" ? undefined : `${date}T12:00:00.000000Z`,
     source: category === "STORAGE" ? "STORAGE" : "FINANCES",
@@ -28,8 +28,7 @@ function transaction(prefix, index, amount, category, fee, date = "2026-10-10") 
           : "PRODUCT_SALES",
     source_amount: amount,
     fee_amount: fee,
-    company_amount:
-      category === "SELBOX" ? "0" : fee === null ? null : String(Number(amount) + Number(fee)),
+    company_amount: fixtureCompanyAmount(amount, fee),
     fee_base: category === "FINANCES" ? amount : null,
     fee_rate_percent: category === "FINANCES" && fee !== null ? "5" : null,
     fee_status:
@@ -110,7 +109,7 @@ for (const width of [1440, 390]) {
     for (const [label, expected] of [
       ["Reported amount", "120.00 USD"],
       ["Service fee", "-5.00 USD"],
-      ["Company amount", "75.00 USD"],
+      ["Company amount", "115.00 USD"],
     ])
       await expect(summaryAmount(totals.month, label)).toHaveText(expected);
     await expect(totals.month.locator("[data-record-count]")).toHaveAttribute(
@@ -138,7 +137,7 @@ for (const width of [1440, 390]) {
     const dialog = page.getByRole("dialog", { name: "Transaction totals", exact: true });
     await expect(
       dialog.getByRole("region", { name: "Breakdown total", exact: true }).locator("dd"),
-    ).toHaveText(["120.00 USD", "-5.00 USD", "75.00 USD"]);
+    ).toHaveText(["120.00 USD", "-5.00 USD", "115.00 USD"]);
     await expect(
       dialog.getByRole("region", { name: "Breakdown total", exact: true }),
     ).toContainText("4 records across 4 types");

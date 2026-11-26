@@ -186,7 +186,12 @@ class TransactionPageTests(TransactionPageFixture):
         ):
             all_rows = self.assert_matches_view(user, p_limit=1000, fee_statuses=None)["rows"]
             partitions: list[dict[str, object]] = []
-            for status in ("APPLIED", "MISSING_FEE", "NOT_APPLICABLE"):
+            statuses = ["APPLIED", "MISSING_FEE", "NOT_APPLICABLE"]
+            self.assertEqual(
+                self.assert_matches_view(user, p_limit=1000, fee_statuses=statuses)["rows"],
+                all_rows,
+            )
+            for status in statuses:
                 filtered = self.assert_matches_view(user, fee_statuses=[status], p_limit=1000)
                 rows = cast(list[dict[str, object]], filtered["rows"])
                 self.assertTrue(all(row["fee_status"] == status for row in rows))

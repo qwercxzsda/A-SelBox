@@ -33,7 +33,7 @@ declare
         'current_owned_assignments', 'latest_inventory_capture_references',
         'validate_page_bounds', 'validate_selection', 'within_utc_days', 'utc_text',
         'jsonb_text_values', 'unit_row_table', 'workspace_areas', 'known_skus',
-        'transaction_filter', 'matches_transaction', 'filtered_finances_amounts'
+        'transaction_filter', 'matches_fee_status', 'matches_transaction', 'filtered_finances_amounts'
     ];
     granted_helpers integer := 0;
     target record;

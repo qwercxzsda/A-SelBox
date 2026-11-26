@@ -224,8 +224,9 @@ access-pending screen until an administrator assigns a company.
 - Columns: Date (UTC), Company (administrators only; “SelBox” for a SelBox type), SKU, Marketplace,
   Source, Type (readable type with its group beneath, code on hover), Reported amount, Service fee,
   and Company amount (bold, pinned at 1100px and wider). Known quantities appear beneath Reported
-  amount. Applied fees show their rate beneath the amount. A warning question mark identifies a
-  missing rate (the drawer adds the words) and a muted dash marks an inapplicable fee.
+  amount. Company amount is Reported amount plus Service fee in every row, a SelBox type included
+  (no fee applies to it). Applied fees show their rate beneath the amount. A warning question mark
+  identifies a missing rate (the drawer adds the words) and a muted dash marks an inapplicable fee.
 - Ordering by date or Reported amount runs on the server; amount ordering is limited to 10,000
   matching rows, and the column menu names the count when it is exceeded.
 - Filters: Company (including SelBox alone or alongside companies), date range, SKU, Marketplace,

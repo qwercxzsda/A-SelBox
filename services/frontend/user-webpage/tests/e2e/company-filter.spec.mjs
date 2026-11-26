@@ -56,7 +56,12 @@ async function companyFixture(page) {
       posted_date: "2026-02-28",
     })),
   );
-  fixture.liveRows.push({ ...liveRow("UNASSIGNED", 1, null), posted_date: "2026-01-15" });
+  fixture.liveRows.push({
+    ...liveRow("ACCOUNT", 1, null),
+    posted_date: "2026-01-15",
+    source_amount: "7",
+    company_amount: "7",
+  });
   return fixture;
 }
 
@@ -69,7 +74,7 @@ async function chooseCompanies(page, names) {
   if (names.length === 0) {
     await menu.getByRole("button", { name: "Clear company", exact: true }).click();
   } else {
-    for (const name of ["Company A", "Company B"]) {
+    for (const name of ["Company A", "Company B", "SelBox"]) {
       await menu.getByRole("checkbox", { name, exact: true }).setChecked(names.includes(name));
       await expect(menu).toBeVisible();
     }
@@ -219,6 +224,16 @@ test("administrator company selections change amounts while shared UTC periods s
       ),
     ).toBe(true);
   }
+});
+
+test("SelBox selected dates include the reported charge in Company amount", async ({ page }) => {
+  await companyFixture(page);
+  await signIn(page);
+  await applyDates(page, "2026-01-01", "2026-02-28");
+  await chooseCompanies(page, ["SelBox"]);
+  const { selected } = periods(page);
+  await expect(amount(selected, "Reported amount")).toHaveText("7.00 USD");
+  await expect(amount(selected, "Company amount")).toHaveText("7.00 USD");
 });
 
 test("company selection resets only the page and clearing it preserves other refinements", async ({

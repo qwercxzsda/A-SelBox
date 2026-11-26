@@ -1,3 +1,5 @@
+import { fixtureCompanyAmount } from "./record-fixtures.mjs";
+
 export function summaryBucket(activityDate, sourceAmount, options) {
   return { posted_date: activityDate, ...aggregateValues(sourceAmount, options) };
 }
@@ -15,7 +17,7 @@ function aggregateValues(
     currency = "USD",
     marketplace = "Amazon.com",
     feeAmount = "0",
-    companyAmount = sourceAmount,
+    companyAmount = fixtureCompanyAmount(sourceAmount, feeAmount),
     rowCount = 1,
     knownCompanyCount = rowCount,
   } = {},

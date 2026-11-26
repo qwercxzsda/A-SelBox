@@ -133,6 +133,23 @@ class TransactionTotalsTests(TransactionTotalsFixture):
             )
             self.assertTrue(result["rows"])
 
+    def test_mixed_fee_status_totals_match_the_priced_rows(self) -> None:
+        company, _ = self.financial_fixture()
+        for user, statuses, (by_type, granularity) in product(
+            (self.member(company), self.administrator()),
+            combinations(("APPLIED", "MISSING_FEE", "NOT_APPLICABLE"), 2),
+            ((False, None), (True, None), (False, "day")),
+        ):
+            with self.subTest(
+                user=user, statuses=statuses, by_type=by_type, granularity=granularity
+            ):
+                self.assert_matches_view(
+                    user,
+                    fee_statuses=list(statuses),
+                    p_group_by_type=by_type,
+                    p_granularity=granularity,
+                )
+
     def test_empty_unknown_and_other_company_filters_do_not_expand_scope(self) -> None:
         first, second = self.financial_fixture()
         member, administrator = self.member(first), self.administrator()
