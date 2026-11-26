@@ -15,7 +15,7 @@
 }
 
 .type-filter-group-choice label {
-  font-size: 13px;
+  font-size: var(--ui-font-control);
   font-weight: 600;
   cursor: pointer;
 }
@@ -28,7 +28,7 @@
   min-height: 32px;
   border-radius: var(--ui-radius-sm);
   padding-inline: 6px;
-  font-size: 12px;
+  font-size: var(--ui-font-caption);
   color: var(--ui-text-muted);
 }
 

@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { Group, Table, Title } from "@mantine/core";
+import { ValueCell } from "./ValueCell.tsx";
 import { StatusBadge } from "./StatusBadge.tsx";
 import type {
   SkuConfigurationItem,
@@ -27,7 +28,7 @@ function FeeStatusLabels({ statuses }: { statuses: readonly FeeStatus[] }) {
 function FeePeriodCells({ period }: { period: SkuConfigurationPeriod }) {
   return (
     <>
-      <Table.Td data-column="fee-rate" className="numeric">
+      <Table.Td data-kind="percent" data-column="fee-rate">
         {feeRateLabel(period.fee_rate_percent)}
       </Table.Td>
       <FeePeriodDateCells period={period} />
@@ -41,15 +42,17 @@ function CurrentRateCells({ periods }: { periods: readonly SkuConfigurationPerio
   if (current.length === 1) return <FeePeriodCells period={current[0]} />;
   return (
     <>
-      <Table.Td data-column="fee-rate" className="numeric fee-period-folded">
-        {periods.length === 0
-          ? "—"
-          : current.length === 0
-            ? "No current rate"
-            : `${String(current.length)} rates`}
+      <Table.Td data-kind="percent" data-column="fee-rate">
+        <span className="muted-value">
+          {periods.length === 0
+            ? "—"
+            : current.length === 0
+              ? "No current rate"
+              : `${String(current.length)} rates`}
+        </span>
       </Table.Td>
-      <Table.Td data-column="valid-from" className="fee-period-folded" />
-      <Table.Td data-column="valid-to" className="fee-period-folded" />
+      <Table.Td data-kind="day" data-column="valid-from" />
+      <Table.Td data-kind="day" data-column="valid-to" />
     </>
   );
 }
@@ -145,22 +148,19 @@ export function SkuConfigurationGroup({
             <>
               <Table.Th
                 scope="rowgroup"
+                data-kind="sku"
                 rowSpan={visiblePeriods.length}
                 className="group-header-cell fee-sku-group-cell"
               >
-                <Title order={3} className="fee-sku-label">
-                  {item.sku}
-                </Title>
+                <Title order={3}>{item.sku}</Title>
               </Table.Th>
               {administrator ? (
-                <Table.Td rowSpan={visiblePeriods.length} className="fee-sku-company">
-                  {companyName}
-                </Table.Td>
+                <ValueCell kind="company" rowSpan={visiblePeriods.length} value={companyName} />
               ) : null}
             </>
           ) : null}
           {index === 0 ? (
-            <Table.Td rowSpan={visiblePeriods.length} data-column="period-count">
+            <Table.Td rowSpan={visiblePeriods.length} data-kind="text" data-column="period-count">
               <FeePeriodCount
                 sku={item.sku}
                 count={periods.length}
@@ -170,12 +170,15 @@ export function SkuConfigurationGroup({
               />
             </Table.Td>
           ) : null}
-          <Table.Td data-column="marketplace" title={period ? undefined : marketplaces.join(", ")}>
-            {period ? period.marketplace_name || "Not set" : marketplaceSummary}
-          </Table.Td>
+          <ValueCell
+            kind="marketplace"
+            data-column="marketplace"
+            title={period ? undefined : marketplaces.join(", ")}
+            value={period ? period.marketplace_name || "Not set" : marketplaceSummary}
+          />
           {period ? <FeePeriodCells period={period} /> : <CurrentRateCells periods={periods} />}
-          {index === 0 ? (
-            <Table.Td rowSpan={visiblePeriods.length} className="fee-sku-status">
+          {administrator && index === 0 ? (
+            <Table.Td rowSpan={visiblePeriods.length} className="fee-sku-status" data-kind="status">
               <FeeStatusLabels statuses={statuses} />
             </Table.Td>
           ) : null}

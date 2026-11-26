@@ -34,7 +34,7 @@ test("administrator identity preloads the complete SKU catalog in one request in
   expect(fixture.optionRequests[0].args).toEqual({});
   const before = fixture.optionRequests.length;
   const menu = await openColumn(page, "SKU");
-  await menu.getByLabel("Search sku", { exact: true }).fill("HISTORICAL");
+  await menu.getByLabel("Search SKU", { exact: true }).fill("HISTORICAL");
   await expect(menu.getByRole("checkbox", { name: "HISTORICAL-ONLY", exact: true })).toBeVisible();
   await menu.getByRole("button", { name: "Close options", exact: true }).click();
   await page.getByLabel("Search", { exact: true }).fill("unregistered");

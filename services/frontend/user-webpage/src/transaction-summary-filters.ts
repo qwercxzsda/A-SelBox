@@ -5,7 +5,7 @@ import { humanizeCode } from "./categories.ts";
 import { feeApplicabilityLabels, filterOptions, transactionTypeValues } from "./filter-options.ts";
 import { transactionTypeSelectionLabels } from "./transaction-type-groups.ts";
 
-/** The overview and its drilldown describe the same transaction filter scope. */
+/** Describe the scope captured when the totals drawer was opened. */
 export function transactionSummaryFilters(
   scope: TransactionSummaryScope,
   companies: Map<string, string>,
@@ -14,6 +14,7 @@ export function transactionSummaryFilters(
   return (
     [
       { label: "Company", values: scope.companyIds.map((id) => companyLabel(id, companies)) },
+      { label: "Reference", values: scope.referenceIds },
       { label: "SKU", values: scope.skus },
       { label: "Marketplace", values: scope.marketplaces },
       { label: "Source", values: scope.sources.map(humanizeCode) },

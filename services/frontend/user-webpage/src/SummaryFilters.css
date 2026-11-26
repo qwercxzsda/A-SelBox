@@ -2,7 +2,7 @@
   min-width: 0;
   margin-bottom: 16px;
   color: var(--mantine-color-dimmed);
-  font-size: 13px;
+  font-size: var(--ui-font-control);
   line-height: 1.5;
 }
 
@@ -38,15 +38,4 @@
 .summary-filter dd {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.summary-filters[data-compact] {
-  margin-bottom: 12px;
-  font-size: 12px;
-}
-
-.summary-filters[data-compact] dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
 }

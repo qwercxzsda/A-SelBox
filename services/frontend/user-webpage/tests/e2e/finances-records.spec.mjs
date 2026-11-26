@@ -9,17 +9,19 @@ test("Finances distinguishes activity from releases and retains transaction-vers
   await page.setViewportSize({ width: 1440, height: 1000 });
   const fixture = await mockSupabase(page);
   fixture.roles["member-a"] = "administrator";
+  const releaseId = "amazon-release-94161951-23c8-459d-882e-2c920eb99602";
   fixture.financesRows = [
     {
       ...financesRow("ORIGINAL", "100"),
       transaction_id: "amazon-original-A",
-      release_transaction_id: "amazon-release-B",
+      release_transaction_id: releaseId,
       transaction_status: "DEFERRED_RELEASED",
     },
     {
       ...financesRow("RELEASE", "100"),
-      transaction_id: "amazon-release-B",
+      transaction_id: releaseId,
       deferred_transaction_id: "amazon-original-A",
+      customer_order_id: "ORDER-B",
       transaction_status: "RELEASED",
       is_activity: "false",
     },
@@ -41,24 +43,54 @@ test("Finances distinguishes activity from releases and retains transaction-vers
   ];
   await signIn(page);
   await openRawData(page);
-  for (const suffix of ["ORIGINAL", "DIRECT-FEE"])
-    await expect(rowWithSku(page, `FINANCES-${suffix}`)).toContainText("Included");
-  for (const suffix of ["RELEASE", "TRANSFER"])
-    await expect(rowWithSku(page, `FINANCES-${suffix}`)).toContainText("Excluded");
+  const release = rowWithSku(page, "FINANCES-RELEASE");
+  const identifier = release.locator('[data-column="transaction_id"] .id-value');
+  await expect(identifier).toHaveAttribute("title", releaseId);
+  expect(await identifier.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
+    true,
+  );
+  await expect(release.getByRole("cell", { name: "ORDER-B", exact: true })).toBeVisible();
+  await expect(identifier).toHaveCSS("text-overflow", "ellipsis");
+  await expect(identifier).toHaveCSS("white-space", "nowrap");
+  await expect(release).toContainText("Shipment · Released");
+  await expect(release).toContainText("ProductCharges › OurPricePrincipal");
+  await expect(release).toContainText("100.00 USDQuantity: 1");
+
   await expect(page.getByRole("button", { name: /refresh/i })).toHaveCount(0);
 
   await rowWithSku(page, "FINANCES-RELEASE").click();
   let drawer = page.getByRole("dialog", { name: "Finances record details", exact: true });
   await expect(drawer).toContainText("Not counted as activity.");
+  await expect(drawer.locator(".detail-field").first()).toHaveText(`Transaction ID${releaseId}`);
+  await expect(drawer.locator(".detail-grid").first().locator(".field-label")).toHaveText([
+    "Transaction ID",
+    "Transaction type",
+    "Transaction status",
+    "Date (UTC)",
+    "Marketplace",
+    "Order ID",
+    "SKU",
+    "ASIN",
+    "FNSKU",
+    "Breakdown",
+    "Amount",
+    "Quantity",
+    "Deferred transaction ID",
+    "Account type",
+    "Marketplace ID",
+  ]);
+  await expect(drawer).toContainText("Account typeSTANDARD_ORDERS");
+
+  await expect(drawer).toContainText("Deferred transaction IDamazon-original-A");
+  await expect(drawer.getByRole("region", { name: "Classification" })).toContainText(
+    "ActivityExcluded",
+  );
   await drawer.getByRole("button", { name: "Additional details", exact: true }).click();
   const metadata = drawer.getByRole("table", { name: "Additional record details", exact: true });
   for (const [field, value] of [
+    ["Version", "Current"],
     ["Version ID", "version-1"],
     ["Processing batch ID", "finances-batch-1"],
-    ["Amazon transaction ID", "amazon-release-B"],
-    ["Original transaction ID", "amazon-original-A"],
-    ["Amazon transaction status", "RELEASED"],
-    ["Account type", "STANDARD_ORDERS"],
     ["Source page", "1"],
     ["Source record", "1"],
   ]) {
@@ -88,12 +120,9 @@ test("a Finances record names its SelBox group in SelBox's casing, by the group'
   await openRawData(page);
   await rowWithSku(page, "FINANCES-ACCOUNT-FEE").click();
   const drawer = page.getByRole("dialog", { name: "Finances record details", exact: true });
-  await drawer.getByRole("button", { name: "Additional details", exact: true }).click();
-  const group = drawer
-    .getByRole("table", { name: "Additional record details", exact: true })
-    .getByRole("row")
-    .filter({ has: page.getByRole("cell", { name: "SelBox group", exact: true }) });
-  await expect(group).toHaveText(/^SelBox group\s*Account fees$/);
+  await expect(drawer.getByRole("region", { name: "Classification" })).toContainText(
+    "SelBox groupAccount fees",
+  );
   await expect(drawer).not.toContainText("Selbox");
   await expect(drawer).not.toContainText("ACCOUNT_FEE");
 });

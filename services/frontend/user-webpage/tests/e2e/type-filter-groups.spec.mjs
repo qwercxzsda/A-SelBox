@@ -10,7 +10,8 @@ const sorted = (values) => [...values].sort();
 const typesSent = (fixture) => fixture.requests.at(-1)?.args?.p_filter?.amount_types ?? [];
 const search = (menu) => menu.getByLabel("Search type", { exact: true });
 const checkbox = (menu, name) => menu.getByRole("checkbox", { name, exact: true });
-const typeChip = (page) => page.getByRole("button", { name: /^Type: / });
+const typeChip = (page) =>
+  page.locator(".table-status-row").getByRole("button", { name: /^Type: / });
 
 async function start(page, role = "administrator") {
   const fixture = await mockSupabase(page);
@@ -241,3 +242,15 @@ for (const width of [1440, 834, 390]) {
     }
   });
 }
+
+test("Type filters use the control and caption tokens", async ({ page }) => {
+  await start(page);
+  const menu = await openColumn(page, "Type");
+  await menu.evaluate((element) => {
+    element.style.setProperty("--ui-font-control", "17px");
+    element.style.setProperty("--ui-font-caption", "15px");
+  });
+  const group = menu.locator(".type-filter-group-choice label").first();
+  await expect(group).toHaveCSS("font-size", "17px");
+  await expect(menu.locator(".type-filter-expand").first()).toHaveCSS("font-size", "15px");
+});

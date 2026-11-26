@@ -60,6 +60,7 @@ class TransactionFilterTests(LocalWorkflowCase):
         ):
             matching: tuple[dict[str, object], ...] = (
                 {},
+                {"reference_ids": []},
                 {"marketplaces": None},
                 {"marketplaces": []},
                 {"marketplaces": ["Amazon.com"]},
@@ -77,6 +78,9 @@ class TransactionFilterTests(LocalWorkflowCase):
                     )
             self.assert_page_and_count(
                 token, {"fee_applicable": False}, companies=set(), expected_count=0
+            )
+            self.assert_page_and_count(
+                token, {"reference_ids": ["unknown"]}, companies=set(), expected_count=0
             )
             for direction in ("asc", "desc"):
                 dated = self.stack.request(

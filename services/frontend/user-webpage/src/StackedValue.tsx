@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
+import { EM_DASH } from "./decimal.ts";
 import "./Cell.css";
 
-export function MutedValue({ children = "—" }: { children?: ReactNode }) {
+export function MutedValue({ children = EM_DASH }: { children?: ReactNode }) {
   return <span className="muted-value">{children}</span>;
 }
 

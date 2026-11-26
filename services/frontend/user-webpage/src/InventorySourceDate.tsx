@@ -1,4 +1,4 @@
-import { Text } from "@mantine/core";
+import { DayValue } from "./column-kinds.tsx";
 import {
   INVENTORY_OUT_OF_DATE_RULE,
   inventoryAge,
@@ -25,12 +25,14 @@ export function InventorySourceDate({
   const reportDay = snapshot === null && day !== null;
   const age = inventoryAge(day, now, marketplace);
   return (
-    <Text
-      mt={compact ? 4 : undefined}
-      size={compact ? "xs" : "sm"}
-      c={age.overdue ? "var(--ui-status-warning-text)" : compact ? "dimmed" : undefined}
-      className="inventory-source-date"
-      data-compact={compact || undefined}
+    <span
+      className={[
+        "inventory-source-date",
+        compact && "stacked-cell-secondary",
+        age.overdue && "warning-value",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       title={
         reportDay
           ? `Stock date unavailable; report date shown. ${INVENTORY_OUT_OF_DATE_RULE}`
@@ -38,9 +40,9 @@ export function InventorySourceDate({
       }
     >
       {reportDay ? "Report " : ""}
-      {day ? <time dateTime={day}>{day}</time> : "Date unavailable"}
+      {day ? <DayValue value={day} /> : "Date unavailable"}
       {day ? ` · ${age.label}` : ""}
       {age.overdue ? " · Out of date" : ""}
-    </Text>
+    </span>
   );
 }

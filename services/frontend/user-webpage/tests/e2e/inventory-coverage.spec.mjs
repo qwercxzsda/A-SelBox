@@ -136,16 +136,19 @@ test("active filters show each value, survive F5 and clear individually without 
   await filter(page, "Inventory health status", "Out of stock");
   await filter(page, "Recommendation", "Edit listing");
   await expect(page.getByText("No matching inventory", { exact: true })).toBeVisible();
-  await expect(chips(page)).toContainText("Health: Out of stock");
+  await expect(chips(page)).toContainText("Inventory health status: Out of stock");
   await expect(chips(page)).toContainText("Recommendation: Edit listing");
   expect(inventory.requests).toHaveLength(1);
   expect(inventory.requests.every((request) => !request.has("and"))).toBe(true);
   await page.reload();
   await expect(
-    chips(page).getByRole("button", { name: "Remove Health: Out of stock", exact: true }),
+    chips(page).getByRole("button", {
+      name: "Remove Inventory health status: Out of stock",
+      exact: true,
+    }),
   ).toBeVisible();
   await chips(page)
-    .getByRole("button", { name: "Remove Health: Out of stock", exact: true })
+    .getByRole("button", { name: "Remove Inventory health status: Out of stock", exact: true })
     .click();
   await expect(items(page).locator(".inventory-sku")).toHaveText(["LISTING"]);
   await expect(chips(page)).toContainText("Recommendation: Edit listing");
@@ -155,7 +158,10 @@ test("active filters show each value, survive F5 and clear individually without 
   await expect(items(page).locator(".inventory-sku")).toHaveCount(3);
   await filter(page, "Inventory health status", "Unavailable");
   await expect(
-    chips(page).getByRole("button", { name: "Remove Health: Unavailable", exact: true }),
+    chips(page).getByRole("button", {
+      name: "Remove Inventory health status: Unavailable",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(items(page).locator(".inventory-sku")).toHaveText(["UNKNOWN"]);
   await page.setViewportSize({ width: 390, height: 844 });

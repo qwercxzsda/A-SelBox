@@ -460,6 +460,7 @@ end;
 $$;
 
 -- Return the complete list in one scalar JSON value, unaffected by REST row limits.
+-- Both roles receive Amazon's name when a reference record supplies one.
 -- Administrators read every known ID with its origin, warning, suggestion and products.
 -- Members read only their company's current assignments. The review fields come from
 -- administrator-only sources and reveal other companies' SKU ownership, so member
@@ -488,12 +489,19 @@ begin
         select jsonb_build_object('items', coalesce(jsonb_agg(jsonb_build_object(
             'kind', v.kind, 'seller_namespace', v.seller_namespace,
             'amazon_scope', v.amazon_scope, 'native_id', v.native_id,
+            'name', nullif(r.attributes ->> case v.kind
+                when 'CAMPAIGN' then 'name'
+                when 'PROMOTION' then 'promotionTitle'
+                when 'SHIPMENT' then 'ShipmentName'
+            end, ''),
             'marketplace_names', coalesce(m.marketplace_names, '{}'::text[]),
             'company_id', v.company_id, 'key_id', v.key_id,
             'current_version_id', v.current_version_id
         ) || v.review order by v.native_id collate "C", v.kind, v.seller_namespace,
             v.amazon_scope), '[]'::jsonb))
         from visible as v
+        left join private.reference_records as r
+            using (kind, seller_namespace, amazon_scope, native_id)
         left join private.reference_marketplaces as m
             using (kind, seller_namespace, amazon_scope, native_id)
     );

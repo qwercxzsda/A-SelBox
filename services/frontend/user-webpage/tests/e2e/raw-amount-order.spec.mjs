@@ -47,12 +47,10 @@ for (const [dataset, tab, dateColumn, amountColumn] of [
       ["Highest first", "desc", "RAW-29"],
       ["Lowest first", "asc", "RAW-00"],
     ]) {
-      await sortBy(page, "Reported amount", ordering);
+      await sortBy(page, dataset === "live" ? "Reported amount" : "Amount", ordering);
       await expect(firstRow.getByRole("cell", { name: sku, exact: true })).toBeVisible();
       const amount = firstRow.locator(`[data-column="${amountColumn}"]`);
-      await expect(
-        dataset === "live" ? amount.locator(".stacked-cell-primary") : amount,
-      ).toHaveText(
+      await expect(amount.locator(".stacked-cell-primary")).toHaveText(
         // Transactions rounds to cents; Raw data shows the exact amount.
         `${direction === "asc" ? "-" : ""}9,007,199,254,740,993.${dataset === "live" ? "00" : "000000000000000002"} USD`,
       );

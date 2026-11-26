@@ -253,7 +253,10 @@ test("fixed catalogs include the agreed vocabulary even when no source row curre
     ],
   );
   assert.equal(recommendationLabel("GoToStranded"), "Resolve stranded inventory");
-  assert.equal(recommendationTone("Edit listing"), "listing");
+  assert.equal(recommendationTone("Edit listing"), "info");
+  assert.equal(recommendationTone("GoToRestock"), "danger");
+  assert.equal(recommendationTone("GoToStranded"), "warning");
+  assert.equal(recommendationTone("NoExcessInventory"), "neutral");
   assert.equal(recommendationLabel(null), "Unavailable");
 });
 

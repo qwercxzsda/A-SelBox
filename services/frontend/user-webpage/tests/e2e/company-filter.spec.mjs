@@ -120,7 +120,7 @@ test("administrator company selections change amounts while shared UTC periods s
     }),
   ).toHaveCount(1);
 
-  await expect(selected).toContainText("Choose dates");
+  await expect(summaryCard(page, "Selected dates")).toContainText("Choose dates to see totals");
   expect(fixture.optionRequests).toHaveLength(optionsBefore);
   expect(fixture.latestRequests).toHaveLength(latestRequests);
   expect(fixture.latestRequests.at(-1).params.get("company_id")).toBeNull();
@@ -282,7 +282,10 @@ test("company selection resets only the page and clearing it preserves other ref
     "lt.2026-05-01T00:00:00.000000Z",
   ]);
   await chooseCompanies(page, ["Company B"]);
-  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await page
+    .locator(".table-status-row")
+    .getByRole("button", { name: "Clear filters", exact: true })
+    .click();
   await expect(page.getByRole("form", { name: "Page 1 of 3", exact: true })).toBeVisible();
   const cleared = fixture.requests.at(-1).params;
   expect(cleared.get("company_id")).toBeNull();
@@ -291,7 +294,7 @@ test("company selection resets only the page and clearing it preserves other ref
   expect(cleared.get("order")).toBe(order);
   await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Amazon");
 
-  await expect(periods(page).selected).toContainText("Choose dates");
+  await expect(summaryCard(page, "Selected dates")).toContainText("Choose dates to see totals");
 });
 
 test("an unresolved company scope hides old totals and its late response cannot replace the next company", async ({
@@ -376,7 +379,7 @@ test("signing in as a member removes the administrator company override and cont
 
   await expect(amount(periods(page).month, "Reported amount")).toHaveText("200.00 USD");
 
-  await expect(periods(page).selected).toContainText("Choose dates");
+  await expect(summaryCard(page, "Selected dates")).toContainText("Choose dates to see totals");
 
   await page
     .getByRole("button", { name: "View Last day for Amazon.com in USD by type", exact: false })

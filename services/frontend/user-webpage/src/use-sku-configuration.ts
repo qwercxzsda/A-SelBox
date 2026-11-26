@@ -55,6 +55,7 @@ export function useSkuConfiguration(
     onSuccess: async (_result, submitted) => {
       onViewStateChange((current) => ({
         ...current,
+        reviewing: false,
         drafts: clearSubmittedDrafts(current.drafts, submitted.changes),
         memo: current.memo === submitted.memo ? "" : current.memo,
         saveProblem: null,

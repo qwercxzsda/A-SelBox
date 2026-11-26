@@ -94,10 +94,10 @@ test("Raw data tables show Amazon's columns, exact amounts and earlier Finances 
     "Billing period",
     "Status",
     "Lines",
-    "Amount due / Tax due",
+    "Amount due",
   ]);
   assert.deepEqual(headers("aged_storage"), [
-    "Snapshot month",
+    "Snapshot month (UTC)",
     "Marketplace",
     "SKU (as printed)",
     "FNSKU",
@@ -118,6 +118,16 @@ test("Raw data tables show Amazon's columns, exact amounts and earlier Finances 
     "Requested quantity",
     "Removal fee",
   ]);
+  assert.deepEqual(headers("finances"), [
+    "Date (UTC)",
+    "Transaction ID",
+    "Order ID",
+    "Marketplace",
+    "SKU",
+    "Breakdown",
+    "Type",
+    "Amount / Quantity",
+  ]);
   assert.deepEqual(headers("storage"), [
     "Month of charge",
     "Marketplace",
@@ -131,7 +141,7 @@ test("Raw data tables show Amazon's columns, exact amounts and earlier Finances 
     TABLE_COLUMNS[dataset].find((column) => column.key === key).note(row);
   const fee = { currency: "JPY", fee_amount: "55", base_amount: "50", tax_amount: "5" };
   for (const dataset of ["storage", "aged_storage", "removal_orders"])
-    assert.equal(note(dataset, "fee_amount", fee), "Tax included: 5 JPY", dataset);
+    assert.equal(note(dataset, "fee_amount", fee), "Tax included: 5", dataset);
   assert.equal(
     note("removal_orders", "requested_quantity", { order_type: "Return", shipped_quantity: "4" }),
     "Shipped: 4",
@@ -143,7 +153,8 @@ test("Raw data tables show Amazon's columns, exact amounts and earlier Finances 
       dataset,
     );
     for (const column of TABLE_COLUMNS[dataset].flatMap((c) => [c, c.secondary ?? c]))
-      assert.notEqual(column.kind, "money", `${dataset}: ${column.key} hides sub-cent values`);
+      if (column.kind === "money")
+        assert.equal(column.exact, true, `${dataset}: ${column.key} hides sub-cent values`);
     assert.equal(
       displayColumns(dataset, true).find(({ sortable }) => sortable)?.key,
       DATASET_CONFIG[dataset].defaultSort.column,
@@ -152,4 +163,8 @@ test("Raw data tables show Amazon's columns, exact amounts and earlier Finances 
   assert.equal(TABLE_COLUMNS.finances[0].note({ is_current: "false" }), "Earlier version");
   assert.equal(TABLE_COLUMNS.finances[0].note({ is_current: "true" }), null);
   assert.equal(rowId({ id: "report-row" }), "report-row");
+});
+
+test("the payout timestamp identifies when the report version was saved", () => {
+  assert.equal(TABLE_COLUMNS.payouts.find(({ key }) => key === "created_at").label, "Saved (UTC)");
 });

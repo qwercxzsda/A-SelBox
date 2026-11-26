@@ -1,3 +1,4 @@
+import { expectDrawerTableFit } from "./drawer-table-layout.mjs";
 import { expect, test } from "@playwright/test";
 import { liveRow, financesRow } from "./api-fixtures.mjs";
 import { mockSupabase, signIn } from "./fixtures.mjs";
@@ -21,6 +22,9 @@ const financialTable = (page) =>
 
 async function checkTable(table) {
   await expect(table).toBeVisible();
+  if (await table.evaluate((element) => !!element.closest('[role="dialog"]')))
+    await expectDrawerTableFit(table);
+
   const header = table.locator("thead th").first();
   await expect(header).toHaveCSS("font-size", "12px");
   await expect(header).toHaveCSS("font-weight", "600");
@@ -56,7 +60,7 @@ async function checkMetadata(drawer) {
   const table = drawer.locator(".record-metadata-table");
   await checkTable(table);
   await expect(table.getByRole("columnheader")).toHaveText(["Field", "Value"]);
-  await expect(table).toHaveCSS("table-layout", "fixed");
+  await expect(table).toHaveCSS("table-layout", "auto");
   await disclosure.click();
   await expect(table).toHaveCount(0);
 }
@@ -396,7 +400,9 @@ for (const [role, width] of [
     const expandedDisclosure = await disclosureStyle(feeToggle);
     await checkTable(fees);
     await screenshot("fee-list");
-    await checkStatusBadge(fees.locator(".ui-status-badge").first(), "success");
+    if (role === "administrator")
+      await checkStatusBadge(fees.locator(".ui-status-badge").first(), "success");
+    else await expect(fees.locator(".ui-status-badge")).toHaveCount(0);
     await expect(fees.locator('[data-column="fee-rate"]').first()).toHaveText("5%");
     await feeRow(page, "DESIGN-SKU").click();
     await checkDrawer(feeDetails(page), {
@@ -486,7 +492,7 @@ for (const [role, width] of [
     await checkDisclosure(versionToggle, false);
     await checkStatusBadge(financialTable(page).locator(".ui-status-badge").first(), "success");
     await screenshot("payouts");
-    await financialTable(page).locator("tbody tr.inspectable-row").first().click();
+    await financialTable(page).locator('tbody [data-column="created_at"]').first().click();
     const payoutDetail = page.getByRole("dialog", { name: "Payout report details", exact: true });
     await checkDrawer(payoutDetail, {
       width: "full",
@@ -502,10 +508,9 @@ for (const [role, width] of [
     await openTab("Assignments");
     const assignments = assignmentTable(page);
     await checkTable(assignments);
-    // The reference ID is the row header, set like the SKU label in Current fees.
-    const reference = assignments.getByRole("rowheader", { name: "design-campaign", exact: true });
+    const reference = assignments.getByRole("cell", { name: "design-campaign", exact: true });
     await expect(reference).toHaveCSS("font-size", "13px");
-    await expect(reference).toHaveCSS("font-weight", "500");
+    await expect(reference).toHaveCSS("font-weight", "400");
     if (role === "administrator")
       await checkStatusBadge(assignments.locator(".ui-status-badge").first(), "success");
     await screenshot("assignments");

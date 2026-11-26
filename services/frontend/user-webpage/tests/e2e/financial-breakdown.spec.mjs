@@ -6,6 +6,17 @@ import { summaryBucket, typeBucket, summaryAmount } from "./summary-fixtures.mjs
 const reportId = "0198b50b-701a-7000-8000-000000000002";
 const companyId = "0198b50b-701a-7000-8000-000000000001";
 
+async function expectPanelPrint(page, drawer) {
+  await page.emulateMedia({ media: "print" });
+  await expect(drawer.getByRole("region", { name: "Breakdown total" })).toBeVisible();
+  await expect(drawer.getByRole("region", { name: "Amount records", exact: true })).toBeHidden();
+  await expect(drawer.getByRole("button", { name: /^Close/ })).toBeHidden();
+  await expect(page.locator("#root")).toBeHidden();
+  const overflow = await drawer.evaluate((panel) => panel.scrollHeight - panel.clientHeight);
+  expect(overflow).toBeLessThanOrEqual(1);
+  await page.emulateMedia({ media: "screen" });
+}
+
 for (const width of [834, 390]) {
   test(`UTC month and payout records inside both periods share totals and drilldowns at ${width}px`, async ({
     page,
@@ -87,11 +98,17 @@ for (const width of [834, 390]) {
       currency: "EUR",
     });
     await signIn(page);
+    await page.emulateMedia({ media: "print" });
+    await expect(page.getByRole("tablist", { name: "Workspace data" })).toBeHidden();
+    await expect(page.locator(".table-toolbar").first()).toBeHidden();
+    await expect(page.getByRole("table", { name: "Financial records" })).toBeVisible();
+    await page.emulateMedia({ media: "screen" });
 
     await page
       .getByRole("button", { name: "View Last month for Amazon.com in USD by type", exact: false })
       .click();
     const summary = page.getByRole("dialog", { name: "Transaction totals", exact: true });
+    await expectPanelPrint(page, summary);
     const expectedAmounts = ["100.12 USD", "-5.00 USD", "95.12 USD"];
     const total = summary.getByRole("region", { name: "Breakdown total", exact: true });
     await expect(total.locator("dd")).toHaveText(expectedAmounts);
@@ -128,6 +145,7 @@ for (const width of [834, 390]) {
     await page.getByRole("cell", { name: "95.12 USD", exact: true }).click();
     const report = page.getByRole("dialog", { name: "Payout report details", exact: true });
     const saved = report.getByRole("region", { name: "Breakdown total", exact: true });
+    await expectPanelPrint(page, report);
     await expect(saved.locator("dd")).toHaveText(expectedAmounts);
     await expect(saved).toContainText("54 records across 2 types");
     await report.getByRole("button", { name: "Sales & refunds details", exact: true }).click();

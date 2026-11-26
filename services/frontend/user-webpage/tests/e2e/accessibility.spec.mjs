@@ -349,7 +349,7 @@ test("marketplace rows align across the three cards with unequal currencies and 
     page.getByRole("dialog", { name: "Choose summary dates", exact: true }),
   ).toBeHidden();
   await expect(
-    page.getByRole("button", {
+    page.locator(".table-status-row").getByRole("button", {
       name: "Date (UTC): 2026-10-01 – 2026-11-06. Clear filter.",
       exact: true,
     }),
@@ -382,7 +382,7 @@ test("marketplace rows align across the three cards with unequal currencies and 
       };
       return {
         heading: rect(table.tHead),
-        rows: Array.from(table.tBodies, (body) => ({
+        rows: Array.from(table.querySelectorAll("tbody[data-marketplace]"), (body) => ({
           marketplace: body.dataset.marketplace,
           ...rect(body),
         })),

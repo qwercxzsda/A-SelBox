@@ -70,7 +70,7 @@ export function AssignmentList({
         search={{
           inputRef: searchInput,
           ariaLabel: "Search assignments",
-          placeholder: administrator ? "Reference ID or company" : "Reference ID",
+          placeholder: administrator ? "Name, reference ID or company" : "Name or reference ID",
           value: state.search,
           onChange: (search) => {
             changeFilters({ search });

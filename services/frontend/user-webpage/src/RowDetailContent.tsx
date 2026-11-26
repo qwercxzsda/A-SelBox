@@ -1,31 +1,50 @@
-import type { ReactNode } from "react";
-import { Group, Text } from "@mantine/core";
+import { ASSIGNMENT_KIND_LABELS } from "./assignments-view.ts";
+import type { TransactionReferenceDetail } from "./use-transaction-assignment.ts";
+import { RecordNavigation } from "./record-navigation.ts";
+import { use, type ReactNode } from "react";
+import { Text } from "@mantine/core";
 import type { CanonicalRow, TableDatasetKey } from "./api/types.ts";
 import { TableCellValue } from "./Cell.tsx";
 import { PayoutAmounts } from "./PayoutAmounts.tsx";
 import { AdditionalDetails } from "./AdditionalDetails.tsx";
-import { HelpPopover } from "./HelpPopover.tsx";
-import { DetailFields } from "./DetailFields.tsx";
-import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
-import { formatRecordDate } from "./date-display.ts";
+import { FinancesRecordFields } from "./FinancesRecordFields.tsx";
+import { DetailFields, type DetailField } from "./DetailFields.tsx";
+import { SkuTransactionLink, TransactionLink } from "./SkuTransactionLink.tsx";
+import { InlineInstant } from "./column-kinds.tsx";
 import { recordMetadata } from "./record-metadata.ts";
-import { TABLE_COLUMNS, displayColumns, type ColumnDefinition } from "./table-columns.ts";
+import { TABLE_COLUMNS, recordFieldsForRole, type ColumnDefinition } from "./table-columns.ts";
 import { rowId } from "./view-model.ts";
 
+/** A transaction's amount fields in the order they are calculated; the drawer lists them last. */
+const TRANSACTION_AMOUNT_ORDER = [
+  "quantity",
+  "base_amount",
+  "tax_amount",
+  "source_amount",
+  "fee_rate_percent",
+  "fee_amount",
+  "company_amount",
+];
+
 function recordColumns(dataset: TableDatasetKey, isAdministrator: boolean): ColumnDefinition[] {
-  const columns = displayColumns(dataset, isAdministrator).flatMap(({ secondary, ...column }) =>
-    secondary ? [column, secondary] : [column],
+  const columns = recordFieldsForRole(dataset, isAdministrator).flatMap(
+    ({ secondary, ...column }) => (secondary ? [column, secondary] : [column]),
   );
-  if (dataset === "live")
-    columns.push(
-      { key: "base_amount", label: "Base amount", kind: "money" },
-      { key: "tax_amount", label: "Tax amount", kind: "money" },
-    );
-  return columns;
+  if (dataset !== "live") return columns;
+  columns.push(
+    { key: "base_amount", label: "Base amount", kind: "money" },
+    { key: "tax_amount", label: "Tax amount", kind: "money" },
+  );
+  const position = (column: ColumnDefinition) => TRANSACTION_AMOUNT_ORDER.indexOf(column.key);
+  return [
+    ...columns.filter((column) => position(column) < 0),
+    ...columns.filter((column) => position(column) >= 0).sort((a, b) => position(a) - position(b)),
+  ];
 }
 
 /** Render a loaded record independently of drawer loading and focus recovery. */
 export function RowDetailContent({
+  reference,
   companies,
   dataset,
   row,
@@ -34,6 +53,7 @@ export function RowDetailContent({
   reportNavigation,
   onShowTransactions,
 }: {
+  reference?: TransactionReferenceDetail;
   companies: Map<string, string>;
   dataset: TableDatasetKey;
   row: CanonicalRow;
@@ -42,27 +62,43 @@ export function RowDetailContent({
   reportNavigation?: ReactNode;
   onShowTransactions?: (sku: string) => void;
 }) {
+  const navigate = use(RecordNavigation);
+  if (dataset === "finances")
+    return <FinancesRecordFields row={row} onShowTransactions={onShowTransactions} />;
   const columns = recordColumns(dataset, isAdministrator);
+  const fields: DetailField[] = columns.map((column) => ({
+    key: column.key,
+    label: column.label,
+    value:
+      column.key === "sku" && row.sku && onShowTransactions ? (
+        <SkuTransactionLink sku={row.sku} onShowTransactions={onShowTransactions} />
+      ) : (
+        <TableCellValue column={column} companies={companies} row={row} />
+      ),
+  }));
   const shown = new Set([...TABLE_COLUMNS[dataset], ...columns].map((column) => column.key));
+  if (reference) {
+    fields.unshift({
+      key: "reference",
+      label: ASSIGNMENT_KIND_LABELS[reference.kind],
+      value: (
+        <TransactionLink
+          value={reference.nativeId}
+          label={[reference.name, reference.nativeId].filter(Boolean).join(" · ")}
+          onShowTransactions={(id) => navigate?.("live", id)}
+        />
+      ),
+    });
+    for (const key of ["route", "reference_id", "amazon_scope"]) shown.add(key);
+  }
   const remaining = Object.keys(row).filter((key) => key === "company_id" || !shown.has(key));
   return (
     <>
-      {dataset === "finances" && row.is_activity === "false" ? (
-        <Group gap={6} wrap="nowrap" mb="lg">
-          <Text size="sm" c="dimmed">
-            Not counted as activity.
-          </Text>
-          <HelpPopover label="Activity help">
-            Linked releases and bank transfers move funds already counted. A released status alone
-            does not exclude a directly posted fee.
-          </HelpPopover>
-        </Group>
-      ) : null}
       {dataset === "payouts" ? (
         <>
           {row.created_at ? (
             <Text size="xs" c="dimmed" mb="sm">
-              Saved report · Created {formatRecordDate(row.created_at)}
+              Saved (UTC) <InlineInstant value={row.created_at} />
             </Text>
           ) : null}
           {reportNavigation}
@@ -71,24 +107,12 @@ export function RowDetailContent({
           ) : null}
         </>
       ) : (
-        <DetailFields
-          fields={columns.map((column) => ({
-            key: column.key,
-            label: column.label,
-            value:
-              column.key === "sku" && row.sku && onShowTransactions ? (
-                <SkuTransactionLink sku={row.sku} onShowTransactions={onShowTransactions} />
-              ) : (
-                <TableCellValue column={column} companies={companies} row={row} />
-              ),
-          }))}
-        />
+        <DetailFields fields={fields} />
       )}
       {isAdministrator && remaining.length > 0 ? (
         <AdditionalDetails
           stateKey={`row:${dataset}:${rowId(row)}:metadata`}
-          key={`audit-${rowId(row)}`}
-          rows={recordMetadata(row, remaining, dataset === "finances")}
+          rows={recordMetadata(row, remaining)}
         />
       ) : null}
     </>

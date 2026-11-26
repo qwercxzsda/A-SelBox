@@ -103,7 +103,7 @@ test("member SKU options use complete assignments, deduplicate exact keys, and s
   await signIn(page);
   const menu = await openColumn(page, "SKU");
   await expect(menu.getByRole("checkbox")).toHaveCount(10);
-  await menu.getByLabel("Search sku", { exact: true }).fill("GROUP-010");
+  await menu.getByLabel("Search SKU", { exact: true }).fill("GROUP-010");
   await expect(menu.getByRole("checkbox")).toHaveCount(1);
   await menu.getByRole("checkbox", { name: "GROUP-010", exact: true }).check();
   await closeMenu(menu);

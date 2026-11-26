@@ -7,7 +7,8 @@ const COMPANY = "11111111-1111-4111-8111-111111111111";
 const COMPANY_NAME = "Applied filters international distribution company with a very long name";
 const LONG_SKU = "APPLIED-FILTERS-LONG-SKU-WITH-MANY-SEGMENTS-AND-A-VERY-LONG-VARIANT-NAME";
 const OTHER_SKU = "APPLIED-FILTERS-SECOND-SKU";
-const appliedFilters = (page) => page.getByRole("group", { name: "Applied table filters" });
+const appliedFilters = (page) =>
+  page.locator(".table-status-row").getByRole("group", { name: "Applied table filters" });
 
 async function expectCenteredChip(chip) {
   await expect(chip).toBeVisible();

@@ -6,6 +6,7 @@ from psycopg.errors import InsufficientPrivilege, InvalidParameterValue
 from psycopg.types.json import Jsonb
 
 from services.db.supabase.tests.local_database import require_row
+from services.db.supabase.tests.reference_fixture import ReferenceFixture
 from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
 
 
@@ -137,3 +138,29 @@ class FinancialSourceLookupTests(SourceModelFixture):
         for user in (self.member(company), self.auth_user()):
             with self.assertRaises(InsufficientPrivilege):
                 self.as_user(user, "select public.source_transaction_count()")
+
+
+class CustomerOrderLookupTests(ReferenceFixture):
+    def test_order_lookup_finds_every_amount_of_each_matching_transaction(self) -> None:
+        order = "249-5281644-1142262"
+        self.insert_finances(
+            [
+                {"route": "SELBOX", "order": order, "amounts": [{"amount": "1"}, {"amount": "2"}]},
+                {"route": "SELBOX", "order": order, "amount": "3"},
+                {"route": "SELBOX", "order": order + "0", "amount": "4"},
+            ]
+        )
+        lookup = "select public.financial_source_transaction_lookup(p_amazon_id => %s)->'rows'"
+        administrator = self.administrator()
+        rows = cast(list[dict[str, str]], self.as_user(administrator, lookup, (order,))[0][0])
+        self.assertCountEqual([row["amount"] for row in rows], ["1", "2", "3"])
+        self.assertEqual(len({row["transaction_id"] for row in rows}), 2)
+        self.assertEqual(self.as_user(administrator, lookup, (order[:-1],)), [([],)])
+        page = self.as_user(
+            administrator,
+            "select public.financial_source_transaction_lookup(%s, 1, 1)->'rows'",
+            (order,),
+        )
+        self.assertEqual(page, [([rows[1]],)])
+        with self.assertRaises(InsufficientPrivilege):
+            self.as_user(self.member(self.company), lookup, (order,))

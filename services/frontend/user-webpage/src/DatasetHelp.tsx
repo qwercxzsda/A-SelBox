@@ -13,7 +13,10 @@ export function DatasetHelp({ dataset }: { dataset: TableDatasetKey }) {
             directly posted fee.
           </p>
           <p>Rows marked Earlier version belong to a superseded capture.</p>
-          <p>Find by transaction ID searches all retained captures, regardless of table filters.</p>
+          <p>
+            Find by transaction or order ID searches all retained captures, regardless of table
+            filters.
+          </p>
         </>
       ) : null}
       {dataset === "payouts" ? (

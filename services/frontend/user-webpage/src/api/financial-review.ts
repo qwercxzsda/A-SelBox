@@ -83,6 +83,7 @@ const MONTH_COLUMNS = [
   "tax_amount",
 ];
 const OUTCOME_COLUMNS = [
+  "amazon_scope",
   "amount_type",
   "asin",
   "base_amount",
@@ -94,6 +95,7 @@ const OUTCOME_COLUMNS = [
   "reason",
   "reference_id",
   "selbox_group",
+  "seller_namespace",
   "sku",
   "skus",
   "source",

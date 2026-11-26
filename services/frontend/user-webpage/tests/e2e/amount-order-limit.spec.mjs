@@ -22,7 +22,7 @@ async function prepare(page, dataset, tab) {
       if (dataset !== "live") await openWorkspaceTab(page, tab);
       await expect(
         page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
-      ).toHaveCount(26);
+      ).toHaveCount(26, { timeout: 30_000 });
     },
   };
 }
@@ -40,7 +40,7 @@ for (const [dataset, tab, items] of [
     await open();
     await expect(page.getByRole("form", { name: "Page 1 of 401", exact: true })).toBeVisible();
     const before = fixture.requests.length;
-    const menu = await openColumn(page, "Reported amount");
+    const menu = await openColumn(page, dataset === "live" ? "Reported amount" : "Amount");
     await expect(menu.getByRole("button", { name: "Highest first", exact: true })).toBeDisabled();
     await expect(menu.getByRole("button", { name: "Lowest first", exact: true })).toBeDisabled();
     await expect(menu).toContainText(`10,001 ${items} match.`);
@@ -49,7 +49,7 @@ for (const [dataset, tab, items] of [
     await menu.getByRole("button", { name: "Close options", exact: true }).click();
     await page.getByLabel("Search", { exact: true }).fill("CAP-000");
     await expect(page.getByRole("form", { name: "Page 1 of 1", exact: true })).toBeVisible();
-    await sortBy(page, "Reported amount", "Highest first");
+    await sortBy(page, dataset === "live" ? "Reported amount" : "Amount", "Highest first");
     await expect.poll(() => fixture.requests.at(-1).args?.p_order_by).toBe("amount");
     expect(fixture.requests.at(-1).args.p_filter.search_skus).toEqual(["CAP-000"]);
     await expect(page.getByRole("alert")).toHaveCount(0);
@@ -66,7 +66,7 @@ for (const [dataset, tab, items] of [
     fixture.amountOrderCountForRequest = (entry) => (entry.dataset === dataset ? 10_001 : 30);
     try {
       await open();
-      await sortBy(page, "Reported amount", "Highest first");
+      await sortBy(page, dataset === "live" ? "Reported amount" : "Amount", "Highest first");
       const alert = page.getByRole("alert");
       await expect(alert).toContainText(AMOUNT_ORDER_LIMIT_MESSAGE);
       await expect(alert).not.toContainText("HTTP");

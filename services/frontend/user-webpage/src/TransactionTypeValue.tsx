@@ -8,12 +8,12 @@ export function TransactionTypeValue({ value }: { value: string }) {
   return (
     <span
       className={
-        value.startsWith("MISSING_") ? "transaction-type missing-value" : "transaction-type"
+        value.startsWith("MISSING_") ? "transaction-type warning-value" : "transaction-type"
       }
       title={`${label}\n${group}\n${value}`}
     >
       <span className="transaction-type-label">{label}</span>
-      <small className="transaction-type-group">{group}</small>
+      <small className="transaction-type-group stacked-cell-secondary">{group}</small>
     </span>
   );
 }

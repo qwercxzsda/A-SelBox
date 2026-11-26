@@ -5,6 +5,14 @@ import { decodeDatasetView, decodeInventoryView } from "./workspace-view-codec.t
 import type { DatasetViewState, InventoryViewState } from "./workspace-view-state.ts";
 import { PAGE_SIZES } from "./view-model.ts";
 
+export function readListPosition(params: URLSearchParams) {
+  return {
+    search: params.get("search") ?? "",
+    pageIndex: Number(params.get("page") ?? 0),
+    pageSize: Number(params.get("size") ?? PAGE_SIZES[0]),
+  };
+}
+
 function locationDate(value: string | null): string {
   return value && isCalendarDate(value) ? value : "";
 }
@@ -20,6 +28,7 @@ export function readDatasetLocation(params: URLSearchParams, dataset: TableDatas
       sorting: [{ id: params.get("sort"), desc: params.get("order") !== "asc" }],
       selectedRowId: params.get("row"),
       filters: {
+        referenceIds: params.getAll("reference"),
         marketplaces: params.getAll("marketplace"),
         amountTypes: params.getAll("type"),
         sources: params.getAll("source"),
@@ -59,6 +68,7 @@ export function writeDatasetLocation(params: URLSearchParams, view: DatasetViewS
     ["fee", view.filters.feeApplicability],
     ["company", view.filters.companyIds.filter(isUuid)],
     ["sku", view.filters.skus],
+    ["reference", view.filters.referenceIds],
   ] as const)
     for (const value of values) params.append(key, value);
   for (const [key, value] of [
@@ -82,7 +92,7 @@ export function nullableValues(params: URLSearchParams, key: string): (string | 
 
 export function readInventoryLocation(params: URLSearchParams) {
   return decodeInventoryView({
-    search: params.get("search"),
+    ...readListPosition(params),
     marketplaces: params.getAll("marketplace"),
     companyIds: nullableValues(params, "company"),
     skus: nullableValues(params, "sku"),
@@ -90,8 +100,6 @@ export function readInventoryLocation(params: URLSearchParams) {
     recommendations: nullableValues(params, "recommendation"),
     sortColumn: params.get("sort"),
     sortDirection: params.get("order"),
-    pageIndex: Number(params.get("page") ?? 0),
-    pageSize: Number(params.get("size") ?? PAGE_SIZES[0]),
     selectedRowId: params.get("row"),
   });
 }

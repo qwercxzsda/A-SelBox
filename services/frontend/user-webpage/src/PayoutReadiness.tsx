@@ -4,7 +4,7 @@ import { Stack, Table, Text } from "@mantine/core";
 import type { Identity } from "./auth-session.ts";
 import { apiClient } from "./api/client.ts";
 import type { PayoutReadinessFacts } from "./api/payout-readiness.ts";
-import { formatRecordDate, formatRecordMonth } from "./date-display.ts";
+import { formatRecordMonth } from "./date-display.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { loadErrorDetail } from "./load-error.ts";
 import { PayoutSetupBlockers } from "./PayoutSetupBlockers.tsx";
@@ -13,6 +13,7 @@ import { decodeDetailStrings } from "./detail-view-state.ts";
 import { LookupPagination } from "./LookupPagination.tsx";
 import { revealSection } from "./reveal-section.ts";
 import { payoutReadinessState } from "./payout-readiness.ts";
+import { ColumnValue } from "./column-kinds.tsx";
 import { StatusBadge, type StatusTone } from "./StatusBadge.tsx";
 import { TableDisclosure } from "./TableDisclosure.tsx";
 import "./DetailTable.css";
@@ -38,7 +39,7 @@ const STATUS: Record<ReadinessState["status"], { label: string; tone: StatusTone
     NOT_SCHEDULED: {
       label: "Not scheduled",
       tone: "neutral",
-      note: "Starts when the company has SKUs",
+      note: "Requires a current SKU or reference assignment, or a report for this month",
     },
     IMMATURE: {
       label: "Not mature",
@@ -47,7 +48,12 @@ const STATUS: Record<ReadinessState["status"], { label: string; tone: StatusTone
     },
   };
 
-const COLUMNS = ["Company", "Status", "Note", "Next retry (UTC)"];
+const COLUMNS = [
+  ["Company", "name"],
+  ["Status", "status"],
+  ["Note", "text"],
+  ["Next retry (UTC)", "instant"],
+];
 
 function readinessNote(state: ReadinessState) {
   if (state.status === "BLOCKED" && state.reason === "SETUP_REQUIRED") return "Missing fee rates";
@@ -77,11 +83,13 @@ function CompanyReadiness({
   return (
     <>
       <Table.Tr>
-        <Table.Th scope="row">{row.company_name}</Table.Th>
-        <Table.Td>
+        <Table.Th scope="row" data-kind="name">
+          {row.company_name}
+        </Table.Th>
+        <Table.Td data-kind="status">
           <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
         </Table.Td>
-        <Table.Td>
+        <Table.Td data-kind="text">
           <div className="payout-readiness-note">
             <span>{readinessNote(state)}</span>
             {setup ? (
@@ -95,10 +103,8 @@ function CompanyReadiness({
             ) : null}
           </div>
         </Table.Td>
-        <Table.Td data-kind="date">
-          {state.nextAttemptAt
-            ? formatRecordDate(state.nextAttemptAt, { includeTimeZone: false })
-            : "—"}
+        <Table.Td data-kind="instant">
+          <ColumnValue kind="instant" value={state.nextAttemptAt} />
         </Table.Td>
       </Table.Tr>
       {setup && expanded ? (
@@ -162,8 +168,9 @@ export function PayoutReadiness({
         // Workspace polling repeats a failed readiness read.
         <ErrorAlert
           title="Could not load payout readiness"
-          detail={loadErrorDetail(query.error)}
-          retriesAutomatically
+          detail={`${loadErrorDetail(query.error)} Retrying automatically.`}
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
         />
       ) : null}
       {query.isSuccess && !rows.length ? (
@@ -179,11 +186,11 @@ export function PayoutReadiness({
           role="region"
           aria-label="Companies table"
         >
-          <Table className="detail-table payout-readiness-table" aria-label="Companies">
+          <Table className="detail-table" aria-label="Companies">
             <Table.Thead>
               <Table.Tr>
-                {COLUMNS.map((column) => (
-                  <Table.Th key={column} scope="col">
+                {COLUMNS.map(([column, kind]) => (
+                  <Table.Th key={column} data-kind={kind} scope="col">
                     {column}
                   </Table.Th>
                 ))}

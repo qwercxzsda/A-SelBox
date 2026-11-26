@@ -238,3 +238,19 @@ test("identity lookups reject repeated IDs or changing totals and count only the
     assert.equal(calls, 2);
   }
 });
+
+test("only credential rejections of a password grant get the sign-in hint", async () => {
+  for (const [body, status, message] of [
+    [{ error_code: "invalid_credentials" }, 400, "Email or password is incorrect."],
+    [{ error: "invalid_grant" }, 400, "Sign in failed with HTTP 400"],
+    [{ code: "invalid_credentials" }, 400, "Sign in failed with HTTP 400"],
+    [{ error_code: "email_not_confirmed" }, 400, "Sign in failed with HTTP 400"],
+    [{ error: "invalid_grant" }, 503, "Sign in failed with HTTP 503"],
+  ]) {
+    const client = createApiClient(SETTINGS, async () => responseJson(body, status));
+    await assert.rejects(client.signIn("member@example.invalid", "wrong"), { message });
+    await assert.rejects(client.refreshSession("expired"), {
+      message: `Session refresh failed with HTTP ${status}`,
+    });
+  }
+});

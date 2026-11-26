@@ -23,6 +23,7 @@ _MEMBER_KEYS = {
     "seller_namespace",
     "amazon_scope",
     "native_id",
+    "name",
     "marketplace_names",
     "company_id",
     "key_id",
@@ -68,14 +69,20 @@ class ReferenceAssignmentTests(ReferenceFixture):
                 },
             ],
         )
-        self.reference("CAMPAIGN", "ad", [{"sku": "A"}])
+        self.reference("CAMPAIGN", "ad", [{"sku": "A"}], attributes={"name": "Summer"})
         # Campaign and promotion marketplaces come from Amazon's record, never from charges.
         self.reference("CAMPAIGN", "idle", [], marketplace="Amazon.ca")
         # The other company's product: the default assigns it there, an administrator moves it.
-        self.reference("PROMOTION", "promo", [{"sku": "B"}], marketplace="Amazon.ca")
+        self.reference(
+            "PROMOTION",
+            "promo",
+            [{"sku": "B"}],
+            marketplace="Amazon.ca",
+            attributes={"promotionTitle": "Summer sale"},
+        )
         self.reference("PROMOTION", "quiet", [{"sku": "A"}], marketplace="Amazon.com.mx")
         self.reference("SHIPMENT", "ship", [{"sku": "A"}])
-        self.reference("SHIPMENT", "theirs", [{"sku": "B"}])
+        self.reference("SHIPMENT", "theirs", [{"sku": "B"}], attributes={"ShipmentName": "Restock"})
         self.assertEqual(self.one("select private.default_reference_assignments()"), 5)
         self.administrator_id = self.account("administrator")
         self.member_id = self.account("member", self.company)
@@ -113,6 +120,7 @@ class ReferenceAssignmentTests(ReferenceFixture):
             "seller_namespace": self.seller,
             "amazon_scope": "NA",
             "native_id": native_id,
+            "name": {"ad": "Summer", "promo": "Summer sale", "theirs": "Restock"}.get(native_id),
             "marketplace_names": marketplaces,
             "company_id": company,
             "key_id": self.key(native_id),
@@ -180,6 +188,7 @@ class ReferenceAssignmentTests(ReferenceFixture):
                 "seller_namespace": self.seller,
                 "amazon_scope": "NA",
                 "native_id": "spare",
+                "name": None,
                 "marketplace_names": [],
                 "company_id": None,
                 "key_id": None,

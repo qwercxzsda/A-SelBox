@@ -9,6 +9,7 @@ const WORKSPACE_SEARCH_PARAMETERS = {
   to: "single",
   company: "multiple",
   sku: "multiple",
+  reference: "multiple",
   year: "single",
   reason: "single",
   group: "single",

@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
+import { recordKey, recordsPageQuery } from "./financial-review-records.ts";
 import { useEffect } from "react";
 import { Drawer } from "@mantine/core";
 import { asReviewReason, asSelboxGroup } from "./api/financial-review.ts";
-import { decodeFinancialSourceSelection } from "./api/financial-source.ts";
+import { decodeFinancialSourceSelection, reviewAmounts } from "./api/financial-source.ts";
 import { isJsonObject } from "./api/validation.ts";
 import type { Identity } from "./auth-session.ts";
 import { formatRecordMonth } from "./date-display.ts";
@@ -74,15 +76,17 @@ function useListPages({ difference, selbox, readiness }: ReviewLists) {
 }
 
 /** An opened record and the records list that opened it. */
-interface OpenedRecord extends OpenedOutcome {
-  list: string;
+interface OpenedRecord {
+  key: { list: string; row: string };
+  source: OpenedOutcome["source"];
 }
 
 function decodeOpenedRecord(value: unknown): OpenedRecord | null {
-  if (!isJsonObject(value) || typeof value.key !== "string" || typeof value.list !== "string")
-    return null;
+  if (!isJsonObject(value) || !isJsonObject(value.key)) return null;
+  const { list, row } = value.key;
+  if (typeof list !== "string" || typeof row !== "string") return null;
   const source = decodeFinancialSourceSelection(value.source);
-  return source ? { key: value.key, list: value.list, source } : null;
+  return source ? { key: { list, row }, source } : null;
 }
 
 /**
@@ -95,7 +99,7 @@ function useOpenedRecord(lists: ReviewLists) {
     () => null,
     decodeOpenedRecord,
   );
-  const listOpen = record?.list === lists.difference || record?.list === lists.selbox;
+  const listOpen = record?.key.list === lists.difference || record?.key.list === lists.selbox;
   useEffect(() => {
     if (record !== null && !listOpen) correctRecord(null);
   }, [record, listOpen, correctRecord]);
@@ -106,6 +110,7 @@ function useOpenedRecord(lists: ReviewLists) {
 export function FinancialReviewMonthDetail({
   identity,
   marketplace,
+  onShowTransactions,
   review,
   selection,
   onSelect,
@@ -113,6 +118,7 @@ export function FinancialReviewMonthDetail({
   onExitTransitionEnd,
 }: {
   identity: Identity;
+  onShowTransactions: (sku: string) => void;
   /** The selected marketplace, known before its year loads. */
   marketplace: string;
   /** The loaded year; the drawer opens only for one of its months. */
@@ -129,11 +135,30 @@ export function FinancialReviewMonthDetail({
   const [record, setRecord] = useOpenedRecord(lists);
   const recordFocus = useDrawerFocusReturn({ opened: record !== null });
   const listPages = useListPages(lists);
+  // Observe the page the difference list loads, including subsequent revision refreshes.
+  const page = useQuery({
+    ...recordsPageQuery(
+      identity,
+      {
+        outcome: "DIFFERENCE",
+        marketplace,
+        month: selection.month,
+        reason: selection.reason,
+        selboxGroup: null,
+      },
+      listPages.difference.pageIndex,
+    ),
+    enabled: false,
+  });
+  const matched =
+    month?.reasons.length && record?.key.list === lists.difference
+      ? page.data?.find((row) => recordKey(row) === record.key.row)
+      : undefined;
   const label = month ? formatRecordMonth(month.month) : "";
   function recordOpener(list: string) {
     return (opened: OpenedOutcome) => {
       recordFocus.rememberOpener();
-      setRecord({ ...opened, list });
+      setRecord({ key: { list, row: opened.key }, source: opened.source });
     };
   }
   function step(target: string) {
@@ -190,7 +215,7 @@ export function FinancialReviewMonthDetail({
                 onSelect({ ...selection, reason: asReviewReason(code) });
               }}
               {...listPages.difference}
-              openedKey={record?.key ?? null}
+              openedKey={record?.key.row ?? null}
               onOpenRecord={recordOpener(lists.difference)}
             />
             <FinancialReviewBreakdown
@@ -207,7 +232,7 @@ export function FinancialReviewMonthDetail({
               }}
               {...listPages.selbox}
               collapsible
-              openedKey={record?.key ?? null}
+              openedKey={record?.key.row ?? null}
               onOpenRecord={recordOpener(lists.selbox)}
             />
             <DetailSection
@@ -228,7 +253,9 @@ export function FinancialReviewMonthDetail({
         ) : null}
       </DetailDrawer>
       <FinancialSourceRecord
+        onShowTransactions={onShowTransactions}
         identity={identity}
+        difference={matched?.reason === "TOTALS_DIFFER" ? reviewAmounts(matched) : null}
         selection={month ? (record?.source ?? null) : null}
         onClose={() => {
           setRecord(null);

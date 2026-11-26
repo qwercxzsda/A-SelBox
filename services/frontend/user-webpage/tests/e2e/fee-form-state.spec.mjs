@@ -71,11 +71,16 @@ test("loading latest settings replaces every live field and checkpoints the new 
     periods: latestPeriods,
   });
   await page.getByRole("button", { name: "Refresh saved settings", exact: true }).click();
-  await openEditor(page);
+  await review(page).getByRole("button", { name: "Edit S1", exact: true }).click();
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("6");
   await editor(page)
     .getByRole("button", { name: "Load latest saved settings", exact: true })
     .click();
+  await expect(editor(page).getByText("Replace edits for S1?", { exact: true })).toBeVisible();
+  await expect(
+    editor(page).getByRole("button", { name: "Keep editing", exact: true }),
+  ).toBeFocused();
+  await editor(page).getByRole("button", { name: "Replace", exact: true }).click();
   await expect(editor(page).getByLabel("Company", { exact: true })).toHaveValue(OTHER_COMPANY);
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("8");
   await expect(

@@ -1,6 +1,13 @@
 import { timestampedTransaction } from "./transaction-time-fixtures.mjs";
 
-const SELECTABLE_COLUMNS = new Set(["sku", "marketplace_name", "source", "amount_type", "outcome"]);
+const SELECTABLE_COLUMNS = new Set([
+  "sku",
+  "reference_id",
+  "marketplace_name",
+  "source",
+  "amount_type",
+  "outcome",
+]);
 const DATE_COLUMNS = ["posted_date", "posted_at", "created_at", "month"];
 const NUMERIC_COLUMNS = new Set(["amount", "source_amount", "company_amount"]);
 

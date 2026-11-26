@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { Alert, Button, Group, Text } from "@mantine/core";
 
 /**
@@ -12,6 +12,7 @@ export function SavedSettingsAlert({
   inline = false,
   onRefresh,
   children,
+  ref,
 }: {
   color: "orange" | "red";
   title: string;
@@ -21,11 +22,15 @@ export function SavedSettingsAlert({
   onRefresh: () => unknown;
   /** The short cause, if the title does not say it all. */
   children?: ReactNode;
+  /** Makes the alert focusable, for moving focus to a failed save. */
+  ref?: Ref<HTMLDivElement>;
 }) {
   const titleId = useId();
   const detailId = useId();
   return (
     <Alert
+      ref={ref}
+      tabIndex={ref ? -1 : undefined}
       role="alert"
       color={color}
       mb={inline ? 0 : "md"}

@@ -16,6 +16,7 @@ export interface Assignment {
   sellerNamespace: string;
   amazonScope: string;
   nativeId: string;
+  name: string | null;
   /** Amazon's own record for campaigns and promotions, the Finances charges for shipments. */
   marketplaceNames: string[];
   companyId: string | null;

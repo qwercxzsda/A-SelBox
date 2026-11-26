@@ -5,9 +5,28 @@ from typing import cast
 
 import psycopg
 
+from services.db.supabase.tests.reference_fixture import ReferenceFixture
 from services.db.supabase.tests.rpc_support import assert_rpc_contract
 from services.db.supabase.tests.source_transaction_fixtures import SourceTransactionPageFixture
 from services.db.supabase.tests.transaction_fixtures import PAGE_PARAMETER_TYPES
+
+
+class SourceReferenceTests(ReferenceFixture, SourceTransactionPageFixture):
+    def test_reference_filter_counts_individual_amounts(self) -> None:
+        self.insert_finances(
+            [
+                {
+                    "amounts": [
+                        {"route": "PROMOTION", "key": "promo", "amount": -2},
+                        {"route": "PROMOTION", "key": "other", "amount": -3},
+                    ]
+                }
+            ]
+        )
+        actor = self.administrator()
+        self.assertEqual(self.count(actor, reference_ids=["promo"]), "1")
+        result = self.assert_matches_view(actor, reference_ids=["promo"])
+        self.assertEqual(len(cast(list[object], result["rows"])), 1)
 
 
 class SourceTransactionPageTests(SourceTransactionPageFixture):

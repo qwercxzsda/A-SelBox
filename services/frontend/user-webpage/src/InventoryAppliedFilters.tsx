@@ -27,18 +27,18 @@ export function InventoryAppliedFilters({
         onChange(CLEARED_INVENTORY_FILTERS);
       }}
       chips={[
-        ...selectionChips("Marketplace", state.marketplaces, String, (marketplaces) => ({
-          marketplaces,
-        })),
+        ...selectionChips("SKU", state.skus, String, (skus) => ({ skus })),
         ...selectionChips(
           "Company",
           state.companyIds,
           (id) => companyLabel(id, companies),
           (companyIds) => ({ companyIds }),
         ),
-        ...selectionChips("SKU", state.skus, String, (skus) => ({ skus })),
+        ...selectionChips("Marketplace", state.marketplaces, String, (marketplaces) => ({
+          marketplaces,
+        })),
         ...selectionChips(
-          "Health",
+          "Inventory health status",
           state.healthStatuses,
           (status) => status ?? "Unavailable",
           (healthStatuses) => ({ healthStatuses }),

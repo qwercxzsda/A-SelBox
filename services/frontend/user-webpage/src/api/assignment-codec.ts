@@ -20,6 +20,7 @@ const ITEM_FIELDS = [
   "seller_namespace",
   "amazon_scope",
   "native_id",
+  "name",
   "marketplace_names",
   "company_id",
   "key_id",
@@ -115,6 +116,8 @@ function decodeAssignment(value: unknown, reader: AssignmentReader): Assignment 
   if (!isJsonObject(value)) throw new Error("Invalid assignment");
   requireFields(value, ITEM_FIELDS);
   requireReviewFields(value, reader);
+  if (value.name !== null && typeof value.name !== "string")
+    throw new Error("Invalid assignment name");
   const companyId = nullableUuid(value.company_id, "company");
   const keyId = nullableUuid(value.key_id, "assignment key");
   const versionId = nullableUuid(value.current_version_id, "assignment version");
@@ -127,6 +130,7 @@ function decodeAssignment(value: unknown, reader: AssignmentReader): Assignment 
     kind: assignmentCode(ASSIGNMENT_KINDS, value.kind, "kind"),
     sellerNamespace: identityText(value, "seller_namespace"),
     amazonScope: knownRegion(identityText(value, "amazon_scope")),
+    name: value.name?.trim() ? value.name : null,
     nativeId: identityText(value, "native_id"),
     marketplaceNames: decodeMarketplaces(value.marketplace_names),
     companyId,

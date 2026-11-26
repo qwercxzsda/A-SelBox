@@ -42,7 +42,7 @@ test("a failed later readiness page keeps a route back to cached companies", asy
   const alert = readiness(page).getByRole("alert");
   await expect(alert).toContainText("Could not load payout readiness");
   await expect(alert).toContainText("The server returned HTTP 503. Retrying automatically.");
-  await expect(alert.getByRole("button")).toHaveCount(0);
+  await expect(alert.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
   const previous = readiness(page).getByRole("button", { name: "Previous companies", exact: true });
   await expect(previous).toBeVisible();
   await expect(previous).toBeEnabled();
@@ -50,6 +50,18 @@ test("a failed later readiness page keeps a route back to cached companies", asy
   await expect(readiness(page).getByText("Company 01", { exact: true })).toBeVisible();
   await expect(readiness(page).getByText("Company 25", { exact: true })).toBeVisible();
   await expect(previous).toBeDisabled();
+});
+
+test("Retry reloads the failed readiness page", async ({ page }) => {
+  const fixture = await openReadiness(page, 26);
+  const region = readiness(page);
+  fixture.payoutReadinessStatus = 503;
+  await region.getByRole("button", { name: "Next companies", exact: true }).click();
+  const retry = region.getByRole("alert").getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeEnabled();
+  fixture.payoutReadinessStatus = 200;
+  await retry.click();
+  await expect(region.getByText("Company 26", { exact: true })).toBeVisible();
 });
 
 test("a failed later setup page keeps a route back to cached requirements", async ({ page }) => {

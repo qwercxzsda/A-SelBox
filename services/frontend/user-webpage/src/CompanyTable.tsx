@@ -3,12 +3,10 @@ import { Table } from "@mantine/core";
 import type { Company } from "./api/types.ts";
 import { ColumnMenu } from "./ColumnMenu.tsx";
 import { EmptyState } from "./EmptyState.tsx";
-import { ListRowName } from "./ListRowName.tsx";
+import { ValueCell } from "./ValueCell.tsx";
 import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
-import { RecordTimestamp } from "./RecordTimestamp.tsx";
 import { inspectableRowProps } from "./inspectable-row.ts";
 import type { CompanyListState, CompanySortColumn } from "./companies-view.ts";
-import { MutedValue } from "./StackedValue.tsx";
 
 const SORT_LABELS: Record<CompanySortColumn, { ascending: string; descending: string }> = {
   name: { ascending: "A to Z", descending: "Z to A" },
@@ -30,10 +28,15 @@ export function CompanyTable({
   searchInput: RefObject<HTMLInputElement | null>;
 }) {
   const hasSearch = state.search.trim().length > 0;
-  function orderedColumn(column: CompanySortColumn, label: string): RecordColumn {
+  function orderedColumn(
+    column: CompanySortColumn,
+    label: string,
+    kind: RecordColumn["kind"],
+  ): RecordColumn {
     const direction = state.sortColumn === column ? state.sortDirection : false;
     return {
       key: column,
+      kind,
       label,
       ariaSort: direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none",
       header: (
@@ -52,19 +55,14 @@ export function CompanyTable({
     };
   }
   const columns: RecordColumn[] = [
-    orderedColumn("name", "Company"),
-    {
-      ...orderedColumn("skus", "Assigned SKUs"),
-      align: "right",
-      width: 160,
-    },
-    orderedColumn("created", "Created (UTC)"),
+    orderedColumn("name", "Company", "name"),
+    orderedColumn("skus", "Assigned SKUs", "quantity"),
+    orderedColumn("created", "Created (UTC)", "instant"),
   ];
   return (
     <RecordTable
       label="Companies"
       columns={columns}
-      minWidth={480}
       emptyState={
         visible.length === 0 ? (
           <EmptyState
@@ -94,15 +92,9 @@ export function CompanyTable({
               onChange({ selected: company.id });
             })}
           >
-            <Table.Td>
-              <ListRowName>{company.name}</ListRowName>
-            </Table.Td>
-            <Table.Td className="numeric">
-              <span aria-label={assignmentSummary}>{skus.length.toLocaleString("en-US")}</span>
-            </Table.Td>
-            <Table.Td>
-              {company.created_at ? <RecordTimestamp value={company.created_at} /> : <MutedValue />}
-            </Table.Td>
+            <ValueCell kind="name" value={company.name} />
+            <ValueCell kind="quantity" value={String(skus.length)} aria-label={assignmentSummary} />
+            <ValueCell kind="instant" value={company.created_at} />
           </Table.Tr>
         );
       })}

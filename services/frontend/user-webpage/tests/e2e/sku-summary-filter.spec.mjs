@@ -86,7 +86,12 @@ async function selectValues(page, label, values, choices = SKUS) {
   await columnTrigger(page, label).click();
   const menu = page.getByRole("dialog", { name: `${label} options`, exact: true });
   if (values.length === 0) {
-    await menu.getByRole("button", { name: `Clear ${label.toLowerCase()}`, exact: true }).click();
+    await menu
+      .getByRole("button", {
+        name: `Clear ${label.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase())}`,
+        exact: true,
+      })
+      .click();
   } else {
     for (const name of choices) {
       if (label === "Type") await menu.getByLabel("Search type", { exact: true }).fill(name);
@@ -231,6 +236,8 @@ test("member totals, type breakdowns and records intersect every selected filter
   };
   expect(fixture.breakdownRequests.at(-1).args).toMatchObject(detailScope);
   const drawerFilters = dialog.getByRole("region", { name: "Applied filters", exact: true });
+  await drawerFilters.evaluate((element) => element.style.setProperty("--ui-font-control", "15px"));
+  await expect(drawerFilters).toHaveCSS("font-size", "15px");
   for (const value of ["ALPHA", "BETA", "Amazon.com", "Finances", "Product sales", "Applicable"])
     await expect(drawerFilters).toContainText(value);
   const records = dialog.getByRole("table", { name: "Amount records", exact: true });
@@ -401,9 +408,9 @@ test("signing into another member changes the access-scoped anchor and clears UI
   await expectAnchors(page, "2026-06-15", "May 2026");
   await expectTotal(page, "Last day", "Amazon.com", "Reported amount", "1,000.00 USD");
   await expectTotal(page, "Last month", "Amazon.com", "Reported amount", "50.00 USD");
-  await expect(totals(page).selected).toContainText("Choose dates");
+  await expect(summaryCard(page, "Selected dates")).toContainText("Choose dates to see totals");
   await expect(
-    totals(page).summaries.getByRole("region", { name: "Applied filters", exact: true }),
+    totals(page).summaries.getByRole("group", { name: "Applied summary filters", exact: true }),
   ).toHaveCount(0);
   await totals(page)
     .day.getByRole("button", { name: "View Last day for Amazon.com in USD by type", exact: false })

@@ -64,7 +64,7 @@ test("offline status distinguishes cached information from a paused new view and
   await expect(rowWithSku(page, "ALPHA-001")).toBeVisible();
   await context.setOffline(true);
   await expect(page.getByRole("status").filter({ hasText: "Offline" })).toContainText(
-    "Showing data from",
+    "Data updates after reconnecting.",
   );
   await openRawData(page);
   await expect(
@@ -92,6 +92,8 @@ test("desktop company amount and column context stay visible, with navigation be
   await rowWithSku(page, "ALPHA-100").scrollIntoViewIfNeeded();
   await expect(page.locator(".floating-table-header")).toBeVisible();
   await expect(page.locator(".floating-table-header")).toContainText("Company amount");
+  await page.locator(".floating-table-header > span").first().click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const footer = page.getByRole("navigation", { name: "Record navigation at bottom", exact: true });
   await footer.scrollIntoViewIfNeeded();
   await footer.getByRole("button", { name: "Next transactions", exact: true }).click();

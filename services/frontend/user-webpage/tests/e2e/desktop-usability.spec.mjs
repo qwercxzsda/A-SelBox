@@ -116,16 +116,17 @@ for (const width of [1440, 1920, 834, 390]) {
     await marketplaceMenu.getByRole("checkbox", { name: "Amazon.com", exact: true }).check();
     await marketplaceMenu.getByRole("checkbox", { name: "Amazon.co.jp", exact: true }).check();
     await marketplaceMenu.getByRole("button", { name: "Close options", exact: true }).click();
-    for (let index = 0; index < cards.length; index++) {
-      await expect(cards[index].locator("tbody[data-marketplace]")).toHaveCount(2);
-      expect((await cards[index].boundingBox()).height).toBeLessThan(
-        allMarketBounds[index].height - 100,
-      );
+    for (const card of cards.slice(0, 2)) {
+      await expect(card.locator("tbody[data-marketplace]:visible")).toHaveCount(1);
+      await expect(
+        card.getByRole("button", { name: "1 marketplace without transactions" }),
+      ).toBeVisible();
     }
+    await expect(cards[2].getByText("Choose dates to see totals")).toBeVisible();
     const resetMenu = await openColumn(page, "Marketplace");
     await resetMenu.getByRole("button", { name: "Clear marketplace", exact: true }).click();
     await resetMenu.getByRole("button", { name: "Close options", exact: true }).click();
-    for (const card of cards)
+    for (const card of cards.slice(0, 2))
       await expect(card.locator("tbody[data-marketplace]")).toHaveCount(marketplaces.length);
     expect(navBounds.y + navBounds.height).toBeLessThan(summaryBounds.y);
     if (width >= 1440) {

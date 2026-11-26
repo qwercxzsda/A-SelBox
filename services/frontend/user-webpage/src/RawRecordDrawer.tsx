@@ -12,6 +12,7 @@ import {
   rawRecordFields,
   rawRecordSource,
 } from "./raw-record-fields.ts";
+import { ColumnValue } from "./column-kinds.tsx";
 import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
 
 /**
@@ -39,7 +40,11 @@ export function RawRecordDrawer({
             ...field,
             value: <SkuTransactionLink sku={field.value} onShowTransactions={onShowTransactions} />,
           }
-        : field,
+        : ["snapshot_at", "requested_at", "last_updated_at"].includes(field.key)
+          ? { ...field, value: <ColumnValue kind="instant" value={record[field.key]} /> }
+          : ["invoice_status", "order_status"].includes(field.key)
+            ? { ...field, value: <ColumnValue kind="status" value={field.value} /> }
+            : field,
     );
   return (
     <DetailDrawer

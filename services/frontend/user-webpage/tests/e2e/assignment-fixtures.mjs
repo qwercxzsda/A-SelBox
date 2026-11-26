@@ -12,6 +12,7 @@ export function referenceAssignment(nativeId, overrides = {}) {
     seller_namespace: "us-seller",
     amazon_scope: "NA",
     native_id: nativeId,
+    name: null,
     marketplace_names: ["Amazon.com"],
     company_id: PRODUCT_COMPANY,
     key_id: KEY,
@@ -66,7 +67,7 @@ export const assignmentRow = (page, nativeId) =>
   assignmentTable(page)
     .getByRole("row")
     .filter({
-      has: page.getByRole("rowheader", { name: nativeId, exact: true }),
+      has: page.getByRole("cell", { name: nativeId, exact: true }),
     });
 export const assignmentDrawer = (page) =>
   page.getByRole("dialog", { name: "Assignment details", exact: true });

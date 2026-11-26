@@ -1,3 +1,5 @@
+import { isRawReport } from "./raw-data-view.ts";
+import type { Assignment } from "./api/assignment-types.ts";
 import type { RefObject } from "react";
 import { Table } from "@mantine/core";
 import type { TableDatasetKey } from "./api/types.ts";
@@ -9,6 +11,7 @@ import { EmptyState } from "./EmptyState.tsx";
 import { FinanceColumnHeader } from "./FinanceColumnHeader.tsx";
 import { filterOptions, transactionTypeValues } from "./filter-options.ts";
 import { inspectableRowProps } from "./inspectable-row.ts";
+import { ListTable } from "./ListTable.tsx";
 import { TableFrame } from "./TableFrame.tsx";
 import { transactionTypeSelectionLabels } from "./transaction-type-groups.ts";
 import type { useFinanceTable } from "./use-finance-table.ts";
@@ -18,12 +21,14 @@ import { DATASET_PRESENTATION } from "./view-model.ts";
 
 /** One server-paginated list: applied chips, column menus, rows that open details, the empty state. */
 export function DatasetTable({
+  assignments,
   identity,
   dataset,
   list,
   searchInput,
   onCountRetry,
 }: {
+  assignments?: Assignment[];
   identity: Identity;
   dataset: TableDatasetKey;
   list: ReturnType<typeof useFinanceTable>;
@@ -45,6 +50,7 @@ export function DatasetTable({
       isPlaceholderData={query.isPlaceholderData}
       appliedFilters={
         <AppliedTableFilters
+          assignments={assignments}
           focusTarget={searchInput}
           dataset={dataset}
           filters={filters}
@@ -64,10 +70,10 @@ export function DatasetTable({
         />
       }
     >
-      <Table
+      <ListTable
+        alignedColumns={dataset === "finances" || isRawReport(dataset) ? columns : undefined}
         highlightOnHover
         aria-label={dataset === "accounts" ? "User accounts" : "Financial records"}
-        miw={Math.max(900, columns.length * 120)}
       >
         <Table.Thead>
           <Table.Tr>
@@ -75,7 +81,7 @@ export function DatasetTable({
               <Table.Th
                 key={column.key}
                 data-column={column.key}
-                className={column.align === "right" ? "numeric" : undefined}
+                data-kind={column.kind}
                 scope="col"
                 aria-sort={
                   column.sortable
@@ -110,18 +116,14 @@ export function DatasetTable({
               })}
             >
               {columns.map((column) => (
-                <Table.Td
-                  key={column.key}
-                  data-column={column.key}
-                  className={column.align === "right" ? "numeric" : undefined}
-                >
+                <Table.Td key={column.key} data-column={column.key} data-kind={column.kind}>
                   <TableCellValue column={column} row={row.original} companies={companies} />
                 </Table.Td>
               ))}
             </Table.Tr>
           ))}
         </Table.Tbody>
-      </Table>
+      </ListTable>
       {query.isPending && !online ? (
         <div className="loading-state" role="status">
           Waiting for a connection to load rows…

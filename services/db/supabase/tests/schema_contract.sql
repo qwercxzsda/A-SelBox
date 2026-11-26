@@ -72,7 +72,8 @@ begin
     if exists (
         select 1 from unnest(array[
             'public.financial_review_months(text,integer)',
-            'public.financial_outcome_page(text,date,text,text,text,integer,bigint)'
+            'public.financial_outcome_page(text,date,text,text,text,integer,bigint)',
+            'public.financial_document_charges(uuid,uuid)'
         ]) as api(signature)
         where to_regprocedure(api.signature) is null
            or not has_function_privilege('authenticated', api.signature, 'EXECUTE')
@@ -80,7 +81,8 @@ begin
     ) or exists (
         select 1 from unnest(array[
             'private.financial_review_months(text,integer)',
-            'private.financial_outcome_page(text,date,text,text,text,integer,bigint)'
+            'private.financial_outcome_page(text,date,text,text,text,integer,bigint)',
+            'private.financial_document_charges(uuid,uuid)'
         ]) as reader(signature)
         left join pg_proc p on p.oid = to_regprocedure(reader.signature)
         where not coalesce(p.prosecdef, false)

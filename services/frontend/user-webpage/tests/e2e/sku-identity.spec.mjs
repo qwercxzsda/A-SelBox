@@ -50,15 +50,17 @@ for (const [role, dataset, tab] of SCOPES) {
       ["10.00 USD", "N1"],
       ["20.00 USD", "N2"],
     ]) {
-      const displayedAmount =
-        dataset === "live"
-          ? table.locator('[data-column="source_amount"]').getByText(amount, { exact: true })
-          : table.getByRole("cell", { name: amount, exact: true });
-      await displayedAmount.click();
+      const amountColumn = dataset === "live" ? "source_amount" : "amount";
+      await table
+        .locator(`[data-column="${amountColumn}"]`)
+        .getByText(amount, { exact: true })
+        .click();
       const drawer = page.getByRole("dialog", {
         name: dataset === "live" ? "Transaction details" : `${tab} record details`,
       });
       await expect(drawer.locator(".detail-drawer-context")).toHaveText(/^S1 · /);
+      if (dataset === "live")
+        await expect(drawer.getByText("Outcome", { exact: true })).toHaveCount(0);
       if (role === "administrator") {
         await expect(drawer.getByText("Seller account", { exact: true })).toHaveCount(0);
         await drawer.getByRole("button", { name: "Additional details", exact: true }).click();

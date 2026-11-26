@@ -186,3 +186,23 @@ test("an earlier account's late completion cannot replace the current account's 
     response.resolve();
   }
 });
+
+test("a failed membership save names the account on the list after closing", async ({ page }) => {
+  const fixture = await startAssignment(page);
+  const response = deferred();
+  fixture.membershipStatus = 503;
+  fixture.beforeMembership = () => response.promise;
+  try {
+    await drawer(page).getByRole("button", { name: "Save membership" }).click();
+    await expect.poll(() => fixture.membershipRequests.length).toBe(1);
+    await drawer(page).getByRole("button", { name: "Close user access details" }).click();
+    await expect(drawer(page)).toBeHidden();
+    response.resolve();
+    const failure = page.getByRole("alert").filter({ hasText: "pending-member@example.test" });
+    await expect(failure).toContainText("Could not save the membership");
+    await expect(failure).toContainText("Could not confirm whether membership changed");
+    await expect(drawer(page)).toBeHidden();
+  } finally {
+    response.resolve();
+  }
+});

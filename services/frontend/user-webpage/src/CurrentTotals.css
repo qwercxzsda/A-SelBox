@@ -28,11 +28,15 @@
   font-weight: 600;
   line-height: 1.4;
 }
+/* A fixed chip line, like the list's: filters appear and disappear without moving the page. */
 .totals-scope {
-  padding-bottom: 12px;
+  height: 32px;
+  margin-bottom: 4px;
 }
-.totals-scope .summary-filters {
-  margin: 0;
+.totals-period-card > .empty-state {
+  grid-row: 2 / -1;
+  min-height: 0;
+  align-content: start;
 }
 .totals-cards-grid {
   display: grid;
@@ -134,11 +138,13 @@
   flex-direction: column;
   justify-content: flex-start;
 }
-/* The company column keeps room for its one-line "N missing fee rates" label. */
+.marketplace-totals-table tbody[hidden] {
+  display: none;
+}
 .marketplace-totals-table tr {
   display: grid;
   grid-template-columns:
-    minmax(0, 22fr) minmax(0, 28fr) minmax(0, 20fr)
+    minmax(calc(6rem + 2 * var(--totals-cell-padding)), 22fr) minmax(0, 28fr) minmax(0, 20fr)
     minmax(calc(6.5rem + 2 * var(--totals-cell-padding)), 30fr);
   align-items: center;
 }
@@ -215,7 +221,7 @@
   font-size: var(--ui-font-caption);
   line-height: 1.4;
   font-weight: 400;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .totals-company-action {
   color: var(--ui-accent);
@@ -269,6 +275,9 @@
   .totals-date-control {
     min-height: 44px;
   }
+  .totals-filter-jump {
+    min-height: 44px;
+  }
   .totals-heading-title {
     gap: 8px;
   }
@@ -277,6 +286,15 @@
   }
   .marketplace-totals-table {
     --totals-cell-padding: 7px;
+  }
+  /* A narrow card gives its width to the amounts; the record count may wrap instead. */
+  .marketplace-totals-table tr {
+    grid-template-columns:
+      minmax(0, 22fr) minmax(0, 28fr) minmax(0, 20fr)
+      minmax(calc(6.5rem + 2 * var(--totals-cell-padding)), 30fr);
+  }
+  .totals-records {
+    white-space: normal;
   }
 }
 @media (max-width: 360px) {

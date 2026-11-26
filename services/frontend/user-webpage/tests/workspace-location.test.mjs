@@ -19,6 +19,7 @@ test("read-only transaction navigation round trips without losing reload filters
     dateTo: "2026-07-31",
     companyIds: [companyId],
     skus: ['a,b " SKU'],
+    referenceIds: ['A+B & "sale"', "Ref,2"],
     marketplaces: ["Amazon.com"],
     amountTypes: ["PRODUCT_SALES"],
     sources: ["FINANCES"],
@@ -185,11 +186,18 @@ test("bare URLs keep local state, and malformed report/month identifiers are ign
   assert.equal(locationPreference(url, admin, "payout-report-history", {}).selected, null);
 });
 
-test("Current fees and Companies put only the open row in the URL", () => {
+test("Current fees and Companies share list state and keep editor drafts local", () => {
+  const filters = {
+    search: "a,b",
+    skus: ['a,b " SKU'],
+    companyIds: [null, companyId],
+    marketplaces: ["Amazon.de"],
+    statuses: ["needs-setup"],
+  };
   const drafts = [{ sku: "S1", fee_rate_percent: "secret-draft" }];
   const fees = new Map([
     ["tab", "fees"],
-    ["fees", { selectedSku: 'a,b " SKU', drafts }],
+    ["fees", { ...filters, selectedSku: 'a,b " SKU', drafts }],
   ]);
   const feeUrl = workspaceLocation(origin, admin, fees);
   assert.equal(feeUrl.searchParams.get("row"), 'a,b " SKU');
@@ -197,6 +205,31 @@ test("Current fees and Companies put only the open row in the URL", () => {
   const restoredFees = locationPreference(feeUrl, admin, "fees", { selectedSku: "S2", drafts });
   assert.equal(restoredFees.selectedSku, 'a,b " SKU');
   assert.deepEqual(restoredFees.drafts, drafts);
+  for (const [key, value] of Object.entries(filters)) assert.deepEqual(restoredFees[key], value);
+  const member = { ...admin, access_role: "member", company_id: companyId };
+  const memberView = locationPreference(feeUrl, member, "fees", {});
+  assert.deepEqual(memberView.companyIds, []);
+  assert.deepEqual(memberView.statuses, []);
+  const memberUrl = workspaceLocation(origin, member, fees);
+  assert.equal(memberUrl.searchParams.has("company"), false);
+  assert.equal(memberUrl.searchParams.has("status"), false);
+  assert.deepEqual(memberUrl.searchParams.getAll("sku"), filters.skus);
+
+  const editing = {
+    sku: "S2",
+    isNew: false,
+    form: { sku: "S2", company_id: null, expected_version_id: null, periods: [] },
+    visited: [],
+    submitError: null,
+    rateChange: null,
+  };
+  const linked = locationPreference(feeUrl, admin, "fees", {
+    editing,
+    editorDrafts: [{ ...editing, visited: ["sku"] }],
+  });
+  assert.equal(linked.selectedSku, 'a,b " SKU');
+  assert.equal(linked.editing, null);
+  assert.deepEqual(linked.editorDrafts, [editing]);
   const closedFees = new URL("https://example.test/?tab=fees");
   assert.equal(
     locationPreference(closedFees, admin, "fees", { selectedSku: "S2" }).selectedSku,
@@ -206,13 +239,20 @@ test("Current fees and Companies put only the open row in the URL", () => {
 
   const companies = new Map([
     ["tab", "companies"],
-    ["companies:list", { search: "north", selected: companyId }],
+    [
+      "companies:list",
+      { search: "north", selected: companyId, sortColumn: "skus", sortDirection: "desc" },
+    ],
   ]);
   const companyUrl = workspaceLocation(origin, admin, companies);
   assert.equal(companyUrl.searchParams.get("row"), companyId);
-  assert.equal(companyUrl.searchParams.has("search"), false);
-  assert.deepEqual(locationPreference(companyUrl, admin, "companies:list", { search: "north" }), {
+  assert.equal(companyUrl.searchParams.get("search"), "north");
+  assert.deepEqual(locationPreference(companyUrl, admin, "companies:list", { search: "south" }), {
     search: "north",
+    pageIndex: 0,
+    pageSize: 25,
+    sortColumn: "skus",
+    sortDirection: "desc",
     selected: companyId,
   });
   assert.equal(

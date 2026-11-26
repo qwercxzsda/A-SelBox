@@ -92,16 +92,16 @@ for (const width of [1440, 390]) {
     await signIn(page);
     await page.getByRole("tab", { name: "Inventory", exact: true }).click();
     const region = page.getByRole("region", { name: "Inventory items" });
-    await expect(region.locator(".inventory-action-label")).toHaveText([
+    await expect(region.locator(".ui-status-badge.inventory-action-label")).toHaveText([
       "Create shipping plan",
       "Resolve stranded inventory",
     ]);
-    const stranded = region.locator(".inventory-action-label").nth(1);
+    const stranded = region.locator(".ui-status-badge.inventory-action-label").nth(1);
     await expect(stranded).toHaveAttribute("title", "GoToStranded");
-    await expect(stranded).toHaveAttribute("data-tone", "attention");
+    await expect(stranded).toHaveAttribute("data-tone", "warning");
     await stranded.click();
     const detail = page.getByRole("dialog", { name: "Inventory details", exact: true });
-    await expect(detail.locator(".inventory-action-label")).toHaveText(
+    await expect(detail.locator(".ui-status-badge.inventory-action-label")).toHaveText(
       "Resolve stranded inventory",
     );
     await detail.getByRole("button", { name: "Close inventory details", exact: true }).click();

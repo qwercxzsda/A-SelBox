@@ -7,11 +7,10 @@ import {
 } from "./api/financial-review.ts";
 import { AppliedFilterChips } from "./AppliedFilterChips.tsx";
 import { REVIEW_REASON_LABELS, SELBOX_GROUP_LABELS } from "./categories.ts";
-import { formatExactAmount } from "./decimal.ts";
 import { DetailTable } from "./DetailTable.tsx";
 import { REASON_COLORS } from "./financial-review-chart.ts";
 import type { ReviewBreakdown } from "./financial-review-model.ts";
-import { StackedValue } from "./StackedValue.tsx";
+import { ReviewAmountValue } from "./ReviewAmountValue.tsx";
 
 export type ReviewCode = ReviewReason | SelboxGroup;
 
@@ -74,14 +73,14 @@ export function FinancialReviewCodeTable({
       <div ref={table}>
         <DetailTable
           label={label}
-          minWidth={320}
           columns={[
-            { key: "code", label: codeName },
-            { key: "amount", label: "Amount", kind: "amount" },
-            { key: "count", label: "Records", kind: "number" },
+            { key: "code", kind: "name", label: codeName },
+            { key: "amount", label: "Amount", kind: "money" },
+            { key: "count", label: "Records", kind: "quantity" },
           ]}
           rows={breakdowns.map(({ code, count }) => ({ code, count: String(count) }))}
-          rowKey={(row) => row.code ?? ""}
+          rowKey={(row) => row.code}
+          opensDialog={false}
           selectedRowKey={selected}
           onSelectRow={(row) => {
             onSelect(byCode(row.code)?.code ?? null);
@@ -91,10 +90,7 @@ export function FinancialReviewCodeTable({
             if (!breakdown) return undefined;
             if (column.key === "code") return <CodeCell code={breakdown.code} />;
             return column.key === "amount" ? (
-              <StackedValue
-                value={formatExactAmount(breakdown.amount, currency)}
-                details={[["Tax", formatExactAmount(breakdown.tax, currency)]]}
-              />
+              <ReviewAmountValue {...breakdown} currency={currency} />
             ) : undefined;
           }}
         />

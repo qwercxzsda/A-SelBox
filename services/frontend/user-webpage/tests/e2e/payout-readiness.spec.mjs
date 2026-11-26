@@ -1,3 +1,4 @@
+import { expectDrawerTableFit } from "./drawer-table-layout.mjs";
 import { expect, test } from "@playwright/test";
 import { mockSupabase, signIn } from "./fixtures.mjs";
 import { applyReportMonth } from "./table-actions.mjs";
@@ -64,6 +65,9 @@ test("administrator can inspect blocked payout setup within Financial review", a
     .click();
   await expect(readiness(page).getByText("Add these fee rates in Current fees.")).toBeVisible();
   const setupTable = page.getByRole("table", { name: "Payout setup requirements", exact: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectDrawerTableFit(companies);
+  await expectDrawerTableFit(setupTable);
   // Every requirement is a missing fee rate, so no column repeats it.
   await expect(setupTable.getByRole("columnheader")).toHaveText([
     "SKU",
@@ -84,9 +88,13 @@ for (const administrator of [false, true]) {
     page,
   }) => {
     const fixture = await mockSupabase(page);
+    await page.clock.setFixedTime(new Date("2026-11-26T00:00:00Z"));
     setup(fixture, administrator);
     await signIn(page);
     await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
+    await expect(
+      page.getByText("Newest month: August 2026. September 2026 follows on 2026-12-01 UTC."),
+    ).toBeVisible();
     await applyReportMonth(page, "2026-04");
     await expect(page.getByText("No matching payout reports", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: /payout readiness/ })).toHaveCount(0);
@@ -136,4 +144,20 @@ test("readiness uses lightweight revision checks and changes automatically after
   await expect(readiness(page).getByText("Complete", { exact: true })).toBeVisible();
   await expect(readiness(page).getByText("Blocked", { exact: true })).toHaveCount(0);
   expect(requests()).toBe(original + 1);
+});
+
+test("not scheduled names each way a company qualifies", async ({ page }) => {
+  await openReviewReadiness(page, (state) => {
+    setup(state, true);
+    Object.assign(state.payoutReadinessRows[0], {
+      eligible: "f",
+      refresh_pending: "f",
+      failure_count: "0",
+      failure_reason: null,
+    });
+  });
+  await expect(readiness(page)).toContainText("Not scheduled");
+  await expect(readiness(page)).toContainText(
+    "Requires a current SKU or reference assignment, or a report for this month",
+  );
 });

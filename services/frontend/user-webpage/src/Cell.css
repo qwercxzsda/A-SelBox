@@ -1,21 +1,5 @@
-.muted-value {
-  color: var(--mantine-color-dimmed);
-}
-
-.missing-value {
-  color: var(--ui-status-warning-text);
-  font-weight: 600;
-}
-
 .stacked-cell-value {
   display: flex;
   flex-direction: column;
   gap: 3px;
-}
-
-.stacked-cell-secondary {
-  color: var(--ui-text-muted);
-  font-size: var(--ui-font-caption);
-  line-height: 1.4;
-  font-weight: 400;
 }

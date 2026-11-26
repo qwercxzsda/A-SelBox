@@ -82,7 +82,7 @@ test("fee applicability resets pagination, includes zero and missing rates, and 
     rowWithSku(page, "MISSING-FEE-001").locator(
       '[data-column="fee_amount"] .stacked-cell-secondary',
     ),
-  ).toHaveText("Fee rate: —");
+  ).toHaveCount(0);
   expect(fixture.optionRequests.length).toBe(optionsBefore);
   await menu.getByRole("checkbox", { name: "Not applicable", exact: true }).check();
   await menu.getByRole("checkbox", { name: "Applicable", exact: true }).uncheck();
@@ -94,13 +94,19 @@ test("fee applicability resets pagination, includes zero and missing rates, and 
     rowWithSku(page, "NON-APPLICABLE-001").locator(
       '[data-column="fee_amount"] .stacked-cell-secondary',
     ),
-  ).toHaveText("Fee rate: -");
+  ).toHaveCount(0);
   await expect(
     rowWithSku(page, "NON-APPLICABLE-001").locator(
       '[data-column="fee_amount"] .stacked-cell-primary',
     ),
   ).toHaveText("0.00 USD");
   await menu.getByRole("button", { name: "Close options", exact: true }).click();
+
+  await expect(
+    page.getByRole("group", { name: "Applied table filters", exact: true }).getByRole("button", {
+      name: "Service fee: Not applicable. Clear filter.",
+    }),
+  ).toBeVisible();
 
   await sortBy(page, "Reported amount", "Highest first");
   await expect.poll(() => fixture.requests.at(-1).args?.p_order_by).toBe("amount");
@@ -151,12 +157,15 @@ for (const width of [1280, 390]) {
     for (const [sku, value] of [
       ["QUANTITY-001", "1,234.5"],
       ["QUANTITY-002", "0"],
-      ["QUANTITY-003", "—"],
     ]) {
       await expect(
         rowWithSku(page, sku).locator('[data-column="source_amount"] .stacked-cell-secondary'),
       ).toHaveText(`Quantity: ${value}`);
     }
+    const missing = rowWithSku(page, "QUANTITY-003");
+    await expect(
+      missing.locator('[data-column="source_amount"] .stacked-cell-secondary'),
+    ).toHaveCount(0);
     const companyAmount = table.getByRole("columnheader", { name: "Company amount", exact: true });
     await expect(companyAmount.getByRole("button")).toHaveCount(0);
     await expect(companyAmount).not.toHaveAttribute("aria-sort");
@@ -164,15 +173,8 @@ for (const width of [1280, 390]) {
     expect(await type.getAttribute("title")).toContain(longType);
     const primary = type.locator(".transaction-type-label");
     await expect(type.locator(".transaction-type-group")).toHaveText("Other fees & adjustments");
-    const metrics = await primary.evaluate((element) => ({
-      width: element.getBoundingClientRect().width,
-      height: element.getBoundingClientRect().height,
-      lineHeight: Number.parseFloat(globalThis.getComputedStyle(element).lineHeight),
-    }));
-    expect(metrics.width).toBeLessThanOrEqual(224);
-    expect(metrics.height).toBeLessThanOrEqual(metrics.lineHeight + 1);
-    await expect(primary).toHaveCSS("overflow", "hidden");
-    await expect(primary).toHaveCSS("text-overflow", "ellipsis");
+    await expect(primary).toHaveCSS("white-space", "normal");
+    await expect(primary).toHaveCSS("overflow-wrap", "break-word");
     expect(
       await page.evaluate(
         () => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth,

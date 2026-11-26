@@ -1,3 +1,9 @@
+import { useTransactionAssignment } from "./use-transaction-assignment.ts";
+import { useState } from "react";
+import { Button, Drawer } from "@mantine/core";
+import { sourceSelection, type FinancialSourceSelection } from "./api/financial-source.ts";
+import { FinancialSourceRecord } from "./FinancialSourceRecord.tsx";
+import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
 import type { CanonicalRow, TableDatasetKey } from "./api/types.ts";
 import type { Identity } from "./auth-session.ts";
 import { CompanyMembership } from "./CompanyMembership.tsx";
@@ -23,8 +29,11 @@ export function DatasetRecordDrawer({
   onClose: () => void;
   onSaved: (notice: string) => void;
   onAddCompany?: () => void;
-  onShowTransactions?: (sku: string) => void;
+  onShowTransactions: (sku: string) => void;
 }) {
+  const [selectedSource, setSelectedSource] = useState<FinancialSourceSelection | null>(null);
+  const focus = useDrawerFocusReturn({ opened: selectedSource !== null });
+  const reference = useTransactionAssignment(identity, dataset === "live" ? row : null);
   const accessToken = identity.session.access_token;
   if (dataset === "accounts")
     return (
@@ -47,15 +56,51 @@ export function DatasetRecordDrawer({
         onShowTransactions={onShowTransactions}
       />
     );
-  return (
+  const administrator = identity.account.access_role === "administrator";
+  const stack = administrator && dataset === "live";
+  const source = stack && row ? sourceSelection(row) : null;
+  const detail = (
     <RowDetail
+      reference={reference}
       accessToken={accessToken}
-      isAdministrator={identity.account.access_role === "administrator"}
+      isAdministrator={administrator}
+      stackId={stack ? "transaction-details" : undefined}
+      headerActions={
+        source ? (
+          <Button
+            size="xs"
+            variant="light"
+            aria-haspopup="dialog"
+            onClick={() => {
+              focus.rememberOpener();
+              setSelectedSource(source);
+            }}
+          >
+            Source record
+          </Button>
+        ) : null
+      }
       companies={companies}
       dataset={dataset}
       row={row}
       onShowTransactions={onShowTransactions}
       onClose={onClose}
     />
+  );
+  return stack ? (
+    <Drawer.Stack>
+      {detail}
+      <FinancialSourceRecord
+        onShowTransactions={onShowTransactions}
+        identity={identity}
+        selection={selectedSource}
+        onClose={() => {
+          setSelectedSource(null);
+        }}
+        onExitTransitionEnd={focus.restoreFocus}
+      />
+    </Drawer.Stack>
+  ) : (
+    detail
   );
 }

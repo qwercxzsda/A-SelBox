@@ -15,6 +15,7 @@ from services.db.supabase.tests.transaction_fixtures import (
 
 _ARRAY_FILTERS: dict[str, tuple[str, LiteralString]] = {
     "skus": ("sku", "text"),
+    "reference_ids": ("reference_id", "text"),
     "marketplaces": ("marketplace_name", "text"),
     "amount_types": ("amount_type", "text"),
 }

@@ -6,6 +6,11 @@ test("keyboard pagination keeps its place while the next page loads", async ({ p
   fixture.totalCount = 100;
   await signIn(page);
   await expect(rowWithSku(page, "ALPHA-001")).toBeVisible();
+  const input = page.getByLabel("Page number", { exact: true });
+  await input.fill("3");
+  await input.press("Tab");
+  await expect(input).toHaveValue("1");
+  await expect(rowWithSku(page, "ALPHA-001")).toBeVisible();
   const next = page.getByRole("button", { name: "Next", exact: true });
   const release = deferred();
   const started = deferred();

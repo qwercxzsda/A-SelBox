@@ -15,8 +15,8 @@ import { ColumnMenu } from "./ColumnMenu.tsx";
 import { inspectableRowProps } from "./inspectable-row.ts";
 import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
 import { codeMenu, companyMenu, marketplaceMenu, type SelectionMenu } from "./selection-filters.ts";
-import { MutedValue } from "./StackedValue.tsx";
-import { StatusBadge } from "./StatusBadge.tsx";
+import { ColumnValue } from "./column-kinds.tsx";
+import { ValueCell } from "./ValueCell.tsx";
 import { companyLabel } from "./view-model.ts";
 import "./GroupedTable.css";
 
@@ -47,26 +47,31 @@ function AssignmentRow({
         onSelect(key);
       })}
     >
-      <Table.Th scope="row" className="group-header-cell assignment-reference">
-        {row.nativeId}
+      <Table.Th data-kind="name" scope="row" className="group-header-cell assignment-name">
+        <ColumnValue kind="name" value={row.name} />
       </Table.Th>
-      <Table.Td>{ASSIGNMENT_KIND_LABELS[row.kind]}</Table.Td>
-      {administrator ? <Table.Td>{companyLabel(row.companyId, companies)}</Table.Td> : null}
-      <Table.Td title={marketplaces.length > 1 ? marketplaces.join(", ") : undefined}>
-        {marketplaceSummary(marketplaces) ?? <MutedValue />}
-      </Table.Td>
+      <ValueCell kind="text" value={ASSIGNMENT_KIND_LABELS[row.kind]} />
       {administrator ? (
-        <Table.Td>
-          <StatusBadge tone={ASSIGNMENT_STATUS_TONES[status]}>
-            {ASSIGNMENT_STATUS_LABELS[status]}
-          </StatusBadge>
-        </Table.Td>
+        <ValueCell kind="company" value={companyLabel(row.companyId, companies)} />
       ) : null}
+      <ValueCell
+        kind="marketplace"
+        title={marketplaces.length > 1 ? marketplaces.join(", ") : undefined}
+        value={marketplaceSummary(marketplaces)}
+      />
+      {administrator ? (
+        <ValueCell
+          kind="status"
+          value={ASSIGNMENT_STATUS_LABELS[status]}
+          tone={ASSIGNMENT_STATUS_TONES[status]}
+        />
+      ) : null}
+      <ValueCell kind="id" value={row.nativeId} />
     </Table.Tr>
   );
 }
 
-/** Members see their own company's IDs, so Company and Status are administrator columns. */
+/** Members see their own company's assignments, so Company and Status are administrator columns. */
 export function AssignmentTable({
   rows,
   state,
@@ -87,14 +92,14 @@ export function AssignmentTable({
   onSelect: (key: string) => void;
 }) {
   const columns: RecordColumn[] = [
-    { key: "native_id", label: "Reference ID", width: 220 },
+    { key: "name", kind: "name", label: "Name" },
     {
       key: "kind",
-      label: "Source",
-      width: 140,
+      kind: "text",
+      label: "Kind",
       header: (
         <MenuHeader
-          label="Source"
+          label="Kind"
           menu={codeMenu(ASSIGNMENT_KINDS, ASSIGNMENT_KIND_LABELS, state.kinds, (kinds) => {
             onFiltersChange({ kinds });
           })}
@@ -105,8 +110,8 @@ export function AssignmentTable({
       ? [
           {
             key: "company",
+            kind: "company" as const,
             label: "Company",
-            width: 180,
             header: (
               <MenuHeader
                 label="Company"
@@ -120,8 +125,8 @@ export function AssignmentTable({
       : []),
     {
       key: "marketplace",
+      kind: "marketplace",
       label: "Marketplace",
-      width: 165,
       header: (
         <MenuHeader
           label="Marketplace"
@@ -135,8 +140,8 @@ export function AssignmentTable({
       ? [
           {
             key: "status",
+            kind: "status" as const,
             label: "Status",
-            width: 145,
             header: (
               <MenuHeader
                 label="Status"
@@ -153,13 +158,13 @@ export function AssignmentTable({
           },
         ]
       : []),
+    { key: "native_id", kind: "id", label: "Reference ID" },
   ];
   return (
     <RecordTable
       label="Assignments"
       columns={columns}
       className="assignment-table grouped-table"
-      minWidth={administrator ? 850 : 525}
       appliedFilters={appliedFilters}
       emptyState={emptyState}
     >

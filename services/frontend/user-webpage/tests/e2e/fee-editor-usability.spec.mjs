@@ -41,8 +41,10 @@ test("Add SKU suggests literal case-insensitive prefixes and opens existing draf
     "literal SKU · Alpha Company",
   );
   await editor(page).getByRole("button", { name: "Discard edits", exact: true }).click();
+  await expect(editor(page)).toBeHidden();
   await page.getByRole("button", { name: "Add SKU", exact: true }).click();
-  await editor(page).getByRole("combobox", { name: "SKU", exact: true }).fill("s");
+  await expect(sku).toHaveValue(" literal SKU ");
+  await sku.fill("s");
   await page.getByRole("listbox").getByRole("option", { name: "S1", exact: true }).click();
   await editor(page).getByRole("button", { name: "Edit existing SKU", exact: true }).click();
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("6.123456");
@@ -84,6 +86,12 @@ test("period editing keeps desktop actions visible, focuses added periods, and s
   await openEditor(page);
   const keep = editor(page).getByRole("button", { name: "Keep draft", exact: true });
   await expect(keep).toBeInViewport();
+  await expect(editor(page).locator(".sku-fee-period-fields").first().locator("label")).toHaveText([
+    "Marketplace",
+    "Fee rate (%)",
+    "Effective from (inclusive)",
+    "Effective until (exclusive)",
+  ]);
   const firstFields = await Promise.all(
     [
       "Marketplace 1",

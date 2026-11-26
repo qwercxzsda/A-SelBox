@@ -10,13 +10,17 @@ function isPlaceholderRow(row: HTMLTableRowElement) {
   return row.closest("[data-placeholder]") !== null;
 }
 
-/** Shared pointer, keyboard, and focus behavior for rows that open a detail drawer. */
-export function inspectableRowProps(selected: boolean, onSelect: () => void): InspectableRowProps {
+/** Shared pointer, keyboard, and focus behavior for selectable table rows. */
+export function inspectableRowProps(
+  selected: boolean,
+  onSelect: () => void,
+  opensDialog = true,
+): InspectableRowProps {
   return {
     className: "inspectable-row",
     tabIndex: 0,
     "aria-selected": selected,
-    "aria-haspopup": "dialog",
+    "aria-haspopup": opensDialog ? "dialog" : undefined,
     onClick: (event) => {
       if (
         event.target instanceof Element &&

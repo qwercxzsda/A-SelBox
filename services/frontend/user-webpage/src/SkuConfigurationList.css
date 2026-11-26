@@ -9,36 +9,10 @@
   box-shadow: 0 3px 12px #24334214;
 }
 
-.fee-configurations-table {
-  width: 100%;
-  table-layout: fixed;
-}
-
-.fee-configurations-table th,
-.fee-configurations-table td {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.fee-sku-label {
-  white-space: pre-wrap;
-}
-
 .fee-period-count {
   display: grid;
   justify-items: start;
   gap: 5px;
-  font-size: var(--ui-font-data);
-}
-
-.fee-configurations-table .numeric,
-.fee-configurations-table [data-column="valid-from"],
-.fee-configurations-table [data-column="valid-to"] {
-  white-space: nowrap;
-}
-
-.fee-period-folded {
-  color: var(--ui-text-muted);
 }
 
 .fee-configurations-table .inspectable-row[aria-selected="true"] {
@@ -68,26 +42,4 @@
 
 .fee-sku-group > .inspectable-row:focus-visible {
   outline: none;
-}
-
-.fee-period-table {
-  table-layout: fixed;
-  width: 100%;
-  background: var(--ui-surface);
-}
-
-/* Marketplaces, rates and dates keep one line; headings wrap between words. */
-:is(.fee-period-table, .fee-change-table) td {
-  white-space: nowrap;
-}
-
-@media (max-width: 600px) {
-  .fee-period-table {
-    table-layout: auto;
-  }
-}
-
-/* Badges and dates keep their width; narrow screens scroll the table instead of squeezing it. */
-.fee-change-table {
-  min-width: 560px;
 }

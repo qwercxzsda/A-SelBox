@@ -1,4 +1,5 @@
 import type { CanonicalRow } from "./api/types.ts";
+import { ColumnValue } from "./column-kinds.tsx";
 import { DetailSection } from "./DetailSection.tsx";
 import { DetailTable } from "./DetailTable.tsx";
 
@@ -13,7 +14,8 @@ export function AdditionalDetails({
   label?: string;
 }) {
   return (
-    <DetailSection title="Additional details" stateKey={stateKey} collapsible>
+    // The saved open state is read on mount, so each record gets its own section.
+    <DetailSection key={stateKey} title="Additional details" stateKey={stateKey} collapsible>
       <DetailTable
         label={label}
         className="record-metadata-table"
@@ -21,9 +23,14 @@ export function AdditionalDetails({
           { key: "field", label: "Field" },
           { key: "value", label: "Value" },
         ]}
+        renderCell={(row, column) =>
+          column.key === "value" &&
+          (row.kind === "instant" || row.kind === "day" || row.kind === "status") ? (
+            <ColumnValue kind={row.kind} value={row.value} />
+          ) : undefined
+        }
         rows={rows}
         rowKey={(row) => row.field ?? ""}
-        minWidth={0}
       />
     </DetailSection>
   );

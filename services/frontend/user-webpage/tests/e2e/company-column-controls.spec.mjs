@@ -14,7 +14,7 @@ const BETA = "00000000-0000-4000-8000-000000000102";
 const GAMMA = "00000000-0000-4000-8000-000000000103";
 const ZERO = "00000000-0000-4000-8000-000000000104";
 const companies = (page) => page.getByRole("table", { name: "Companies", exact: true });
-const names = (page) => companies(page).locator(".inspectable-row .list-row-name");
+const names = (page) => companies(page).locator('.inspectable-row [data-kind="name"]');
 const summary = (page) =>
   page
     .getByRole("navigation", { name: "Companies pagination", exact: true })
@@ -73,7 +73,7 @@ test("company controls offer ordering only while search and deduplicated SKU ord
   await expect(names(page).nth(0)).toHaveText("Gamma Company");
   await expect(names(page).nth(1)).toHaveText("Alpha Company");
   await expect(names(page).nth(2)).toHaveText("Beta Company");
-  await expect(companyRow(page, "Alpha Company").locator(".numeric")).toHaveText("2");
+  await expect(companyRow(page, "Alpha Company").locator('[data-kind="quantity"]')).toHaveText("2");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await search.fill("Company");
   await expect(names(page)).toHaveText([
@@ -91,6 +91,7 @@ test("company controls offer ordering only while search and deduplicated SKU ord
     "Zero Company",
   ]);
   await expect(search).toHaveValue("Company");
+  expect(new URL(page.url()).searchParams.get("search")).toBe("Company");
   await expect(columnHeader(companies(page), "Assigned SKUs")).toHaveAttribute(
     "aria-sort",
     "descending",

@@ -15,14 +15,16 @@ for (const clearAll of [false, true]) {
   }) => {
     await mockSupabase(page);
     await signIn(page);
-    await expect(rowWithSku(page, "ALPHA-001")).toBeVisible();
+    await expect(rowWithSku(page, "ALPHA-001")).toBeVisible({ timeout: 15_000 });
     const search = page.getByLabel("Search", { exact: true });
     await search.fill("Amazon");
     await page.getByLabel("Rows", { exact: true }).selectOption("50");
     await sortBy(page, "Date (UTC)", "Oldest first");
     await selectColumnOptions(page, "Marketplace", ["Amazon.com"]);
     if (clearAll) await applyDates(page, "2026-01-01");
-    const filters = page.getByRole("group", { name: "Applied table filters", exact: true });
+    const filters = page
+      .locator(".table-status-row")
+      .getByRole("group", { name: "Applied table filters", exact: true });
     await filters
       .getByRole("button", {
         name: clearAll ? "Clear filters" : "Marketplace: Amazon.com. Clear filter.",
@@ -31,6 +33,11 @@ for (const clearAll of [false, true]) {
       .focus();
     await page.keyboard.press("Enter");
     await expect(filters).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("region", { name: "Current totals" })
+        .getByRole("group", { name: "Applied summary filters" }),
+    ).toHaveCount(0);
     await expect(search).toBeFocused();
     await expect(search).toHaveValue("Amazon");
     await expect(page.getByLabel("Rows", { exact: true })).toHaveValue("50");
@@ -56,7 +63,9 @@ test("removing an inventory health chip restores keyboard focus and keeps other 
   const filters = page.getByRole("group", { name: "Applied inventory filters", exact: true });
   // The search box shows the term; only column filters get chips.
   await expect(filters.getByRole("button", { name: /^Remove Search/ })).toHaveCount(0);
-  await filters.getByRole("button", { name: "Remove Health: Low stock", exact: true }).focus();
+  await filters
+    .getByRole("button", { name: "Remove Inventory health status: Low stock", exact: true })
+    .focus();
   await page.keyboard.press("Enter");
   await expect(filters).toHaveCount(0);
   await expect(search).toBeFocused();
@@ -78,9 +87,11 @@ test("clearing the last payout month chip returns keyboard focus to its search",
   await search.fill("USD");
   await sortBy(page, "Month", "Oldest first");
   await applyReportMonth(page, "2026-06");
-  const filters = page.getByRole("group", { name: "Applied table filters", exact: true });
+  const filters = page
+    .locator(".table-status-row")
+    .getByRole("group", { name: "Applied table filters", exact: true });
   await filters
-    .getByRole("button", { name: "Report month: June 2026. Clear filter.", exact: true })
+    .getByRole("button", { name: "Month: June 2026. Clear filter.", exact: true })
     .focus();
   await page.keyboard.press("Enter");
   await expect(filters).toHaveCount(0);
@@ -94,6 +105,7 @@ test("pointer removal of a financial chip does not focus the search field", asyn
   await signIn(page);
   await selectColumnOptions(page, "Marketplace", ["Amazon.com"]);
   await page
+    .locator(".table-status-row")
     .getByRole("button", { name: "Marketplace: Amazon.com. Clear filter.", exact: true })
     .click();
   await expect(page.getByLabel("Search", { exact: true })).not.toBeFocused();

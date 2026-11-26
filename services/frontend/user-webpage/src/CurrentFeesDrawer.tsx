@@ -110,6 +110,7 @@ export function CurrentFeesDrawer({
         />
       ) : selectedItem ? (
         <SkuConfigurationDetails
+          key={selectedItem.sku}
           item={selectedItem}
           savedItem={selectedSavedItem}
           companyName={companyLabel(selectedItem.company_id, companies)}

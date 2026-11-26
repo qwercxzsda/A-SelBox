@@ -1,7 +1,7 @@
 import { liveRow } from "../api-fixtures.mjs";
 import { filterRecordRows } from "../record-fixtures.mjs";
 import { timestampedTransaction } from "../transaction-time-fixtures.mjs";
-import { rawTransactionRow, transactionFilterParams } from "../transaction-page-fixtures.mjs";
+import { transactionFilterParams } from "../transaction-page-fixtures.mjs";
 
 export async function respondWithCount(fixture, { request, url, user, reply, track }) {
   const args = request.postDataJSON();
@@ -16,7 +16,7 @@ export async function respondWithCount(fixture, { request, url, user, reply, tra
     finances: fixture.financesRows,
   }[dataset];
   const actualCount = filterRecordRows(
-    dataset === "live" ? sourceRows.map(timestampedTransaction) : sourceRows.map(rawTransactionRow),
+    dataset === "live" ? sourceRows.map(timestampedTransaction) : sourceRows,
     params,
   ).length;
   const count =

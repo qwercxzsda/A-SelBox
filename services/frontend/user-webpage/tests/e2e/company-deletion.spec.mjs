@@ -93,7 +93,9 @@ test("historical assignment versions and every linked-record reason block deleti
     ];
   });
   await askToDelete(page);
-  await expect(companyRow(page, "Unused Company").locator(".numeric")).toHaveText("0");
+  await expect(companyRow(page, "Unused Company").locator('[data-kind="quantity"]')).toHaveText(
+    "0",
+  );
   await button(confirmation(page), "Delete permanently").click();
   const error = confirmation(page).getByRole("alert");
   await expect(error).toContainText("Company cannot be deleted");

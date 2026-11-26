@@ -1,6 +1,7 @@
 import { formatParts, parseDecimal, type DecimalParts } from "./decimal-parse.ts";
 
-const EM_DASH = "—";
+/** The one sign for a value that is not available. */
+export const EM_DASH = "—";
 const ISO_CURRENCY_PATTERN = /^[A-Z]{3}$/;
 
 function normalizeCurrency(currency: string | null): string | null {

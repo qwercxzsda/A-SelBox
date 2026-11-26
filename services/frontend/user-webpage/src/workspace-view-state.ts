@@ -52,6 +52,17 @@ export interface FeeViewState {
   savePending: boolean;
 }
 
+/** The unfinished editors with the open one among them, for leaving it without closing it. */
+export function pausedFeeDrafts({ editing, editorDrafts }: FeeViewState): FeeEditorState[] {
+  if (!editing) return editorDrafts;
+  return [
+    ...editorDrafts.filter((entry) =>
+      editing.isNew ? !entry.isNew : entry.isNew || entry.sku !== editing.sku,
+    ),
+    editing,
+  ];
+}
+
 export interface ViewStateProps<State> {
   viewState: State;
   onViewStateChange: Dispatch<SetStateAction<State>>;

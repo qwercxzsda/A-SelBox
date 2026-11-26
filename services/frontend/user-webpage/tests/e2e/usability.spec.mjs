@@ -72,6 +72,8 @@ test("typing or leaving a page number does not navigate until Enter, and invalid
   await page.clock.fastForward(500);
   expect(fixture.requests).toHaveLength(initialRequests);
   await expect(page.getByRole("form", { name: "Page 1 of 20", exact: true })).toBeVisible();
+  await expect(pageNumber).toHaveValue("1");
+  await pageNumber.fill("12");
   await pageNumber.press("Enter");
   await expect(rowWithSku(page, "ALPHA-276")).toBeVisible();
   await expect(page.getByRole("form", { name: "Page 12 of 20", exact: true })).toBeVisible();

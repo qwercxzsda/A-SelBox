@@ -84,12 +84,13 @@ export function ColumnMenu({ label, filter, sort }: ColumnMenuProps) {
         >
           <span>{label}</span>{" "}
           <span className="column-menu-indicators" aria-hidden="true">
-            {filter ? (
+            {filterCount > 0 ? (
+              <span className="column-menu-count">{filterCount}</span>
+            ) : filter ? (
               <svg viewBox="0 0 16 16" focusable="false">
                 <path d="M2 3h12L9.5 8.3V13l-3-1.5V8.3Z" />
               </svg>
             ) : null}
-            {filterCount > 0 ? <span className="column-menu-count">{filterCount}</span> : null}
             {sort ? (
               <span>{sort.direction === "asc" ? "↑" : sort.direction === "desc" ? "↓" : "↕"}</span>
             ) : null}

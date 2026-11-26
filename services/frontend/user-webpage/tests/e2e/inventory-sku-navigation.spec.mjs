@@ -75,7 +75,7 @@ for (const role of ["administrator", "member"]) {
     );
     await expect(page.getByLabel("Search", { exact: true })).toHaveValue("");
     await expect(page.getByLabel("Rows", { exact: true })).toHaveValue("50");
-    await expect(page.getByText("1 filter applied", { exact: true })).toBeVisible();
+    await expect(page.getByText("1 filter applied", { exact: true })).toHaveCount(2);
     expect(fixture.requests.at(-1).args).toEqual({
       p_filter: { skus: [SKU] },
       p_order_by: "date",

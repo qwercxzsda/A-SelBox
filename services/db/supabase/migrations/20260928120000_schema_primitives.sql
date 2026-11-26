@@ -158,6 +158,11 @@ return case
     when p_route in ('AD_INVOICE', 'REMOVAL_ORDER') then p_reference_id
 end;
 
+-- Storage reports itemize each marketplace separately.
+create function private.document_marketplace_key(p_route text, p_marketplace text)
+returns text language sql immutable parallel safe
+return case when p_route in ('STORAGE', 'AGED_STORAGE') then p_marketplace else '' end;
+
 -- Argument rules of the API. A function validates once, before its query.
 -- An argument of a closed vocabulary or value rule must be a value of that domain. A
 -- mistyped value fails with the caller's message instead of selecting nothing.

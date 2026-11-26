@@ -21,6 +21,12 @@ function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+function daysBefore(latestDate: string, days: number): string {
+  const date = new Date(`${latestDate}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - days);
+  return isoDate(date);
+}
+
 function previousMonthRange(latestDate: string): DateRange {
   const start = new Date(`${latestDate}T00:00:00Z`);
   start.setUTCDate(1);
@@ -29,6 +35,23 @@ function previousMonthRange(latestDate: string): DateRange {
   end.setUTCMonth(end.getUTCMonth() + 1);
   end.setUTCDate(0);
   return { from: isoDate(start), to: isoDate(end) };
+}
+
+export function summaryDatePresets(latestDate: string | null) {
+  if (!latestDate) return undefined;
+  const year = latestDate.slice(0, 4);
+  const monthStart = latestDate.slice(0, 8) + "01";
+  const monthEnd = new Date(monthStart + "T00:00:00Z");
+  monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
+  return [
+    { label: "This month", range: { from: monthStart, to: isoDate(monthEnd) } },
+    { label: "Last month", range: previousMonthRange(latestDate) },
+    {
+      label: "Last 30 days",
+      range: { from: daysBefore(latestDate, 30), to: daysBefore(latestDate, 1) },
+    },
+    { label: "This year", range: { from: `${year}-01-01`, to: `${year}-12-31` } },
+  ];
 }
 
 /** Day ranges use the one day format, YYYY-MM-DD, with both boundaries. */
@@ -45,9 +68,7 @@ export function selectedPeriod(range: DateRange): PeriodDefinition | null {
 
 export function summaryPeriods(latestDate: string | null) {
   if (latestDate === null) return { day: null, month: null };
-  const previousDay = new Date(`${latestDate}T00:00:00Z`);
-  previousDay.setUTCDate(previousDay.getUTCDate() - 1);
-  const day = isoDate(previousDay);
+  const day = daysBefore(latestDate, 1);
   const monthRange = previousMonthRange(latestDate);
   return {
     day: { range: { from: day, to: day }, label: day },

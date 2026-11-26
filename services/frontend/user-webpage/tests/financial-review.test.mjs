@@ -114,6 +114,8 @@ test("a records page names its outcome, month, reason and exact offset", async (
   const requests = [];
   const record = {
     source: "FINANCES",
+    seller_namespace: "test-seller",
+    amazon_scope: "NA",
     source_row_id: ROW_ID,
     source_version_id: ROW_ID,
     marketplace_name: "Amazon.com",
@@ -144,7 +146,12 @@ test("a records page names its outcome, month, reason and exact offset", async (
     p_reason: "NO_ID_ON_CHARGE",
   });
   assert.equal(params.get("order"), null);
+  const selected = params.get("select").split(",");
+  assert.deepEqual(selected, [...selected].sort());
+  assert.equal(rows[0].seller_namespace, "test-seller");
+  assert.equal(rows[0].amazon_scope, "NA");
   assert.equal(rows[0].sku, "SKU-A, SKU-B");
+
   for (const [overrides, message] of [
     [{ reason: "ROUNDING" }, /another reason/],
     [{ posted_date: "2026-05-01" }, /outside the selected month/],

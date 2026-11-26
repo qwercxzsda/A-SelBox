@@ -24,6 +24,7 @@ test("column filters and resolved search share typed page and count arguments", 
     skus: ["SKU_100%", 'quoted"value', "path\\value", "ＳＫＵ－１", "SKU_100%"],
     marketplaces: ["Amazon.com", "Amazon.co.jp"],
     sources: ["FINANCES", "STORAGE"],
+    referenceIds: ["Ref.1", "ref.1", "Ref.1"],
     amountTypes: ["PRODUCT_SALES", "FbaStorageFee"],
   });
   const client = createApiClient(SETTINGS, async (url, init) => {
@@ -57,6 +58,7 @@ test("column filters and resolved search share typed page and count arguments", 
       skus: [...new Set(filters.skus)],
       marketplaces: filters.marketplaces,
       sources: filters.sources,
+      reference_ids: ["Ref.1", "ref.1"],
       amount_types: filters.amountTypes,
       search_skus: ["SKU"],
       search_amount_types: [],
@@ -120,7 +122,7 @@ test("company, SKU, and marketplace selections scope records and totals without 
     "  Marketplace  ",
     "Amazon.com",
   ]);
-  const scope = { companyIds, skus, marketplaces };
+  const scope = { companyIds, skus, marketplaces, referenceIds: ["promo"] };
   await client.fetchDatasetPage(
     pageRequest("live", {
       signal,
@@ -165,6 +167,7 @@ test("company, SKU, and marketplace selections scope records and totals without 
   assert.deepEqual(table.args.p_filter.marketplaces, [...new Set(marketplaces)]);
   for (const request of requests) assert.ok(request.init.signal instanceof AbortSignal);
   for (const { args, init } of requests.slice(2)) {
+    assert.deepEqual(args.p_filter.reference_ids, ["promo"]);
     assert.deepEqual([...args.p_filter.company_ids].sort(), [...new Set(companyIds)].sort());
     assert.deepEqual([...args.p_filter.skus].sort(), [...new Set(skus)].sort());
     assert.deepEqual([...args.p_filter.marketplaces].sort(), [...new Set(marketplaces)].sort());

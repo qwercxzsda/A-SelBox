@@ -128,7 +128,7 @@ test("User access names each email like a company and shows whether it is confir
       const cell = globalThis.getComputedStyle(element.closest("td"));
       return [style.fontWeight, style.fontSize, style.color, cell.backgroundColor];
     });
-  const email = accountRow(page, targetEmail).locator(".list-row-name");
+  const email = accountRow(page, targetEmail).locator('[data-kind="name"]');
   await expect(email).toHaveText(targetEmail);
   const emailStyle = await nameStyle(email);
 
@@ -147,7 +147,7 @@ test("User access names each email like a company and shows whether it is confir
   await page.getByRole("tab", { name: "Companies", exact: true }).click();
   const company = page
     .getByRole("table", { name: "Companies", exact: true })
-    .locator(".inspectable-row .list-row-name")
+    .locator('.inspectable-row [data-kind="name"]')
     .first();
   await expect(company).toBeVisible();
   expect(await nameStyle(company)).toEqual(emailStyle);
@@ -185,7 +185,7 @@ for (const viewport of [
         .locator("tbody tr.inspectable-row")
         .first()
         .locator("td");
-      await expect(cells.first().locator(".list-row-name")).toBeVisible();
+      await expect(cells.first()).toHaveAttribute("data-kind", "name");
       await expect(cells.first()).toHaveCSS("font-size", "13px");
       expect(await textTop(cells.first())).toBeCloseTo(await textTop(cells.nth(1)), 0);
     }

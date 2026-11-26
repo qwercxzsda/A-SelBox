@@ -15,12 +15,16 @@ import { decodePayoutHistoryState } from "./payout-report-view.ts";
 import { decodePayoutVersionSelection } from "./payout-report-scope.ts";
 import { decodeFinancialReviewView } from "./financial-review-view.ts";
 import { withoutWorkspaceLocation } from "./router-search.ts";
+import { pausedFeeDrafts } from "./workspace-view-state.ts";
 import { decodeRawDataset } from "./raw-data-view.ts";
 import {
+  nullableValues,
   readDatasetLocation,
   readInventoryLocation,
+  readListPosition,
   writeDatasetLocation,
   writeInventoryLocation,
+  writeListPosition,
 } from "./workspace-list-location.ts";
 
 type Preferences = ReadonlyMap<string, unknown>;
@@ -71,11 +75,32 @@ export function locationPreference(
   if (name === "payout-report-history" && tab === "payouts") {
     return { ...decodePayoutHistoryState(saved), selected };
   }
-  // Current fees and Companies keep only the open row in the URL; drafts stay in preferences.
-  if (name === "fees" && tab === "fees")
-    return { ...(isJsonObject(saved) ? saved : {}), selectedSku: p.get("row") };
+  if (name === "fees" && tab === "fees") {
+    const selectedSku = p.get("row");
+    const administrator = account.access_role === "administrator";
+    const view = {
+      ...(isJsonObject(saved) ? saved : {}),
+      ...readListPosition(p),
+      selectedSku,
+      skus: p.getAll("sku"),
+      companyIds: administrator ? nullableValues(p, "company") : [],
+      marketplaces: p.getAll("marketplace"),
+      statuses: administrator ? p.getAll("status") : [],
+    };
+    if (!selectedSku) return view;
+    const decoded = decodeFeeView(view);
+    const { editing } = decoded;
+    if (!editing || (!editing.isNew && editing.sku === selectedSku))
+      return { ...view, reviewing: false };
+    return { ...view, reviewing: false, editing: null, editorDrafts: pausedFeeDrafts(decoded) };
+  }
   if (name === "companies:list" && tab === "companies")
-    return { ...(isJsonObject(saved) ? saved : {}), selected: p.get("row") };
+    return decodeCompanyList({
+      ...readListPosition(p),
+      selected: p.get("row"),
+      sortColumn: p.get("sort"),
+      sortDirection: p.get("order"),
+    });
   if (name === "assignments:list" && tab === "assignments")
     return memberScoped(account, readAssignmentLocation(p, saved));
   if (tab === "financial-review" && name === "financial-review:view") {
@@ -117,15 +142,24 @@ export function workspaceLocation(url: URL, account: AppAccount, preferences: Pr
     if (account.access_role !== "administrator") view.companyIds = [];
     writeInventoryLocation(p, view);
   } else if (tab === "fees") {
-    const row = decodeFeeView(
+    const view = decodeFeeView(
       preferences.get("fees") ?? locationPreference(url, account, "fees", null),
-    ).selectedSku;
-    if (row) p.set("row", row);
+    );
+    const administrator = account.access_role === "administrator";
+    writeListPosition(p, { ...view, selectedRowId: view.selectedSku });
+    for (const sku of view.skus) p.append("sku", sku);
+    if (administrator) {
+      for (const id of view.companyIds) p.append("company", JSON.stringify(id));
+      for (const status of view.statuses) p.append("status", status);
+    }
+    for (const marketplace of view.marketplaces) p.append("marketplace", marketplace);
   } else if (tab === "companies") {
-    const row = decodeCompanyList(
+    const view = decodeCompanyList(
       preferences.get("companies:list") ?? locationPreference(url, account, "companies:list", null),
-    ).selected;
-    if (row) p.set("row", row);
+    );
+    writeListPosition(p, { ...view, selectedRowId: view.selected });
+    p.set("sort", view.sortColumn);
+    p.set("order", view.sortDirection);
   } else if (tab === "assignments") {
     const view = decodeAssignmentList(
       preferences.get("assignments:list") ??

@@ -1,8 +1,9 @@
 import type { CanonicalRow, RawReportKey } from "./api/types.ts";
 import { invoiceStatusLabel, regionLabel } from "./amazon-codes.ts";
-import { formatRecordDate, formatRecordMonth } from "./date-display.ts";
-import { formatExactDecimal, formatExactMoney } from "./decimal.ts";
+import { formatRecordMonth } from "./date-display.ts";
+import { EM_DASH, formatExactDecimal, formatExactMoney } from "./decimal.ts";
 import { reportTaxLabel, storageFeeBasis, storageVolume } from "./raw-report-rows.ts";
+import { sellerAccountLabel } from "./record-metadata.ts";
 
 interface RawRecordField {
   key: string;
@@ -10,7 +11,7 @@ interface RawRecordField {
   value: string;
 }
 
-const EMPTY = "—";
+const EMPTY = EM_DASH;
 
 export const RAW_RECORD_TITLES: Record<RawReportKey, string> = {
   ad_invoices: "Advertising invoice details",
@@ -26,10 +27,6 @@ const quantity = (row: CanonicalRow, key: string) => formatExactDecimal(row[key]
 const month = (row: CanonicalRow, key: string) => {
   const value = row[key];
   return value ? formatRecordMonth(value) : EMPTY;
-};
-const timestamp = (row: CanonicalRow, key: string) => {
-  const value = row[key];
-  return value ? formatRecordDate(value, { includeTimeZone: false }) : EMPTY;
 };
 const span = (start: string, end: string) => (start === end ? start : `${start} – ${end}`);
 
@@ -99,7 +96,7 @@ export function rawRecordFields(dataset: RawReportKey, row: CanonicalRow): RawRe
       ]);
     case "aged_storage":
       return toFields([
-        ["snapshot_at", "Snapshot date (UTC)", timestamp(row, "snapshot_at")],
+        ["snapshot_at", "Snapshot date (UTC)", text(row, "snapshot_at")],
         ["sku_printed", "SKU (as printed)", text(row, "sku_printed")],
         ["fnsku", "FNSKU", text(row, "fnsku")],
         ["asin", "ASIN", text(row, "asin")],
@@ -111,11 +108,11 @@ export function rawRecordFields(dataset: RawReportKey, row: CanonicalRow): RawRe
       ]);
     case "removal_orders":
       return toFields([
-        ["requested_at", "Request date (UTC)", timestamp(row, "requested_at")],
+        ["requested_at", "Request date (UTC)", text(row, "requested_at")],
         ["removal_order_id", "Order ID", text(row, "removal_order_id")],
         ["order_type", "Order type", text(row, "order_type")],
         ["order_status", "Order status", text(row, "order_status")],
-        ["last_updated_at", "Last updated (UTC)", timestamp(row, "last_updated_at")],
+        ["last_updated_at", "Last updated (UTC)", text(row, "last_updated_at")],
         ["sku_printed", "SKU (as printed)", text(row, "sku_printed")],
         ["fnsku", "FNSKU", text(row, "fnsku")],
         ["disposition", "Disposition", text(row, "disposition")],
@@ -134,8 +131,11 @@ export function rawRecordFields(dataset: RawReportKey, row: CanonicalRow): RawRe
  * base and tax, and the inventory ledger months that find the SKU. Amazon prints none of them.
  */
 export function rawRecordCalculations(dataset: RawReportKey, row: CanonicalRow): RawRecordField[] {
-  if (dataset === "ad_invoices")
-    return toFields([["tax_rate_percent", "Tax rate", `${quantity(row, "tax_rate_percent")}%`]]);
+  if (dataset === "ad_invoices") {
+    const rate = row.tax_rate_percent;
+    const value = rate ? `${formatExactDecimal(rate)}%` : EMPTY;
+    return toFields([["tax_rate_percent", "Tax rate", value]]);
+  }
   const entries: Entry[] = [
     ["base_amount", "Base amount", money(row, "base_amount")],
     ["tax_amount", reportTaxLabel(row) ?? "Tax amount", money(row, "tax_amount")],
@@ -162,11 +162,13 @@ export function rawRecordSource(dataset: RawReportKey, row: CanonicalRow): Canon
           ["Record ID", row.id],
         ];
   const entries: [string, string | null][] = [
-    ["Seller account", row.seller_namespace],
+    ["Seller account", row.seller_namespace && sellerAccountLabel(row.seller_namespace)],
     ["Region", row.amazon_scope && regionLabel(row.amazon_scope)],
     ["Version ID", row.version_id],
     ...identifiers,
-    ["Processed (UTC)", row.processed_at ? timestamp(row, "processed_at") : null],
   ];
-  return entries.map(([field, value]) => ({ field, value }));
+  return [
+    ...entries.map(([field, value]) => ({ field, value })),
+    { field: "Processed (UTC)", value: row.processed_at, kind: "instant" },
+  ];
 }

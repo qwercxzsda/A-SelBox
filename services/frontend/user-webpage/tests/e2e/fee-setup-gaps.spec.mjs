@@ -22,14 +22,10 @@ const EXPECTED_ROWS = [
 async function expectGapTable(scope) {
   const alert = scope.getByRole("alert").filter({ hasText: "Needs setup" });
   await expect(alert).toBeVisible();
-  await expect(alert).not.toContainText(/inclusive|exclusive|needs a fee rate/);
+  await expect(alert).not.toContainText(/needs a fee rate/);
   await expect(alert.getByText("Missing fee rates", { exact: true })).toBeVisible();
   const table = alert.getByRole("table", { name: "Missing fee rates for S1", exact: true });
-  await expect(table.getByRole("columnheader")).toHaveText([
-    "Marketplace",
-    "Effective from",
-    "Effective until",
-  ]);
+  await expect(table.getByRole("columnheader")).toHaveText(["Marketplace", ...PERIOD_DATE_HEADERS]);
   const rows = table.locator("tbody tr");
   await expect(rows).toHaveCount(EXPECTED_ROWS.length);
   for (const [index, cells] of EXPECTED_ROWS.entries())
@@ -57,9 +53,12 @@ for (const viewport of [
     );
     await feeRow(page, "S1").press("Enter");
     const table = await expectGapTable(feeDetails(page));
-    const frame = await table.boundingBox();
-    const drawer = await feeDetails(page).boundingBox();
-    expect(frame.x + frame.width).toBeLessThanOrEqual(drawer.x + drawer.width);
+    const drawer = feeDetails(page);
+    const fitsDrawer = async (element) => {
+      const [bounds, frame] = await Promise.all([element.boundingBox(), drawer.boundingBox()]);
+      return bounds.x + bounds.width <= frame.x + frame.width + 1;
+    };
+    await expect.poll(() => fitsDrawer(table)).toBe(true);
     // The fee schedule names its dates like the list, and fits the drawer without page overflow.
     const schedule = feeDetails(page).getByRole("table", {
       name: "Marketplace fees for S1",
@@ -77,8 +76,7 @@ for (const viewport of [
       "No end date",
     ]);
     // The table stays inside the drawer (scrolling in its own region if needed), never the page.
-    const scheduleFrame = await schedule.locator("..").boundingBox();
-    expect(scheduleFrame.x + scheduleFrame.width).toBeLessThanOrEqual(drawer.x + drawer.width);
+    await expect.poll(() => fitsDrawer(schedule.locator(".."))).toBe(true);
     await expect(schedule.locator("..")).toHaveAttribute("tabindex", "0");
     expect(
       await page.evaluate(

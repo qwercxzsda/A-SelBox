@@ -188,7 +188,7 @@ language sql stable security invoker as $$
     select a.id::uuid, t.posted_at, a.amount::numeric
     from private.finances_amounts a left join private.finances_transactions t using(version_id)
     where private.matches_transaction(p_filter, t.posted_at, null, a.sku, t.marketplace_name,
-        'FINANCES', a.amount_type, t.currency, a.fee_base);
+        'FINANCES', a.amount_type, t.currency, a.fee_base, a.reference_id);
 $$;
 
 create function public.source_transaction_count(p_filter jsonb default '{}') returns text
@@ -202,12 +202,13 @@ begin
     filter := private.transaction_filter(p_filter);
     -- Without a filter on amounts the transactions answer: each states its amount_count.
     if filter.skus is null and filter.amount_types is null and filter.fee_applicable is null
+        and filter.reference_ids is null
         and filter.search_skus is null and filter.search_amount_types is null
         and filter.search_marketplaces is null and filter.search_sources is null then
         return (
             select coalesce(sum(t.amount_count), 0)::text from private.finances_transactions t
             where private.matches_transaction(filter, t.posted_at, null, null,
-                t.marketplace_name, 'FINANCES', null, t.currency, null)
+                t.marketplace_name, 'FINANCES', null, t.currency, null, null)
         );
     end if;
     return (select count(*)::text from private.filtered_finances_amounts(filter));
@@ -300,30 +301,37 @@ begin
 end;
 $$;
 
--- Every version of the amounts of one Amazon transaction, by its exact ID.
+-- Amounts across retained versions, by exact Amazon transaction ID or customer order ID.
 create function public.financial_source_transaction_lookup(
-    p_transaction_id text, p_limit integer default 25, p_offset bigint default 0
+    p_amazon_id text, p_limit integer default 25, p_offset bigint default 0
 )
 returns jsonb language plpgsql stable security invoker set search_path = '' as $$
 begin
     perform private.require_administrator();
     perform private.validate_page_bounds(p_limit, p_offset, 100);
-    if p_transaction_id is null or length(btrim(p_transaction_id)) = 0
-        or length(p_transaction_id) > 512 then
-        raise exception 'A valid exact Amazon transaction ID is required'
+    if p_amazon_id is null or length(btrim(p_amazon_id)) = 0
+        or length(p_amazon_id) > 512 then
+        raise exception 'A valid exact Amazon transaction or order ID is required'
             using errcode = '22023'; end if;
     return (
-        with records as materialized (
-            select r.* from private.finances_amount_records r
-            where r.transaction_id = p_transaction_id
-            order by r.id limit p_limit offset p_offset
+        with matching_versions as (
+            select v.id from private.source_units u
+            join private.source_unit_versions v on v.unit_id = u.id
+            where u.unit_key = p_amazon_id and u.source = 'FINANCES'
+            union
+            select t.version_id from private.finances_transactions t
+            where t.customer_order_id = p_amazon_id
+        ), page as materialized (
+            select a.id from matching_versions v
+            join private.finances_amounts a on a.version_id = v.id
+            order by a.id limit p_limit offset p_offset
         )
         select jsonb_build_object('rows', coalesce(jsonb_agg(
             private.jsonb_text_values(to_jsonb(r))
             || jsonb_build_object('posted_at', private.utc_text(r.posted_at))
             order by r.id
         ), '[]'::jsonb))
-        from records r
+        from page p join private.finances_amount_records r on r.id = p.id
     );
 end;
 $$;

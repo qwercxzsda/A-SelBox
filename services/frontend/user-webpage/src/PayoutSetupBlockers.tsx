@@ -76,12 +76,11 @@ export function PayoutSetupBlockers({
             label="Payout setup requirements"
             rows={rows}
             rowKey={(row) => `${row.sku ?? ""}:${row.marketplace_name ?? ""}`}
-            minWidth={520}
             columns={[
-              { key: "sku", label: "SKU", empty: "Unavailable SKU" },
-              { key: "marketplace_name", label: "Marketplace" },
-              { key: "first_date", label: "First affected date" },
-              { key: "last_date", label: "Last affected date" },
+              { key: "sku", kind: "sku", label: "SKU", empty: "Unavailable SKU" },
+              { key: "marketplace_name", kind: "marketplace", label: "Marketplace" },
+              { key: "first_date", kind: "day", label: "First affected date" },
+              { key: "last_date", kind: "day", label: "Last affected date" },
             ]}
           />
         ) : null}

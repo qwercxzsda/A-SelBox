@@ -1,3 +1,4 @@
+import { expectDrawerTableFit } from "./drawer-table-layout.mjs";
 import { expect, test } from "@playwright/test";
 import {
   setup,
@@ -103,6 +104,9 @@ test("desktop fee review makes changed rates, removed periods, and company reass
   });
   await page.reload();
   await expect(changes).toContainText("5% → 6.123456%");
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const name of ["Fee period changes for S1", "Marketplace fees for S1"])
+    await expectDrawerTableFit(review(page).getByRole("table", { name, exact: true }));
   await expect(review(page).getByLabel("Reason for changes (optional)")).toHaveValue(
     "Update agreed fee periods",
   );

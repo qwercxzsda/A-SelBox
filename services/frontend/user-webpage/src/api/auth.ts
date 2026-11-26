@@ -1,4 +1,4 @@
-import { ApiError, type ApiTransport } from "./transport.ts";
+import { ApiError, readJson, type ApiTransport } from "./transport.ts";
 import type { Session, SessionUser } from "./types.ts";
 import {
   isJsonObject,
@@ -36,7 +36,7 @@ export function createAuthApi({
     credentials: Record<string, string>,
     operation: string,
   ): Promise<Session> {
-    const value = await requestJson(
+    const value = await request(
       `/auth/v1/token?grant_type=${grantType}`,
       {
         method: "POST",
@@ -44,6 +44,16 @@ export function createAuthApi({
         body: JSON.stringify(credentials),
       },
       operation,
+      async (response, signal) => {
+        if (response.ok) return readJson(response, operation, signal);
+        if (grantType === "password" && response.status === 400) {
+          const body: unknown = await response.json().catch(() => null);
+          signal.throwIfAborted();
+          if (isJsonObject(body) && body.error_code === "invalid_credentials")
+            throw new Error("Email or password is incorrect.");
+        }
+        throw new ApiError(operation, response.status);
+      },
     );
     return parseSession(value, operation);
   }

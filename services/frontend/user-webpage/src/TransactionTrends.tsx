@@ -1,8 +1,7 @@
-import { Button, Skeleton, Title } from "@mantine/core";
+import { Skeleton, Title } from "@mantine/core";
 import { useState, type ReactNode } from "react";
 import type { TransactionTrendTotal, TransactionTrendGranularity } from "./api/types.ts";
 import type { DateRange, PeriodDefinition } from "./summary-periods.ts";
-import type { SummaryFilter } from "./SummaryFilters.tsx";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { TransactionSummaryHeading } from "./TransactionSummaryHeading.tsx";
 import { SummaryDatePicker } from "./SummaryDatePicker.tsx";
@@ -17,6 +16,7 @@ export function TransactionTrends({
   granularity,
   definition,
   marketplaceOrder,
+  latestDate,
   dateRange,
   pending,
   loading,
@@ -32,12 +32,13 @@ export function TransactionTrends({
   granularity: TransactionTrendGranularity;
   definition: PeriodDefinition | null;
   marketplaceOrder: string[];
+  latestDate: string | null;
   dateRange: DateRange;
   pending: boolean;
   loading: boolean;
   error: string | null;
   controls: ReactNode;
-  appliedFilters: SummaryFilter[];
+  appliedFilters: ReactNode;
   onDatesChange: (range: DateRange) => void;
   onRetry: () => void | Promise<void>;
   onShowFilters: () => void;
@@ -61,6 +62,7 @@ export function TransactionTrends({
         count={groups.length}
         loading={loading}
         controls={controls}
+        onShowFilters={onShowFilters}
         appliedFilters={appliedFilters}
         help={
           <>
@@ -114,9 +116,6 @@ export function TransactionTrends({
                 setChoosingDates(true);
               }}
             />
-            <Button variant="subtle" size="compact-sm" onClick={onShowFilters}>
-              Search &amp; filters <span aria-hidden="true"> ↓</span>
-            </Button>
           </div>
         </div>
         {groups.map((group) => (
@@ -159,6 +158,7 @@ export function TransactionTrends({
         ))}
       </article>
       <SummaryDatePicker
+        latestDate={latestDate}
         opened={choosingDates}
         onClose={() => {
           setChoosingDates(false);

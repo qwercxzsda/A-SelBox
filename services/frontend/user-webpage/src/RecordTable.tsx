@@ -1,28 +1,27 @@
 import type { ReactNode } from "react";
 import { Table } from "@mantine/core";
+import { ListTable, type ListColumn } from "./ListTable.tsx";
 import { TableFrame } from "./TableFrame.tsx";
 
-export interface RecordColumn {
-  key: string;
+export interface RecordColumn extends ListColumn {
   label: string;
-  align?: "right";
-  width?: number | string;
   header?: ReactNode;
   ariaSort?: "ascending" | "descending" | "none";
 }
 
 export function RecordTable({
   label,
+  frameLabel = `${label} table`,
   columns,
   children,
   emptyState,
   appliedFilters,
   isPlaceholderData,
-  minWidth,
   grouped = false,
   className,
 }: {
   label: string;
+  frameLabel?: string;
   columns: readonly RecordColumn[];
   children: ReactNode;
   /** An `EmptyState`, shown inside the frame below the column headings. */
@@ -30,25 +29,24 @@ export function RecordTable({
   /** Applied-filter chips for the frame's status row. */
   appliedFilters?: ReactNode;
   isPlaceholderData?: boolean;
-  minWidth: number;
   grouped?: boolean;
   className?: string;
 }) {
   return (
     <TableFrame
-      label={`${label} table`}
+      label={frameLabel}
       appliedFilters={appliedFilters}
       isPlaceholderData={isPlaceholderData}
     >
-      <Table className={className} highlightOnHover aria-label={label} miw={minWidth}>
+      <ListTable className={className} highlightOnHover aria-label={label}>
         <Table.Thead>
           <Table.Tr>
             {columns.map((column) => (
               <Table.Th
                 key={column.key}
                 scope="col"
-                className={column.align === "right" ? "numeric" : undefined}
-                style={{ width: column.width }}
+                data-kind={column.kind}
+                data-column={column.key}
                 aria-sort={column.ariaSort}
               >
                 {column.header ?? column.label}
@@ -57,7 +55,7 @@ export function RecordTable({
           </Table.Tr>
         </Table.Thead>
         {grouped ? children : <Table.Tbody>{children}</Table.Tbody>}
-      </Table>
+      </ListTable>
       {emptyState}
     </TableFrame>
   );

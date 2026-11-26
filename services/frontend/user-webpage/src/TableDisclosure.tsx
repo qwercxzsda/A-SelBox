@@ -8,11 +8,13 @@ export function TableDisclosure({
   subject,
   context,
   controlsId,
+  disabled,
   onToggle,
 }: {
   expanded: boolean;
   subject: string;
   context: string;
+  disabled?: boolean;
   controlsId?: string;
   onToggle: () => void;
 }) {
@@ -20,6 +22,7 @@ export function TableDisclosure({
   return (
     <Button
       type="button"
+      disabled={disabled}
       variant="subtle"
       size="compact-xs"
       className="table-disclosure ui-disclosure"

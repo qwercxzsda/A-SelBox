@@ -6,6 +6,7 @@ import { appTheme } from "./design-system.ts";
 import "@mantine/core/styles.css";
 import "./design-system.css";
 import "./interaction-states.css";
+import "./print.css";
 import { appRouter } from "./router.ts";
 
 const rootElement = document.getElementById("root");

@@ -1,3 +1,4 @@
+import { formatRecordMonth } from "./date-display.ts";
 import type { CanonicalRow } from "./api/types.ts";
 import { isJsonObject } from "./api/validation.ts";
 import { decodeDetailPage, decodeDetailStrings } from "./detail-view-state.ts";
@@ -5,6 +6,14 @@ import {
   decodePayoutVersionSelection,
   type PayoutVersionSelection,
 } from "./payout-report-scope.ts";
+
+export function payoutAvailability(today: Date): string {
+  const monthStart = (offset: number) =>
+    new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1))
+      .toISOString()
+      .slice(0, 10);
+  return `Newest month: ${formatRecordMonth(monthStart(-3))}. ${formatRecordMonth(monthStart(-2))} follows on ${monthStart(1)} UTC.`;
+}
 
 export interface PayoutHistoryState {
   expanded: string[];

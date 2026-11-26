@@ -101,11 +101,16 @@ test("column filters combine with search and inclusive dates, reset the page, an
   await restoredDates.getByLabel("To date", { exact: true }).fill("2026-09-11");
   await restoredDates.getByRole("button", { name: "Apply dates", exact: true }).click();
   await expect(page.getByText("No matching transactions", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await page
+    .locator(".table-status-row")
+    .getByRole("button", { name: "Clear filters", exact: true })
+    .click();
   await expect(table.getByRole("row")).toHaveCount(26);
   await expect(page.getByRole("form", { name: "Page 1 of 2", exact: true })).toBeVisible();
   await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Amazon");
-  await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toHaveCount(0);
+  await expect(
+    page.locator(".table-status-row").getByRole("button", { name: "Clear filters", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("administrator SKU options include unassigned imports from one complete catalog despite repeated transaction values", async ({
@@ -129,11 +134,11 @@ test("administrator SKU options include unassigned imports from one complete cat
   await expect(page.getByRole("cell", { name: lastSku, exact: true })).toHaveCount(0);
   const originalOrder = fixture.requests.at(-1).params.get("order");
   const menu = await openColumn(page, "SKU");
-  await menu.getByLabel("Search sku", { exact: true }).fill("ZZZ");
+  await menu.getByLabel("Search SKU", { exact: true }).fill("ZZZ");
   const lastOption = menu.getByRole("checkbox", { name: lastSku, exact: true });
   await expect(lastOption).toBeVisible();
   await expect(menu.getByRole("checkbox")).toHaveCount(2);
-  await expect(menu.getByLabel("Search sku", { exact: true })).toBeVisible();
+  await expect(menu.getByLabel("Search SKU", { exact: true })).toBeVisible();
   await expect(menu.getByRole("checkbox", { name: "ZZZ-ZERO-ONLY", exact: true })).toHaveCount(1);
   expect(fixture.optionRequests).toHaveLength(1);
   expect(fixture.optionRequests[0].args).toEqual({});
@@ -150,10 +155,10 @@ test("administrator SKU options include unassigned imports from one complete cat
   await expect(rowWithSku(page, lastSku)).toBeVisible();
   expect(fixture.requests.at(-1).params.get("sku")).toBe(`in.("${lastSku}")`);
   expect(fixture.requests.at(-1).params.get("order")).toBe(originalOrder);
-  await menu.getByLabel("Search sku", { exact: true }).fill("");
+  await menu.getByLabel("Search SKU", { exact: true }).fill("");
   await menu.getByRole("checkbox", { name: "AAA", exact: true }).check();
   await expect(page.getByRole("form", { name: "Page 1 of 41", exact: true })).toBeVisible();
-  await menu.getByRole("button", { name: "Clear sku", exact: true }).click();
+  await menu.getByRole("button", { name: "Clear SKU", exact: true }).click();
   await expect(lastOption).not.toBeChecked();
   await expect(menu.getByRole("checkbox", { name: "AAA", exact: true })).not.toBeChecked();
   await menu.getByRole("button", { name: "Close options", exact: true }).click();

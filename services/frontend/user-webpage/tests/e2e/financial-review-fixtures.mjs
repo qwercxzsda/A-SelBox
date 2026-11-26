@@ -41,6 +41,8 @@ const REVIEW_MONTHS = [
 /** One outcome record as financial_outcome_page returns it. */
 export function reviewOutcome(index, overrides = {}) {
   return {
+    seller_namespace: "us-seller",
+    amazon_scope: "NA",
     source: "FINANCES",
     source_row_id: reviewRowId(index),
     source_version_id: reviewRowId(index + 1000),

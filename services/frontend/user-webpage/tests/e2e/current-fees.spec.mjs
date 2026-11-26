@@ -8,7 +8,6 @@ import {
 import { expect, test } from "@playwright/test";
 import { assignmentId, feeRow, skuAssignment } from "./api-fixtures.mjs";
 import { deferred, mockSupabase, signIn } from "./fixtures.mjs";
-import { openColumn } from "./table-actions.mjs";
 
 const SKU = "GROUP 001 / SAMPLE";
 const skuRecord = (page) => configurationRow(page, SKU);
@@ -64,6 +63,8 @@ for (const role of ["member", "administrator"]) {
     await page.getByRole("button", { name: "Current fees help", exact: true }).click();
     const help = page.getByRole("dialog", { name: "Current fees help", exact: true });
     await expect(help).toContainText("each SKU's company");
+    await expect(help).toContainText("Select a row to open Fee details.");
+    await expect(help).toContainText("Use the SKU link there to view transactions.");
     await expect(help).not.toContainText(/assignment/i);
     await page.keyboard.press("Escape");
     await expect(help).toHaveCount(0);
@@ -74,16 +75,7 @@ for (const role of ["member", "administrator"]) {
       await expect(summary.getByRole("columnheader", { name: "Company", exact: true })).toHaveCount(
         0,
       );
-      const status = await openColumn(page, "Status");
-      await expect(
-        status.getByRole("checkbox", { name: "Needs setup", exact: true }),
-      ).toBeVisible();
-      await expect(status.getByRole("checkbox", { name: "Saved", exact: true })).toBeVisible();
-      await expect(status.getByRole("checkbox", { name: "Draft", exact: true })).toHaveCount(0);
-      await expect(
-        status.getByRole("checkbox", { name: "Unfinished edit", exact: true }),
-      ).toHaveCount(0);
-      await status.getByRole("button", { name: "Close options", exact: true }).click();
+      await expect(summary.getByRole("columnheader", { name: /Status/ })).toHaveCount(0);
     }
     await page
       .getByLabel("Search SKUs", { exact: true })

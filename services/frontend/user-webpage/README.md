@@ -68,8 +68,8 @@ Replace `check` with `format`, `format:write`, `lint`, `test`, `build`, `build:c
 
 ## Source layout
 
-Everything is in `src/`, one component per `PascalCase.tsx` file with its own `.css`, and plain
-logic in `kebab-case.ts` files.
+Components live in `src/` in PascalCase files. Shared renderers and styles live together in
+`column-kinds.tsx` and `column-kinds.css`. Plain logic uses kebab-case filenames.
 
 - `main.tsx`, `router.ts`, `App.tsx`, `use-auth.ts`, `auth-*.ts`, `session*.ts`: start-up, sign-in,
   password recovery and the stored session.
@@ -98,6 +98,7 @@ Shared list primitives; every list and drawer is built from these:
 | `TableFrame`, `FloatingTableHeader`, `TableScrollControls`, `scroll-reserve.ts`                      | Table card, sticky headings, Left/Right column scrolling, stable page height       |
 | `ColumnMenu`, `ColumnFilters`, `DateFilter`, `MonthFilter`, `TransactionTypeFilter`                  | Column-heading menus for ordering and filters                                      |
 | `AppliedFilterChips`, `EmptyState`, `ErrorAlert`                                                     | Filter chips with Clear filters, empty results with Reset, failed reads with Retry |
+| `ListTable`, `ValueCell`, `column-kinds.tsx`                                                         | Automatic or aligned table layout, typed value cells and shared rendering by kind  |
 | `RecordTable`, `TableDisclosure`, `Cell`, `StackedValue`                                             | Row rendering, Show/Hide groups, cell values                                       |
 | `DetailDrawer`, `DrawerHeading`, `DetailSection`, `DetailFields`, `DetailTable`, `AdditionalDetails` | Record drawers: heading, sections, field lists, tables, collapsed metadata         |
 | `StatusBadge`, `CompanyField`, `NeedsSetupAlert`                                                     | Status badges, company pickers, "N need setup" alerts                              |
@@ -114,16 +115,17 @@ Pages of the Transactions, Raw data, Payout reports and User access tables never
 `rpc/source_transaction_count`, or a `HEAD` with `Prefer: count=exact`.
 
 These four functions and `rpc/transaction_totals` take their filter as one `p_filter` object with
-only the restrictions that are set (`date_from`, `skus`, `amount_types`, `search_skus`, …); an
-active search sends all its lists, even empty ones. The other paged JSON functions take `p_limit`
-then `p_offset` and return `{ rows }` with `has_next` (`rpc/payout_report_totals`,
-`rpc/sku_configuration_history`) or `total_count` (`rpc/payout_report_records`).
+only the restrictions that are set (`date_from`, `skus`, `reference_ids`, `amount_types`,
+`search_skus`, …); an active search sends all its lists, even empty ones. The other paged JSON
+functions take `p_limit` then `p_offset` and return `{ rows }` with `has_next`
+(`rpc/payout_report_totals`, `rpc/sku_configuration_history`) or `total_count`
+(`rpc/payout_report_records`).
 
 | Area                | Endpoints                                                                                                                                                                                           |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sign-in and session | `/auth/v1/token`, `/auth/v1/signup`, `/auth/v1/recover`, `/auth/v1/user`, `/auth/v1/logout`                                                                                                         |
 | Workspace           | `rpc/workspace_revisions`, `companies`, `company_skus`, `rpc/sku_filter_options`                                                                                                                    |
-| Transactions        | `rpc/transaction_page`, `rpc/transaction_count`, `rpc/transaction_totals`, `rpc/financial_source_transaction_lookup`, `rpc/financial_source_record`                                                 |
+| Transactions        | `rpc/transaction_page`, `rpc/transaction_count`, `rpc/transaction_totals`, `rpc/reference_assignments`, `rpc/financial_source_record`                                                               |
 | Inventory           | `latest_inventory_captures`, `latest_inventory_items`                                                                                                                                               |
 | Payout reports      | `latest_company_payout_reports`, `rpc/payout_search_months`, `company_payout_reports`, `rpc/payout_report_totals`, `rpc/payout_report_records`                                                      |
 | Current fees        | `rpc/sku_configuration`, `rpc/publish_sku_configuration`, `rpc/sku_configuration_history`                                                                                                           |
@@ -131,21 +133,22 @@ then `p_offset` and return `{ rows }` with `has_next` (`rpc/payout_report_totals
 | User access         | `rpc/account_directory`, `rpc/set_company_membership`                                                                                                                                               |
 | Companies           | `companies`, `rpc/create_company`, `rpc/delete_company`                                                                                                                                             |
 | Raw data            | `rpc/source_transaction_page`, `rpc/source_transaction_count`, `current_ad_invoices`, `current_ad_invoice_lines`, `current_storage_rows`, `current_aged_storage_rows`, `current_removal_order_rows` |
-| Financial review    | `rpc/financial_review_months`, `rpc/financial_outcome_page`, `rpc/financial_source_record`, `rpc/payout_readiness`, `rpc/payout_setup_blockers`                                                     |
+| Raw data lookup     | `rpc/financial_source_transaction_lookup`, `rpc/financial_source_record`                                                                                                                            |
+| Financial review    | `rpc/financial_review_months`, `rpc/financial_outcome_page`, `rpc/financial_source_record`, `rpc/financial_document_charges`, `rpc/payout_readiness`, `rpc/payout_setup_blockers`                   |
 
 ## Workspace
 
-| Tab              | Members                | Administrators        |
-| ---------------- | ---------------------- | --------------------- |
-| Transactions     | Own company            | All companies, SelBox |
-| Inventory        | Own SKUs               | All items             |
-| Payout reports   | Own company            | All companies         |
-| Current fees     | Read own SKUs          | Edit                  |
-| Assignments      | Read own Reference IDs | Edit                  |
-| User access      | —                      | Membership            |
-| Companies        | —                      | Create, delete        |
-| Raw data         | —                      | Read                  |
-| Financial review | —                      | Read                  |
+| Tab              | Members              | Administrators        |
+| ---------------- | -------------------- | --------------------- |
+| Transactions     | Own company          | All companies, SelBox |
+| Inventory        | Own SKUs             | All items             |
+| Payout reports   | Own company          | All companies         |
+| Current fees     | Read own SKUs        | Edit                  |
+| Assignments      | Read own assignments | Edit                  |
+| User access      | —                    | Membership            |
+| Companies        | —                    | Create, delete        |
+| Raw data         | —                    | Read                  |
+| Financial review | —                    | Read                  |
 
 The tabs appear in this order in three groups. A new account is Unassigned and sees only an
 access-pending screen until an administrator assigns a company.
@@ -172,7 +175,7 @@ access-pending screen until an administrator assigns a company.
   shows `—` as its total until the count arrives; a failed count shows "Count unavailable" with
   Retry while the rows stay usable.
 - Lists longer than 10 rows, or past page one, repeat paging below the rows with Back to filters. A
-  typed page number applies on Enter; Escape cancels.
+  typed page number applies on Enter. Escape or leaving the field cancels an unsubmitted edit.
 - Filtering, ordering or paging never moves the list on screen: the previous rows stay, dimmed and
   inactive, until the next page arrives, and the page keeps its height until scrolled.
 - Clicking a row or pressing Enter/Space opens its drawer; selecting text does not. Closing returns
@@ -183,17 +186,28 @@ access-pending screen until an administrator assigns a company.
 - A failed read is a red alert titled "Could not load <thing>" with the cause (HTTP status, no
   response, timeout) and Retry, above the list controls. A failed save is "Could not save the
   <thing>" without Retry. A successful save closes the drawer and shows one green notice naming the
-  record ("Fees saved", "Assignment saved: <ID> · <company>", "Membership saved", "Company added").
+  record ("Fees saved", "Assignment saved: <name or reference ID> · <company>", "Membership saved",
+  "Company added").
 - Money keeps exact decimal strings and displays two decimals with the currency (Raw data and
   Financial review pad to the currency's minor units and show every digit). A missing value is a
-  muted dash; a known zero stays zero. Days are YYYY-MM-DD, months "June 2026", times UTC with
-  "(UTC)" in the column heading.
+  muted dash; a known zero stays zero.
+- Lists fill their frame. The browser sizes columns to their contents and wraps at spaces, so a word
+  or an identifier is never broken. In Raw data, dates, marketplaces, statuses, types, quantities
+  and money keep one registry width in every view, so shared columns line up from one view to the
+  next; a narrow window takes width from every column. Identifiers stay on one line in lists, with
+  the full value in the tooltip. Raw data shortens an identifier longer than 20 characters with an
+  ellipsis. The frame’s Left and Right controls scroll columns when content cannot fit. Drawer
+  tables size to content and scroll inside their own containers. Values use 13px text, with
+  medium-weight names and SKUs, right-aligned tabular numbers and bold result amounts. Secondary
+  lines use muted 12px text. UTC timestamps show the day above the time, with "(UTC)" in the
+  heading. Calendar days use YYYY-MM-DD and months use "June 2026". Posting date is the day Amazon
+  posted an amount, in the marketplace's time zone.
 - SKU links (in Transactions, Finances, fee, inventory and company details and in the fee editor)
   open Transactions filtered to exactly that SKU, clearing other filters and search.
 - The workspace checks `workspace_revisions` every 60 seconds while visible and online, and on focus
   or reconnection. Only reads depending on a changed revision reload. A failed check shows "Could
   not check for updates" with Retry.
-- Offline, an orange notice names the time of the last loaded data; cached rows stay visible and
+- Offline, an orange notice says data updates after reconnecting. Cached rows stay visible and
   paused reads resume on reconnection.
 - A session survives reloads of the same browser tab; reload verifies the user and access before
   showing the workspace. Changed access discards the workspace; sign-out clears the session, view
@@ -202,21 +216,32 @@ access-pending screen until an administrator assigns a company.
 
 ### Transactions
 
-- Columns: Date (UTC), Company (administrators only), SKU, Marketplace, Source, Outcome, Type
-  (readable type with its group beneath, code on hover), Reported amount with Quantity beneath,
-  Service fee with Fee rate beneath, and Company amount (bold, pinned at 1100px and wider).
+- In transaction details, the campaign, promotion or inbound shipment links to Transactions with
+  only its Amazon reference ID selected. A matching entry in Assignments adds Amazon's name when
+  available and an Assignment action that opens the ID. Fee periods opens Current fees for the SKU
+  when a rate is present.
+- Administrators can open the source Finances record from a transaction’s header.
+- Columns: Date (UTC), Company (administrators only; “SelBox” for a SelBox type), SKU, Marketplace,
+  Source, Type (readable type with its group beneath, code on hover), Reported amount, Service fee,
+  and Company amount (bold, pinned at 1100px and wider). Known quantities appear beneath Reported
+  amount. Known, applicable fee rates appear beneath Service fee.
 - Ordering by date or Reported amount runs on the server; amount ordering is limited to 10,000
   matching rows, and the column menu names the count when it is exceeded.
 - Filters: Company, date range, SKU, Marketplace, Source, Type (seven browsing groups, readable
-  types), Fee rate applicable or not. Search matches SKU, type, source and marketplace.
+  types), fee rate applicability and Amazon reference ID. The reference chip shows the kind and
+  Amazon’s name when available, or the ID. Search matches SKU, type, source and marketplace.
 - Above the list, the summary switches between Current totals, Daily trends and Weekly trends.
 - Current totals: three cards, Last day (the UTC day before the latest accessible transaction), Last
-  month (the calendar month before it) and Selected dates (the list's date filter). Each card lists
-  every selected marketplace (all when none is selected) per currency, in one shared order: activity
-  in Selected dates, then Last month, then Last day, then alphabetical.
-- Every filter and the search apply to the totals; dates apply only to Selected dates. Amounts are
-  never combined across marketplaces or currencies. A company amount opens Transaction totals for
-  that period, marketplace and currency: Amounts by type, then its records.
+  month (the calendar month before it) and Selected dates (the list's date filter). The cards show
+  the selected marketplaces, or all marketplaces when the filter is empty. They sort by activity in
+  Selected dates, then Last month, then Last day, with alphabetical ties. Marketplaces without
+  activity in any period share a disclosure across cards. Before dates are selected, the Selected
+  dates card prompts for a range. The chooser offers UTC presets when a latest transaction day
+  exists. Last month matches the card, and Last 30 days matches the default daily trend.
+- The summary and list share removable filter chips. Search and filters apply to totals, with dates
+  filtering only Selected dates. Totals stay separate for each marketplace and currency. A company
+  amount opens Transaction totals for that period, marketplace and currency, with Amounts by type
+  followed by the matching records.
 - Missing fee rates: company amounts are partial sums, marked "N missing fee rates" in the warning
   tone.
 - Trends: one chart per marketplace and currency. Daily covers the 30 days through Last day, weekly
@@ -231,8 +256,9 @@ access-pending screen until an administrator assigns a company.
   Read-only; recommendations are informational.
 - The whole authorized snapshot loads once in pages; search, filters, ordering and paging run in the
   browser, so they make no request. Default order: SKU ascending.
-- Filters: Marketplace, Company (administrators only, including Unassigned), SKU, Health,
-  Recommendation, each multi-select. Search matches SKU, marketplace, health and recommendation.
+- Filters: SKU, Company (administrators only, including Unassigned), Marketplace, Inventory health
+  status, Recommendation, each multi-select. Search matches SKU, marketplace, health and
+  recommendation.
 - Ordering: SKU, sales (exact decimals, no currency conversion), health and recommendation by
   urgency (replenishment first), missing values last.
 - Dates: under each SKU, the stock date (the report date, marked "Report", when Amazon gives none)
@@ -248,42 +274,48 @@ access-pending screen until an administrator assigns a company.
 
 ### Payout reports
 
+- The heading names the newest eligible month and the UTC date the next month becomes eligible.
 - One row per latest report, grouped by month; search matches month, marketplace or currency.
-- A report's drawer shows its amounts by type and records, earlier saved versions, and the exact
-  report identity in the URL (`report`, `reportCompany`, `reportMonth`, `reportCurrency`,
-  `reportMarketplace`).
+- A report's drawer shows its amounts by type and records by posting date, earlier saved versions,
+  and the exact report identity in the URL (`report`, `reportCompany`, `reportMonth`,
+  `reportCurrency`, `reportMarketplace`).
 
 ### Current fees
 
-- One group per SKU: SKU, company and status for the group; fee periods folded to the rate in effect
-  today ("N rates", "No current rate"), with Show/Hide for each period. Counts and paging are per
-  SKU.
-- Filters: SKU, company, marketplace, status; search matches SKU (and company for administrators).
+- Each SKU group shows the rate in effect today ("N rates", "No current rate"), with Show/Hide for
+  each period. Counts and paging are per SKU. Administrators also see company and status.
+- Members filter by SKU and marketplace. Administrators can also filter by company and status.
+  Search matches SKU for everyone and company name for administrators.
 - Every fee period table shows "Effective from (inclusive)" and "Effective until (exclusive)", with
   "No end date" for an open end.
+- Select a row to open Fee details. Its SKU link opens transactions.
 - Fee details show the schedule, setup issues and, for administrators, saved versions (ten per page,
   newest first). Edit switches the same drawer to the editor; Back to details keeps unfinished
   input.
 - Administrators stage several SKUs, open Review changes and save one atomic batch. Assigned SKUs
   need full fee coverage. Errors show after a field was touched; Review blocks Save while any
-  remain.
+  remain. A failed save keeps Review changes open with the error.
 - Closing the editor keeps unfinished input; Keep draft stages it. Drafts, the review and its reason
   survive reloads. A reload never repeats a save; an uncertain save asks to Refresh saved settings.
 
 ### Assignments
 
-- Campaigns, promotions and inbound shipments, loaded in one read and ordered by Reference ID.
-  Columns: Reference ID, Source, Company, Marketplace, Status (Needs setup, Products disagree,
-  Saved). Members see their company's IDs without Company, Status or editing.
-- Administrators get "N IDs need setup" with Assign next ID. Edit opens the company editor with an
-  optional reason. Saving expects the version the editor started from; if another save came first,
-  "Assignment changed elsewhere" blocks Save until Load latest.
+- Campaigns, promotions and inbound shipments, loaded in one read and ordered by name
+  (case-insensitive), kind and reference ID. Search by name or ID. Administrators can also search by
+  company. The columns are Name, Kind, Company, Marketplace, Status and Reference ID. Members see
+  their company's assignments without Company or Status.
+- Transactions in the header of an assignment with a company opens the list with only that reference
+  ID selected.
+- Administrators get "N assignments need setup" with Assign next. Edit opens the company editor with
+  an optional reason and the product ownership table. Closing with edits asks before discarding
+  them. Saving expects the version the editor started from. If another save came first, "Assignment
+  changed elsewhere" blocks Save until Load latest.
 
 ### User access and Companies
 
 - User access lists each email, confirmation, role, company and joined time. Saving a membership
   checks the expected role and company; revoking needs confirmation. Administrator accounts are
-  read-only here.
+  read-only here. A failed save after closing the drawer names the account on the list.
 - Companies lists name, assigned-SKU count and creation time, searchable by name or ID. Add company
   opens a dialog that stays open for several additions and offers a return to the tab that sent the
   administrator there. Delete company needs confirmation and lists linked records that block it.
@@ -292,17 +324,29 @@ access-pending screen until an administrator assigns a company.
 
 - Sub-tabs: Finances (default), Advertising invoice, Monthly storage report, Aged storage report,
   Removal order report; the open one is `raw=` and each keeps its own list state.
-- Finances shows every version; rows of a superseded version say "Earlier version".
+- Find by transaction or order ID searches all captures by exact Amazon ID, independently of the
+  table filters. Results show Date (UTC), Version (Current or Earlier), Marketplace, Breakdown, Type
+  and Amount with currency.
+- Finances shows one Amazon amount per row. Date (UTC) marks earlier versions. Transaction ID shows
+  Amazon's transaction type and status beneath it, followed by Order ID, Marketplace, SKU, Amazon's
+  Breakdown, SelBox's Type and the exact Amount with currency and any quantity beneath.
+- The drawer lists Amazon's transaction fields first. Classification shows how SelBox treats the
+  amount, including activity, route, type and any reference ID. Additional details holds processing
+  metadata, including Version (Current or Earlier). From the list, exact ID lookup or Financial
+  review, the SKU opens Transactions filtered to that SKU. The header links to the matching invoice
+  or removal order when applicable.
 - The four reports show the current version of each report; one row is an invoice, an FNSKU at a
   fulfillment center, an FNSKU in a monthly snapshot, or an order × FNSKU × disposition.
-- A row's drawer lists Amazon's fields in report order, then "Calculated by SelBox" (marketplace,
-  base and tax, inventory ledger months, invoice tax rate). An invoice also lists its lines.
+- A report row's drawer lists Amazon's fields in report order, then "Calculated by SelBox"
+  (marketplace, base and tax, inventory ledger months, invoice tax rate). An invoice also lists its
+  lines.
 - An unknown code or an inconsistent amount fails the page with an error instead of showing it.
 
 ### Financial review
 
 - One marketplace (Amazon.com by default) and one year (2024 to the current UTC year). Each
-  marketplace has one currency; a row in another currency fails the page.
+  marketplace has one currency. A row in another currency fails the check. A failed refresh shows
+  the error beside the last loaded year for the same scope and keeps the open month.
 - Four cards: Finances, Company amounts, SelBox types, Differences, each with its tax beneath.
 - Differences by month: bars stack by reason in fixed colors, with a running-difference line from
   January; the legend lists each reason's year total, largest first. Months without activity are
@@ -312,5 +356,13 @@ access-pending screen until an administrator assigns a company.
 - The drawer shows the month's totals, Differences by reason and SelBox types by group. A reason or
   group narrows the records (50 per page); a chip clears it. Payout readiness, collapsed, shows each
   company's report state; blocked companies list their missing fee rates.
+- Differences records show the assignment name above its reference ID when known. Differences help
+  explains each reason. Assign opens Assignments with the reference ID, or Current fees with the SKU
+  when the record has no reference ID. Returning restores the month.
+- Opening a Totals differ record shows Amazon charged, the rounded subtotal of the named report
+  (such as Advertising invoice) and the difference above the Finances fields. Base and tax are shown
+  separately in the marketplace's currency. When several charges match, the Amazon charged row
+  includes their count. The comparison uses the matching difference on the loaded records page. If
+  the row leaves that page, the Finances fields stay open without the comparison.
 - Marketplace, year, open month (`row`), reason and group are in the URL. A Finances record opened
   from the list closes with its month, reason or group.

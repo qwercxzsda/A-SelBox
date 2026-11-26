@@ -126,6 +126,10 @@ test("discarding reviewed drafts preserves a useful keyboard position", async ({
   });
   await discardFirst.focus();
   await discardFirst.press("Enter");
+  await expect(
+    review(page).getByRole("button", { name: "Keep editing", exact: true }),
+  ).toBeFocused();
+  await review(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(review(page).getByRole("button", { name: "Edit S2", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
@@ -133,11 +137,10 @@ test("discarding reviewed drafts preserves a useful keyboard position", async ({
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(
-    review(page).getByRole("button", { name: "Back to editing", exact: true }),
+    review(page).getByRole("button", { name: "Keep editing", exact: true }),
   ).toBeFocused();
-  await expect(
-    review(page).getByRole("button", { name: "Save all changes", exact: true }),
-  ).toBeDisabled();
+  await review(page).getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(review(page)).toBeHidden();
   expect(fixture.configurationSaves).toHaveLength(0);
 });
 

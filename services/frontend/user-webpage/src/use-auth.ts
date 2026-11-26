@@ -280,8 +280,8 @@ export function useAuth() {
     setIsSigningOut(true);
     try {
       await apiClient().signOut(accessToken);
-    } catch (error) {
-      if (current()) setAuthError(`Could not sign out. ${loadErrorDetail(error)}`);
+    } catch {
+      if (current()) setAuthError("Signed out of this browser. The server could not be notified.");
     } finally {
       if (current()) setIsSigningOut(false);
     }

@@ -1,3 +1,7 @@
+export const POSTING_INSTANT_LABEL = "Date (UTC)";
+/** The day Amazon posted an amount, in the marketplace's time zone. */
+export const POSTING_DAY_LABEL = "Posting date";
+
 const monthFormatter = new Intl.DateTimeFormat("en-US", {
   month: "long",
   year: "numeric",

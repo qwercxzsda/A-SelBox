@@ -1,6 +1,6 @@
 import "./PayoutReports.css";
 import { useRef } from "react";
-import { Button, Group } from "@mantine/core";
+import { Button, Group, Text } from "@mantine/core";
 import { StatusBadge } from "./StatusBadge.tsx";
 import type { Identity } from "./auth-session.ts";
 import { AppliedTableFilters } from "./AppliedTableFilters.tsx";
@@ -8,7 +8,11 @@ import { PayoutReportsTable } from "./PayoutReportsTable.tsx";
 import { RowDetail } from "./RowDetail.tsx";
 import { useFinanceTable } from "./use-finance-table.ts";
 import { useWorkspacePreference } from "./use-workspace-preference.ts";
-import { createPayoutHistoryState, decodePayoutHistoryState } from "./payout-report-view.ts";
+import {
+  createPayoutHistoryState,
+  decodePayoutHistoryState,
+  payoutAvailability,
+} from "./payout-report-view.ts";
 import { DATASET_PRESENTATION } from "./view-model.ts";
 import type { CorrectableViewStateProps, DatasetViewState } from "./workspace-view-state.ts";
 import { usePayoutReportSelection } from "./use-payout-report-selection.ts";
@@ -100,6 +104,9 @@ export function PayoutReports({
               : null
         }
       />
+      <Text size="sm" c="dimmed">
+        {payoutAvailability(new Date())}
+      </Text>
       {query.error ? (
         <ErrorAlert
           title={`Could not load ${DATASET_PRESENTATION.payouts.loadSubject}`}

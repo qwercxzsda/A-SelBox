@@ -152,7 +152,7 @@ test("forced workspace retry downloads the administrator catalog despite identic
   fixture.revisionStatus = 200;
   fixture.skuOptions.push("FORCED-NEW");
   await retry.click();
-  await expect(page.getByText("Updating…", { exact: true })).toBeHidden();
+  await expect(page.getByText("Updating…", { exact: true })).toHaveCount(0);
   await expectSku(page, "FORCED-NEW");
   expect(fixture.optionRequests).toHaveLength(2);
 });

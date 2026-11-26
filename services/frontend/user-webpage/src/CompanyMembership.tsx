@@ -6,13 +6,12 @@ import { parseCsvBoolean } from "./api/csv.ts";
 import { humanizeCode } from "./categories.ts";
 import { companyLabel, companyNames } from "./view-model.ts";
 import { useCompanyMembership } from "./use-company-membership.ts";
-import type { MembershipFeedback } from "./use-membership-save-feedback.ts";
+import { useMembershipFailures, type MembershipFeedback } from "./use-membership-save-feedback.ts";
 import type { SaveError } from "./save-error.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { AdditionalDetails } from "./AdditionalDetails.tsx";
 import { DetailDrawer } from "./DetailDrawer.tsx";
 import { StatusBadge, type StatusTone } from "./StatusBadge.tsx";
-import { formatRecordDate } from "./date-display.ts";
 import "./CompanyMembership.css";
 
 const ROLE_TONES: Record<string, StatusTone> = {
@@ -36,9 +35,26 @@ function accessScope(row: CanonicalRow, companies: Company[]) {
   return companyLabel(row.company_id, companyNames(companies));
 }
 
+interface MembershipProblem {
+  name: string;
+  error: SaveError;
+}
+
 export function CompanyMembership({ row, onSaved, ...props }: MembershipProps) {
-  const [problem, setProblem] = useState<{ userId: string; error: SaveError } | null>(null);
-  const visibleProblem = problem?.userId === row?.user_id ? problem : null;
+  const [problems, setProblems] = useState(() => new Map<string, MembershipProblem>());
+  const userId = row?.user_id ?? "";
+  const visibleProblem = problems.get(userId);
+  function updateProblem(id: string, problem?: MembershipProblem) {
+    setProblems((previous) => {
+      const next = new Map(previous);
+      if (problem) next.set(id, problem);
+      else next.delete(id);
+      return next;
+    });
+  }
+  useMembershipFailures((id, name, error) => {
+    updateProblem(id, { name, error });
+  });
   const problemRef = useRef<HTMLDivElement>(null);
   // Updated access remounts the editor; keep its pending result tied to this drawer.
   const observedSaveRef = useRef<number | null>(null);
@@ -48,43 +64,61 @@ export function CompanyMembership({ row, onSaved, ...props }: MembershipProps) {
     if (visibleProblem) problemRef.current?.focus();
   }, [visibleProblem]);
   return (
-    <DetailDrawer
-      opened={row !== null}
-      onClose={() => {
-        // A save still pending is reported only if this account is reopened before it settles.
-        observedSaveRef.current = null;
-        setProblem(null);
-        props.onClose();
-      }}
-      onExitTransitionEnd={() => {
-        savedRowRef.current?.focus({ preventScroll: true });
-        savedRowRef.current = null;
-      }}
-      width="record"
-      title="User access details"
-      context={
-        row ? `${row.email ?? "Email unavailable"} · ${accessScope(row, props.companies)}` : ""
-      }
-    >
-      {visibleProblem ? <ErrorAlert ref={problemRef} {...visibleProblem.error} /> : null}
-      {row ? (
-        <MembershipEditor
-          key={`${row.user_id ?? ""}:${row.access_role ?? ""}:${row.company_id ?? ""}`}
-          row={row}
-          observedSaveRef={observedSaveRef}
-          {...props}
-          onFeedbackChange={(feedback: MembershipFeedback | null) => {
-            if (feedback?.kind === "success") {
-              savedRowRef.current = document.querySelector<HTMLElement>(
-                '[aria-label="User accounts"] .inspectable-row[aria-selected="true"]',
-              );
-              setProblem(null);
-              onSaved(`${feedback.message}: ${row.email ?? row.user_id ?? ""}`);
-            } else setProblem(feedback && { userId: row.user_id ?? "", error: feedback.error });
-          }}
-        />
-      ) : null}
-    </DetailDrawer>
+    <>
+      {[...problems]
+        .filter(([id]) => id !== userId)
+        .map(([id, problem]) => (
+          <ErrorAlert
+            key={id}
+            title={`${problem.error.title}: ${problem.name}`}
+            detail={problem.error.detail}
+            onDismiss={() => {
+              updateProblem(id);
+            }}
+          />
+        ))}
+      <DetailDrawer
+        opened={row !== null}
+        onClose={() => {
+          observedSaveRef.current = null;
+          updateProblem(userId);
+          props.onClose();
+        }}
+        onExitTransitionEnd={() => {
+          savedRowRef.current?.focus({ preventScroll: true });
+          savedRowRef.current = null;
+        }}
+        width="record"
+        title="User access details"
+        context={
+          row ? `${row.email ?? "Email unavailable"} · ${accessScope(row, props.companies)}` : ""
+        }
+      >
+        {visibleProblem ? <ErrorAlert ref={problemRef} {...visibleProblem.error} /> : null}
+        {row ? (
+          <MembershipEditor
+            key={`${row.user_id ?? ""}:${row.access_role ?? ""}:${row.company_id ?? ""}`}
+            row={row}
+            observedSaveRef={observedSaveRef}
+            {...props}
+            onFeedbackChange={(feedback: MembershipFeedback | null) => {
+              if (feedback?.kind === "success") {
+                savedRowRef.current = document.querySelector<HTMLElement>(
+                  '[aria-label="User accounts"] .inspectable-row[aria-selected="true"]',
+                );
+                updateProblem(userId);
+                onSaved(`${feedback.message}: ${row.email ?? row.user_id ?? ""}`);
+              } else {
+                updateProblem(
+                  userId,
+                  feedback ? { name: row.email ?? userId, error: feedback.error } : undefined,
+                );
+              }
+            }}
+          />
+        ) : null}
+      </DetailDrawer>
+    </>
   );
 }
 
@@ -102,7 +136,14 @@ function MembershipEditor({
 }) {
   const account = parseAppAccount(row, row.user_id ?? "");
   const { companyId, setCompanyId, isSaving, confirmRevocation, setConfirmRevocation, save } =
-    useCompanyMembership({ accessToken, account, companies, onFeedbackChange, observedSaveRef });
+    useCompanyMembership({
+      accessToken,
+      account,
+      companies,
+      userLabel: row.email ?? account.user_id,
+      onFeedbackChange,
+      observedSaveRef,
+    });
   const confirmationRef = useRef<HTMLDivElement>(null);
   const revokeButtonRef = useRef<HTMLButtonElement>(null);
   const wasConfirmingRevocation = useRef(false);
@@ -235,9 +276,8 @@ function MembershipEditor({
           { field: "Company ID", value: account.company_id },
           {
             field: "Joined (UTC)",
-            value: row.created_at
-              ? formatRecordDate(row.created_at, { includeTimeZone: false })
-              : null,
+            kind: "instant",
+            value: row.created_at,
           },
           { field: "Email confirmed", value: emailConfirmed ? "Yes" : "No" },
         ]}

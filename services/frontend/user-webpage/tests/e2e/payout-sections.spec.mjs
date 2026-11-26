@@ -40,6 +40,7 @@ for (const width of [1440, 1920]) {
     fixture.payoutRecords = [{ ...record, source_row_id: "amount" }];
     await signIn(page);
     await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
+    await expect(page.getByRole("columnheader", { name: "Saved (UTC)" })).toBeVisible();
     await page.getByRole("cell", { name: "95.00 USD", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Payout report details", exact: true });
     const records = drawer.getByRole("table", { name: "Amount records", exact: true });
@@ -50,6 +51,9 @@ for (const width of [1440, 1920]) {
     );
     await expect(page.getByRole("dialog", { name: "Total help", exact: true })).not.toContainText(
       "without a fee rate",
+    );
+    await expect(page.getByRole("dialog", { name: "Total help" })).toContainText(
+      "For amounts that belong to a company, company amount is reported amount plus service fee. SelBox types and differences are reported but have no company amount.",
     );
     await page.keyboard.press("Escape");
     await expect(drawer).toBeVisible();
@@ -77,6 +81,27 @@ for (const width of [1440, 1920]) {
     await expect(drawer.getByRole("button", { name: "Reconciliation", exact: true })).toHaveCount(
       0,
     );
+    const expanded = drawer.getByRole("region", { name: "Sales & refunds subtotal" });
+    const count = await expanded.getByText("1 record across 1 type").boundingBox();
+    const action = await expanded
+      .getByRole("button", { name: "View Sales & refunds records" })
+      .boundingBox();
+    expect(count.x + count.width).toBeLessThanOrEqual(action.x);
+    expect(count.y).toBeLessThan(action.y + action.height);
+    expect(action.y).toBeLessThan(count.y + count.height);
+    const group = drawer.getByRole("button", { name: "Sales & refunds details" });
+    const outer = group.locator(".type-breakdown-group-value");
+    const inner = typeTable.locator("tbody tr").first().locator("td[data-column]");
+    for (let index = 0; index < 3; index++) {
+      const cell = inner.nth(index);
+      const right = await cell.evaluate((element) => {
+        const range = element.ownerDocument.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().right;
+      });
+      const value = await outer.nth(index).boundingBox();
+      expect(Math.abs(value.x + value.width - right)).toBeLessThanOrEqual(1);
+    }
     const styles = [];
     for (const table of [records, typeTable]) {
       styles.push(
@@ -85,7 +110,7 @@ for (const width of [1440, 1920]) {
           const header = styleWindow.getComputedStyle(element.querySelector("th"));
           const cell = styleWindow.getComputedStyle(element.querySelector("td"));
           const number = styleWindow.getComputedStyle(
-            element.querySelector('td[data-kind="amount"]') ?? element.querySelector("td"),
+            element.querySelector('td[data-kind="money"]') ?? element.querySelector("td"),
           );
           return {
             font: cell.fontSize,
@@ -106,6 +131,14 @@ for (const width of [1440, 1920]) {
       expect(style.tableWidth).toBeLessThanOrEqual(style.wrapperWidth + 1);
     }
     await captureResponsiveReview(page, testInfo, "consistent-payout-sections");
+    // Escape closes the help first; with focus back on its button, the next one closes the report.
+    const help = drawer.getByRole("button", { name: "Total help", exact: true });
+    await help.click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Total help", exact: true })).toBeHidden();
+    await expect(help).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
     expect(errors).toEqual([]);
   });
 }

@@ -52,7 +52,7 @@ test("the UTC period shortcut resets list pagination and preserves refinements a
 
   await expect(amount(month, "Reported amount")).toHaveText("32.00 USD");
 
-  await expect(selected).toContainText("Choose dates");
+  await expect(summaryCard(page, "Selected dates")).toContainText("Choose dates to see totals");
 
   await expect(selected.locator("[data-amount-field]")).toHaveCount(0);
 
@@ -202,7 +202,7 @@ test("manual dates include endpoints, support open ranges, and expose currencies
     .getByRole("button", { name: "Clear dates", exact: true })
     .click();
 
-  await expect(selected).toContainText("Choose dates");
+  await expect(summaryCard(page, "Selected dates")).toContainText("Choose dates to see totals");
 
   await expect(selected.locator("[data-amount-field]")).toHaveCount(0);
 

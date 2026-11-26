@@ -1,3 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
+import { assignmentsQuery } from "./assignments-query.ts";
+import { AppliedTableFilters } from "./AppliedTableFilters.tsx";
+import { filterOptions, transactionTypeValues } from "./filter-options.ts";
+import { transactionTypeSelectionLabels } from "./transaction-type-groups.ts";
 import "./FinanceDataset.css";
 import { Button } from "@mantine/core";
 import type { TableDatasetKey } from "./api/types.ts";
@@ -65,6 +70,10 @@ function StandardFinanceDataset({
     onViewStateChange,
     onViewStateCorrect,
   });
+  const assignments = useQuery({
+    ...assignmentsQuery(identity),
+    enabled: dataset === "live" && list.filters.referenceIds.length > 0,
+  });
   const { table, query, pagination } = list;
   const rowCount = table.getRowModel().rows.length;
   const presentation = DATASET_PRESENTATION[dataset];
@@ -108,6 +117,25 @@ function StandardFinanceDataset({
               identity={identity}
               onRetry={onRetry}
               filters={list.filters}
+              appliedFilters={
+                <AppliedTableFilters
+                  assignments={assignments.data}
+                  label="Applied summary filters"
+                  dataset={dataset}
+                  filters={list.filters}
+                  companies={list.companies}
+                  typeLabels={transactionTypeSelectionLabels(
+                    filterOptions(
+                      "amount_type",
+                      transactionTypeValues(dataset, identity.account.access_role),
+                      list.filters.amountTypes,
+                    ),
+                    list.filters.amountTypes,
+                  )}
+                  focusTarget={summariesRef}
+                  onChange={list.changeFilters}
+                />
+              }
               search={list.debouncedSearch}
               onShowFilters={() => {
                 showControls();
@@ -150,7 +178,7 @@ function StandardFinanceDataset({
           }}
           extraControls={
             dataset === "finances" ? (
-              <FinancialSourceLookup identity={identity} />
+              <FinancialSourceLookup onShowTransactions={onShowTransactions} identity={identity} />
             ) : dataset === "live" ? (
               <Button
                 variant="subtle"
@@ -177,6 +205,7 @@ function StandardFinanceDataset({
           }
         />
         <DatasetTable
+          assignments={assignments.data}
           identity={identity}
           dataset={dataset}
           list={list}

@@ -2,57 +2,48 @@ import { Table } from "@mantine/core";
 import { useResizeObserver } from "@mantine/hooks";
 import type { ReactNode } from "react";
 import type { CanonicalRow } from "./api/types.ts";
-import { humanizeCode } from "./categories.ts";
-import { TransactionTypeValue } from "./TransactionTypeValue.tsx";
-import { formatAmount, formatExactDecimal } from "./decimal.ts";
+import { ColumnValue, type ColumnKind } from "./column-kinds.tsx";
 import { TableColumnLabel } from "./TableColumnLabel.tsx";
-import { RecordTimestamp } from "./RecordTimestamp.tsx";
 import { inspectableRowProps } from "./inspectable-row.ts";
 import "./DetailTable.css";
 
 export interface DetailColumn {
   key: string;
   label: string;
-  kind?: "amount" | "number" | "source" | "type" | "date";
+  kind?: ColumnKind;
   empty?: string;
-  nowrap?: boolean;
 }
 
 function cellContent(row: CanonicalRow, column: DetailColumn) {
   const value = row[column.key] ?? null;
-  if (column.kind === "amount") return formatAmount(value);
-  if (column.kind === "number") return formatExactDecimal(value);
-  if (value === null) return column.empty ?? "—";
-  if (column.kind === "date") return <RecordTimestamp value={value} />;
-  if (column.kind === "source") return humanizeCode(value);
-  if (column.kind === "type") return <TransactionTypeValue value={value} />;
-  return value;
+  if (value === null && column.empty !== undefined) return column.empty;
+  return <ColumnValue kind={column.kind ?? "text"} value={value} />;
 }
 
 /** Every financial detail table shares typography, alignment, and keyboard scrolling. */
-export function DetailTable({
+export function DetailTable<Row extends CanonicalRow>({
   label,
   columns,
   rows,
   rowKey,
-  minWidth = 960,
   className,
   selectedRowKey,
+  opensDialog = true,
   renderCell,
   onSelectRow,
   canSelectRow = () => true,
 }: {
   label: string;
   columns: DetailColumn[];
-  rows: CanonicalRow[];
-  rowKey: (row: CanonicalRow) => string;
-  minWidth?: number;
+  rows: Row[];
+  rowKey: (row: Row) => string;
   className?: string;
+  opensDialog?: boolean;
   selectedRowKey?: string | null;
-  renderCell?: (row: CanonicalRow, column: DetailColumn) => ReactNode;
-  onSelectRow?: (row: CanonicalRow) => void;
+  renderCell?: (row: Row, column: DetailColumn) => ReactNode;
+  onSelectRow?: (row: Row) => void;
   /** Rows without details to open stay plain. */
-  canSelectRow?: (row: CanonicalRow) => boolean;
+  canSelectRow?: (row: Row) => boolean;
 }) {
   const [containerRef, container] = useResizeObserver<HTMLDivElement>();
   const [tableRef, table] = useResizeObserver<HTMLTableElement>();
@@ -71,7 +62,6 @@ export function DetailTable({
         ref={tableRef}
         aria-label={label}
         className={["detail-table", className].filter(Boolean).join(" ")}
-        style={{ minWidth }}
         stickyHeader={fits}
         stickyHeaderOffset="var(--ui-drawer-content-header-height, var(--ui-drawer-header-height))"
         highlightOnHover={selectedRowKey !== undefined || onSelectRow !== undefined}
@@ -83,7 +73,7 @@ export function DetailTable({
                 key={column.key}
                 scope="col"
                 data-column={column.key}
-                data-kind={column.kind}
+                data-kind={column.kind ?? "text"}
               >
                 <TableColumnLabel label={column.label} />
               </Table.Th>
@@ -98,9 +88,13 @@ export function DetailTable({
               <Table.Tr
                 key={key}
                 {...(onSelectRow && canSelectRow(row)
-                  ? inspectableRowProps(selected, () => {
-                      onSelectRow(row);
-                    })
+                  ? inspectableRowProps(
+                      selected,
+                      () => {
+                        onSelectRow(row);
+                      },
+                      opensDialog,
+                    )
                   : {})}
                 aria-selected={selectedRowKey === undefined ? undefined : selected}
               >
@@ -110,8 +104,7 @@ export function DetailTable({
                     <Table.Td
                       key={column.key}
                       data-column={column.key}
-                      data-kind={column.kind}
-                      data-nowrap={column.nowrap}
+                      data-kind={column.kind ?? "text"}
                     >
                       {content === undefined ? cellContent(row, column) : content}
                     </Table.Td>

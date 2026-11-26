@@ -66,7 +66,8 @@ for (const [role, width] of [
     await page.getByRole("button", { name: `Show versions for ${scope}`, exact: true }).click();
     await expect(payoutHistoryRows(page, scope)).toHaveCount(1);
     await expect(payoutHistoryRows(page, scope)).not.toContainText("190.00 EUR");
-    await payoutHistoryRows(page, scope).click();
+    // The scope cells span the versions, so the middle of a version row may not be its own.
+    await payoutHistoryRows(page, scope).locator('[data-column="created_at"]').click();
     const drawer = page.getByRole("dialog", { name: "Payout report details", exact: true });
     await expect(drawer.locator(".detail-drawer-context")).toContainText("Amazon.de · EUR");
     await expect(drawer).toContainText("90.00");

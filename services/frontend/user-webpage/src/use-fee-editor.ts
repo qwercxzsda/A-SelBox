@@ -43,14 +43,16 @@ export function useFeeEditor(
   function openEditor(sku: string, isNew: boolean) {
     rememberOpener();
     change((current) => {
+      const editorDrafts = checkpoint(current);
       const key = editorKey({ sku, isNew });
-      const paused = current.editorDrafts.find((editor) => editorKey(editor) === key);
+      const paused = editorDrafts.find((editor) => editorKey(editor) === key);
       const form = structuredClone(
         isNew ? createSkuDraft(newSkuItem()) : baselineDraft(sku, savedItems, current.drafts),
       );
       const kept = !isNew && current.drafts.some((draft) => draft.sku === sku);
       return {
         ...current,
+        editorDrafts,
         selectedSku: isNew ? null : sku,
         reviewing: false,
         editing: paused ?? {
@@ -78,16 +80,20 @@ export function useFeeEditor(
     const editor = view.editorDrafts.at(0);
     if (editor) openEditor(editor.sku, editor.isNew);
   }
+  function checkpoint(current: FeeViewState, discard = false) {
+    const editor = current.editing;
+    if (!editor) return current.editorDrafts;
+    const baseline = baselineDraft(editor.sku, savedItems, current.drafts);
+    const drafts = current.editorDrafts.filter((entry) => editorKey(entry) !== editorKey(editor));
+    if (!discard && (editor.rateChange !== null || !sameSkuDraft(editor.form, baseline)))
+      drafts.push(structuredClone(editor));
+    return drafts;
+  }
   function finishEditing({ discard = false, returnToDetails = false } = {}) {
     change((current) => {
       const editor = current.editing;
       if (!editor) return current;
-      const baseline = baselineDraft(editor.sku, savedItems, current.drafts);
-      const editorDrafts = current.editorDrafts.filter(
-        (entry) => editorKey(entry) !== editorKey(editor),
-      );
-      if (!discard && (editor.rateChange !== null || !sameSkuDraft(editor.form, baseline)))
-        editorDrafts.push(structuredClone(editor));
+      const editorDrafts = checkpoint(current, discard);
       return {
         ...current,
         selectedSku: returnToDetails && !editor.isNew ? editor.sku : null,
@@ -112,6 +118,7 @@ export function useFeeEditor(
     change((current) => ({
       ...current,
       drafts: current.drafts.filter((draft) => draft.sku !== sku),
+      reviewing: current.reviewing && current.drafts.some((draft) => draft.sku !== sku),
       selectedSku:
         current.selectedSku === sku && !savedItems.some((item) => item.sku === sku)
           ? null

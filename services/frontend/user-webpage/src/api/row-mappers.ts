@@ -31,6 +31,12 @@ export function mapDatasetRows(dataset: TableDatasetKey, records: unknown[]): Ca
         throw new Error(`Data response is missing required identifier ${column}`);
       }
     }
+    if (dataset === "finances") {
+      const path: unknown = JSON.parse(row.breakdown_path ?? "null");
+      if (!Array.isArray(path) || !path.every((part: unknown) => typeof part === "string"))
+        throw new Error("Data response has an invalid breakdown_path");
+      row.breakdown_path = path.join(" › ");
+    }
     if (dataset === "payouts") payoutMarketplace(row);
     if (dataset === "accounts") validateAccountDirectoryRow(row);
     if (isRawReport(dataset)) checkRawReportRow(dataset, row);

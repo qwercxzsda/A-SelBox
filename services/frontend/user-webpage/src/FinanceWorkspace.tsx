@@ -1,6 +1,11 @@
+import { decodeFinancialReviewView } from "./financial-review-view.ts";
+import { decodeRawDataset } from "./raw-data-view.ts";
+import { decodeAssignmentList } from "./assignments-view.ts";
+import { CLEARED_FEE_FILTERS } from "./fee-filters.ts";
+import { RecordNavigation, type RecordDestination } from "./record-navigation.ts";
 import { Tabs } from "@mantine/core";
 import { useEffect, type SetStateAction } from "react";
-import type { DatasetFilters, TableDatasetKey } from "./api/types.ts";
+import type { DatasetFilters, RawDatasetKey, TableDatasetKey } from "./api/types.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { FinanceDataset } from "./FinanceDataset.tsx";
 import type { Identity } from "./auth-session.ts";
@@ -13,6 +18,7 @@ import { useSkuConfiguration } from "./use-sku-configuration.ts";
 import {
   createDatasetViewState,
   createFeeViewState,
+  pausedFeeDrafts,
   createInventoryViewState,
   type DatasetViewState,
 } from "./workspace-view-state.ts";
@@ -54,6 +60,22 @@ export function FinanceWorkspace(props: WorkspaceProps) {
     createFeeViewState,
     decodeFeeView,
   );
+  const reviewView = useWorkspacePreference(
+    "financial-review:view",
+    () => decodeFinancialReviewView(null),
+    decodeFinancialReviewView,
+  );
+  const assignmentView = useWorkspacePreference(
+    "assignments:list",
+    () => decodeAssignmentList(null),
+    decodeAssignmentList,
+  );
+  const [, setAssignmentView] = assignmentView;
+  const [raw, setRaw] = useWorkspacePreference<RawDatasetKey>(
+    "raw-data:dataset",
+    () => "finances",
+    decodeRawDataset,
+  );
   const feeConfiguration = useSkuConfiguration(
     props.identity,
     props.onRetry,
@@ -86,15 +108,46 @@ export function FinanceWorkspace(props: WorkspaceProps) {
   const correctDatasetView = datasetViewWriter(correctDatasetViews);
 
   /** Open a list on its first page with only `filters` applied. */
-  function showFiltered(dataset: "accounts" | "live", filters: Partial<DatasetFilters>) {
+  function showFiltered(
+    dataset: "accounts" | "live" | "ad_invoices" | "removal_orders",
+    filters: Partial<DatasetFilters>,
+    search = "",
+  ) {
     updateDatasetView(dataset, (previous) => ({
       ...previous,
-      search: "",
+      search,
       filters: { ...normalizeDatasetFilters(), ...filters },
       pagination: { ...previous.pagination, pageIndex: 0 },
       selectedRowId: null,
     }));
-    setTab(dataset);
+    if (dataset === "ad_invoices" || dataset === "removal_orders") {
+      setRaw(dataset);
+      setTab("raw-data");
+    } else setTab(dataset);
+  }
+
+  function openRecordList(destination: RecordDestination, search: string) {
+    if (destination === "live") showFiltered("live", { referenceIds: [search] });
+    else if (destination === "assignments") {
+      setAssignmentView((current) => ({
+        ...decodeAssignmentList(null),
+        pageSize: current.pageSize,
+        search,
+      }));
+      setTab(destination);
+    } else if (destination === "fees") {
+      setFeeViewState((current) => ({
+        ...current,
+        editing: null,
+        editorDrafts: pausedFeeDrafts(current),
+        ...CLEARED_FEE_FILTERS,
+        search,
+        pageIndex: 0,
+        selectedSku: null,
+        reviewing: false,
+      }));
+      setTab(destination);
+    } else showFiltered(destination, {}, search);
   }
 
   function showCompanyMembers(companyId: string) {
@@ -106,7 +159,7 @@ export function FinanceWorkspace(props: WorkspaceProps) {
     showFiltered("live", { skus: [sku] });
   }
   return (
-    <>
+    <RecordNavigation value={openRecordList}>
       {props.updateError ? (
         <ErrorAlert
           title="Could not check for updates"
@@ -153,6 +206,7 @@ export function FinanceWorkspace(props: WorkspaceProps) {
             />
           ) : tab === "assignments" ? (
             <Assignments
+              view={assignmentView}
               updating={props.isUpdating}
               identity={props.identity}
               onShowTransactions={showSkuTransactions}
@@ -162,6 +216,8 @@ export function FinanceWorkspace(props: WorkspaceProps) {
             />
           ) : tab === "raw-data" ? (
             <RawData
+              raw={raw}
+              setRaw={setRaw}
               updating={props.isUpdating}
               identity={props.identity}
               onRetry={props.onRetry}
@@ -171,7 +227,11 @@ export function FinanceWorkspace(props: WorkspaceProps) {
               onShowTransactions={showSkuTransactions}
             />
           ) : tab === "financial-review" ? (
-            <FinancialReview identity={props.identity} />
+            <FinancialReview
+              onShowTransactions={showSkuTransactions}
+              identity={props.identity}
+              preference={reviewView}
+            />
           ) : tab === "fees" ? (
             <CurrentFees
               updating={props.isUpdating}
@@ -206,6 +266,6 @@ export function FinanceWorkspace(props: WorkspaceProps) {
           )}
         </Tabs.Panel>
       </Tabs>
-    </>
+    </RecordNavigation>
   );
 }

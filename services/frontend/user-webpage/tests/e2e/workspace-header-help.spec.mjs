@@ -233,3 +233,17 @@ test.describe("touch page help", () => {
     await expect(dialog).toBeHidden();
   });
 });
+
+test("Escape dismisses the newest help layer first", async ({ page }) => {
+  await setup(page);
+  await workspaceTabs(page).getByRole("tab", { name: "Inventory", exact: true }).click();
+  await helpButton(page, "Inventory").focus();
+  await helpButton(page, "Sales amount").hover();
+  await expect(helpDialog(page, "Inventory")).toBeVisible();
+  await expect(helpDialog(page, "Sales amount")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(helpDialog(page, "Sales amount")).toBeHidden();
+  await expect(helpDialog(page, "Inventory")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(helpDialog(page, "Inventory")).toBeHidden();
+});

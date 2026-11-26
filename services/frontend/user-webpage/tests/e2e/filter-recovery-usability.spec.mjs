@@ -39,7 +39,12 @@ for (const [column, option, searchLabel] of [
     await signIn(page);
     const menu = await openColumn(page, column);
     await menu.getByRole("checkbox", { name: option, exact: true }).check();
-    await menu.getByRole("button", { name: `Clear ${column.toLowerCase()}`, exact: true }).focus();
+    await menu
+      .getByRole("button", {
+        name: `Clear ${column.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase())}`,
+        exact: true,
+      })
+      .focus();
     await page.keyboard.press("Enter");
     const target = searchLabel
       ? menu.getByLabel(searchLabel, { exact: true })

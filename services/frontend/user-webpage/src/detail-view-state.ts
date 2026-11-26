@@ -81,6 +81,7 @@ export function decodeSummaryBreakdown(value: unknown): SummaryBreakdownSelectio
   const scope: TransactionSummaryScope = {
     companyIds: [],
     skus: [],
+    referenceIds: [],
     marketplaces: [],
     sources: [],
     amountTypes: [],
@@ -90,6 +91,7 @@ export function decodeSummaryBreakdown(value: unknown): SummaryBreakdownSelectio
   for (const field of [
     "companyIds",
     "skus",
+    "referenceIds",
     "marketplaces",
     "sources",
     "amountTypes",
@@ -116,6 +118,8 @@ export function decodeSummaryBreakdown(value: unknown): SummaryBreakdownSelectio
   };
 }
 
+/** A breakdown's identity by value: a restored scope lists its fields in another order. */
 export function summaryBreakdownKey(value: SummaryBreakdownSelection | null): string {
-  return `summary:${JSON.stringify(value && [value.period.range, value.currency, value.scope, value.focusedGroup])}`;
+  const scope = value && Object.entries(value.scope).sort(([a], [b]) => a.localeCompare(b));
+  return `summary:${JSON.stringify(value && [value.period.range, value.currency, scope, value.focusedGroup])}`;
 }

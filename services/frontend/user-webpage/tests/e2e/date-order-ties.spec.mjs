@@ -68,7 +68,7 @@ for (const [dataset, tab] of [
       ["Highest first", "desc"],
       ["Lowest first", "asc"],
     ]) {
-      await sortBy(page, "Reported amount", label);
+      await sortBy(page, dataset === "live" ? "Reported amount" : "Amount", label);
       await verifyBothPages(ascending);
       expect(fixture.requests.at(-1).args).toMatchObject({
         p_order_by: "amount",

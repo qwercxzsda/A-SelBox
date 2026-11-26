@@ -17,6 +17,7 @@ test("restored summary scope excludes cached amounts and validates query bounds"
       totals: [{ companyAmount: "999" }],
     },
     scope: {
+      referenceIds: ["promo"],
       companyIds: [],
       skus: ['A,(quoted)"'],
       marketplaces: ["Amazon.com"],
@@ -38,6 +39,7 @@ test("restored summary scope excludes cached amounts and validates query bounds"
     { ...input, focusedGroup: ["inventory"] },
     { ...input, scope: { ...input.scope, companyIds: ["not-a-company"] } },
     { ...input, scope: { ...input.scope, skus: ["SKU", "SKU"] } },
+    { ...input, scope: { ...input.scope, referenceIds: undefined } },
     { ...input, scope: { ...input.scope, marketplaces: [] } },
     { ...input, scope: { ...input.scope, marketplaces: ["Amazon.com", "Amazon.co.jp"] } },
     { ...input, period: { ...input.period, range: { from: "2026-02-30", to: "2026-03-01" } } },
@@ -52,6 +54,11 @@ test("restored summary scope excludes cached amounts and validates query bounds"
   assert.notEqual(
     summaryBreakdownKey({ ...restored, focusedGroup: "sales" }),
     summaryBreakdownKey({ ...restored, focusedGroup: "inventory" }),
+  );
+  const reordered = Object.fromEntries(Object.entries(restored.scope).reverse());
+  assert.equal(
+    summaryBreakdownKey({ ...restored, scope: reordered }),
+    summaryBreakdownKey(restored),
   );
 });
 

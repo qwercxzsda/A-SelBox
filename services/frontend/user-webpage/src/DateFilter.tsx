@@ -1,3 +1,4 @@
+import type { PeriodDefinition } from "./summary-periods.ts";
 import { useId, useRef, useState } from "react";
 import { Alert, Button, Group, Stack, TextInput } from "@mantine/core";
 import { requireCalendarDate } from "./api/filters.ts";
@@ -27,11 +28,14 @@ function validateDates(from: string, to: string): DateFilterError | null {
 export function DateFilter({
   filter,
   onClose,
+  presets,
 }: {
   filter: Extract<ColumnMenuFilter, { kind: "date" }>;
   onClose: () => void;
+  presets?: PeriodDefinition[];
 }) {
   const [error, setError] = useState<DateFilterError | null>(null);
+  const [draft, setDraft] = useState({ from: filter.from, to: filter.to });
   const errorId = useId();
   const fromInput = useRef<HTMLInputElement>(null);
   const toInput = useRef<HTMLInputElement>(null);
@@ -42,10 +46,7 @@ export function DateFilter({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        const from = form.get("dateFrom");
-        const to = form.get("dateTo");
-        if (typeof from !== "string" || typeof to !== "string") return;
+        const { from, to } = draft;
         const validationError = validateDates(from, to);
         if (validationError) {
           setError(validationError);
@@ -57,6 +58,24 @@ export function DateFilter({
       }}
     >
       <Stack gap="sm">
+        {presets ? (
+          <Group gap="xs">
+            {presets.map(({ label, range }) => (
+              <Button
+                key={label}
+                type="button"
+                size="compact-sm"
+                variant="light"
+                onClick={() => {
+                  setDraft(range);
+                  setError(null);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </Group>
+        ) : null}
         <div className="column-menu-dates">
           <TextInput
             ref={fromInput}
@@ -64,10 +83,11 @@ export function DateFilter({
             type="date"
             name="dateFrom"
             data-autofocus
-            defaultValue={filter.from}
+            value={draft.from}
             error={fromInvalid}
             attributes={{ input: { "aria-describedby": fromInvalid ? errorId : undefined } }}
-            onChange={() => {
+            onChange={(event) => {
+              setDraft({ ...draft, from: event.currentTarget.value });
               setError(null);
             }}
           />
@@ -76,10 +96,11 @@ export function DateFilter({
             label="To date"
             type="date"
             name="dateTo"
-            defaultValue={filter.to}
+            value={draft.to}
             error={toInvalid}
             attributes={{ input: { "aria-describedby": toInvalid ? errorId : undefined } }}
-            onChange={() => {
+            onChange={(event) => {
+              setDraft({ ...draft, to: event.currentTarget.value });
               setError(null);
             }}
           />

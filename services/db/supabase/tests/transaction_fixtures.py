@@ -63,6 +63,9 @@ TRANSACTION_ROW_COLUMNS = {
     "preprocess_version",
     "unit_id",
     "seller_namespace",
+    "amazon_scope",
+    "route",
+    "reference_id",
     "marketplace_name",
     "posted_date",
     "posted_at",
@@ -87,6 +90,7 @@ TRANSACTION_ROW_COLUMNS = {
 TRANSACTION_ARRAY_FILTERS: dict[str, tuple[str, LiteralString]] = {
     "company_ids": ("company_id", "uuid"),
     "skus": ("sku", "text"),
+    "reference_ids": ("reference_id", "text"),
     "marketplaces": ("marketplace_name", "text"),
     "sources": ("source", "text"),
     "amount_types": ("amount_type", "text"),

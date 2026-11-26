@@ -72,6 +72,7 @@ export interface DatasetSort {
 export type DatasetFilterField = "sku" | "marketplace_name" | "source" | "amount_type";
 
 export interface DatasetFilters {
+  referenceIds: string[];
   companyIds: string[];
   dateFrom: string;
   dateTo: string;

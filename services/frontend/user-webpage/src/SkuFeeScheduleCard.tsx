@@ -2,7 +2,7 @@ import { Group, Paper, Skeleton, Text, Title } from "@mantine/core";
 import { StatusBadge } from "./StatusBadge.tsx";
 import type { SkuConfigurationPeriod } from "./api/sku-configuration-types.ts";
 import { SkuFeePeriods } from "./SkuFeePeriods.tsx";
-import { formatRecordDate } from "./date-display.ts";
+import { InlineInstant } from "./column-kinds.tsx";
 import { companyLabel } from "./view-model.ts";
 
 export interface FeeSchedule {
@@ -56,9 +56,7 @@ export function SkuFeeScheduleCard({
         </Group>
         {schedule.savedAt ? (
           <Text size="xs" c="dimmed">
-            <time dateTime={schedule.savedAt} title={schedule.savedAt}>
-              {formatRecordDate(schedule.savedAt)}
-            </time>
+            Saved (UTC) <InlineInstant value={schedule.savedAt} />
           </Text>
         ) : null}
       </Group>

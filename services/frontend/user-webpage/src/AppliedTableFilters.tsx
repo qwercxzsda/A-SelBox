@@ -1,3 +1,5 @@
+import type { Assignment } from "./api/assignment-types.ts";
+import { ASSIGNMENT_KIND_LABELS } from "./assignments-view.ts";
 import type { RefObject } from "react";
 import { DATASET_CONFIG, type DatasetConfig } from "./api/config.ts";
 import type { DatasetFilters, TableDatasetKey } from "./api/types.ts";
@@ -16,19 +18,24 @@ interface AppliedFilter {
 }
 
 export function AppliedTableFilters({
+  assignments,
   dataset,
   filters,
   companies,
   typeLabels,
   onChange,
   focusTarget,
+  label = "Applied table filters",
 }: {
+  assignments?: Assignment[];
   dataset: TableDatasetKey;
   filters: DatasetFilters;
   companies: Map<string, string>;
   typeLabels?: string[];
   onChange: (filters: Partial<DatasetFilters>) => void;
   focusTarget: RefObject<HTMLElement | null>;
+  /** Names the chip group; the summary shows the same chips under its own name. */
+  label?: string;
 }) {
   if (activeFilterCount(filters) === 0) return null;
   const { dateFilter }: DatasetConfig = DATASET_CONFIG[dataset];
@@ -40,6 +47,11 @@ export function AppliedTableFilters({
           ? `${filters.dateFrom} – ${filters.dateTo}`
           : `From ${filters.dateFrom}`
         : `Through ${filters.dateTo}`;
+  const references = filters.referenceIds.map((id) => {
+    const matches = assignments?.filter((item) => item.nativeId === id);
+    return matches?.length === 1 ? matches[0] : undefined;
+  });
+  const reference = references.length === 1 ? references[0] : undefined;
   const applied: AppliedFilter[] = [
     {
       label: "Company",
@@ -47,9 +59,14 @@ export function AppliedTableFilters({
       clear: { companyIds: [] },
     },
     {
-      label: dateFilter?.label ?? "Date",
+      label: dataset === "payouts" ? "Month" : (dateFilter?.label ?? "Date"),
       values: filters.dateFrom || filters.dateTo ? [dateLabel] : [],
       clear: { dateFrom: "", dateTo: "" },
+    },
+    {
+      label: reference?.name ? ASSIGNMENT_KIND_LABELS[reference.kind] : "Reference",
+      values: filters.referenceIds.map((id, index) => references[index]?.name ?? id),
+      clear: { referenceIds: [] },
     },
     { label: "SKU", values: filters.skus, clear: { skus: [] } },
     { label: "Marketplace", values: filters.marketplaces, clear: { marketplaces: [] } },
@@ -63,7 +80,7 @@ export function AppliedTableFilters({
       clear: { amountTypes: [] },
     },
     {
-      label: "Fee rate",
+      label: "Service fee",
       values: feeApplicabilityLabels(filters.feeApplicability),
       clear: { feeApplicability: [] },
     },
@@ -83,7 +100,7 @@ export function AppliedTableFilters({
     });
   return (
     <AppliedFilterChips
-      label="Applied table filters"
+      label={label}
       chips={chips}
       onChange={onChange}
       focusTarget={focusTarget}

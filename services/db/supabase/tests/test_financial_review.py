@@ -11,6 +11,7 @@ from services.db.supabase.tests.reference_fixture import ReferenceFixture
 
 _MONTHS: LiteralString = "select * from public.financial_review_months(%s,%s)"
 _PAGE: LiteralString = "select * from public.financial_outcome_page(%s,%s,%s,%s,%s,%s,%s)"
+_CHARGES: LiteralString = "select public.financial_document_charges(%s,%s)"
 # Outcomes grouped like the months RPC. Reasons belong to differences, groups to SelBox types.
 _GROUPED_OUTCOMES: LiteralString = """
     select date_trunc('month',posted_date)::date,currency,outcome,
@@ -282,6 +283,77 @@ class FinancialReviewTests(ReferenceFixture):
                     for row in self.page(outcome, month, limit=2, offset=offset)
                 ]
                 self.assertEqual(pages, rows)
+
+    def test_document_charges_follow_the_current_document_group(self) -> None:
+        invoice = {"route": "AD_INVOICE", "key": "invoice"}
+        storage = {"route": "STORAGE", "month": "2026-01-01"}
+        self.insert_finances(
+            [
+                {**invoice, "amount": "5.27"},
+                {
+                    **invoice,
+                    "amount": "-0.123",
+                    "part": "TAX",
+                    "date": "2026-02-01",
+                    "marketplace": "Amazon.ca",
+                },
+                {**invoice, "amount": "9", "is_activity": False},
+                {**storage, "amount": "-2"},
+                {**storage, "amount": "-1.75"},
+                {**storage, "amount": "-3", "marketplace": "Amazon.ca"},
+                {"route": "REMOVAL_ORDER", "key": "invoice", "amount": "6"},
+                {"route": "SELBOX", "amount": "7"},
+            ]
+        )
+        ids = {
+            str(amount): (row_id, version)
+            for row_id, version, amount in self.connection.execute(
+                "select id,version_id,amount from private.finances_amounts"
+            )
+        }
+        for amount, base, tax, count in (
+            ("5.27", "5.27", "-0.123", "2"),
+            ("-0.123", "5.27", "-0.123", "2"),
+            ("-2", "-3.75", "0", "2"),
+            ("-3", "-3", "0", "1"),
+            ("6", "6", "0", "1"),
+        ):
+            with self.subTest(amount=amount):
+                expected = {
+                    "currency": "USD",
+                    "base_amount": base,
+                    "tax_amount": tax,
+                    "charge_count": count,
+                }
+                self.assertEqual(
+                    self.as_user(self.administrator_id, _CHARGES, ids[amount]), [(expected,)]
+                )
+
+        for invalid in (ids["9"], ids["7"], (ids["5.27"][0], ids["-0.123"][1])):
+            self.assertEqual(self.as_user(self.administrator_id, _CHARGES, invalid), [(None,)])
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            self.as_user(self.account("member", self.company), _CHARGES, ids["5.27"])
+
+    def test_document_charges_exclude_a_superseded_capture(self) -> None:
+        acquisition = self.acquisition()
+        charge = self.transaction("4", route="AD_INVOICE") | {"reference_id": "invoice"}
+        _, retained = self.finances([charge], acquisition_id=acquisition)
+        _, current = self.finances(
+            [charge | {"amount": "5"}], acquisition_id=acquisition, version="v1"
+        )
+        for version, expected in (
+            (retained, None),
+            (
+                current,
+                {"base_amount": "5", "tax_amount": "0", "charge_count": "1", "currency": "USD"},
+            ),
+        ):
+            row_id = self.one(
+                "select id from private.finances_amounts where version_id=%s", (version,)
+            )
+            self.assertEqual(
+                self.as_user(self.administrator_id, _CHARGES, (row_id, version)), [(expected,)]
+            )
 
     def test_review_arguments_are_rejected_before_reading(self) -> None:
         month = date(2026, 1, 1)

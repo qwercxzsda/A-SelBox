@@ -35,9 +35,9 @@ export const DATASET_PRESENTATION = {
     searchPlaceholder: "SKU, type, or marketplace",
     // One amount Amazon breaks a Finances transaction into.
     items: "breakdowns",
-    loadSubject: "Finances transactions",
-    emptyMessage: "No Finances transactions yet",
-    noMatchMessage: "No matching Finances transactions",
+    loadSubject: "Finances breakdowns",
+    emptyMessage: "No Finances breakdowns yet",
+    noMatchMessage: "No matching Finances breakdowns",
   },
   fees: {
     label: "Current fees",
@@ -98,9 +98,9 @@ export const DATASET_PRESENTATION = {
     searchPlaceholder: "Order ID, FNSKU, or SKU",
     // One FNSKU and disposition of an order.
     items: "removal order lines",
-    loadSubject: "removal orders",
-    emptyMessage: "No removal orders yet",
-    noMatchMessage: "No matching removal orders",
+    loadSubject: "removal order lines",
+    emptyMessage: "No removal order lines yet",
+    noMatchMessage: "No matching removal order lines",
   },
 } satisfies Record<DatasetKey, WorkspacePresentation> &
   Record<TableDatasetKey, DatasetPresentation>;

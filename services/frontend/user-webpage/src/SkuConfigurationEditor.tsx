@@ -1,7 +1,9 @@
+import { useDiscardConfirmation } from "./DiscardConfirmation.tsx";
 import {
   Fragment,
   useEffect,
   useRef,
+  useState,
   type Dispatch,
   type SetStateAction,
   type SubmitEvent,
@@ -14,7 +16,12 @@ import type {
   SkuConfigurationItem,
 } from "./api/sku-configuration-types.ts";
 import { SkuFeePeriodEditor } from "./SkuFeePeriodEditor.tsx";
-import { createSkuDraft, showsFieldError, validateSkuItem } from "./sku-configuration-form.ts";
+import {
+  createSkuDraft,
+  sameSkuDraft,
+  showsFieldError,
+  validateSkuItem,
+} from "./sku-configuration-form.ts";
 import type { FeeEditorState } from "./workspace-view-state.ts";
 import "./EditingDrawer.css";
 import "./SkuConfigurationDrawer.css";
@@ -55,6 +62,10 @@ export function SkuConfigurationEditor({
     useSkuEditorForm(editing, onEditingChange);
   const values = form.values;
   const { isNew, submitError } = editing;
+  const { ask, confirmation } = useDiscardConfirmation();
+  const [original, setOriginal] = useState(() => createSkuDraft(item));
+  const subject = values.sku || "new SKU";
+  const hasEdits = editing.rateChange !== null || !sameSkuDraft(values, original);
   const skuInput = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -170,7 +181,13 @@ export function SkuConfigurationEditor({
                 mt="sm"
                 variant="light"
                 onClick={() => {
-                  loadDraft(createSkuDraft(item));
+                  const replace = () => {
+                    const latest = createSkuDraft(item);
+                    setOriginal(latest);
+                    loadDraft(latest);
+                  };
+                  if (hasEdits) ask(`Replace edits for ${subject}?`, "Replace", replace);
+                  else replace();
                 }}
               >
                 Load latest saved settings
@@ -276,12 +293,19 @@ export function SkuConfigurationEditor({
         </Stack>
         {!isNew ? <SkuConfigurationMetadata item={item} /> : null}
       </div>
+      {confirmation}
       <Group justify="space-between" className="editing-drawer-actions">
         <Button ref={addPeriodButton} variant="light" onClick={addPeriod} disabled={existingSku}>
           Add fee period
         </Button>
         <Group gap="xs">
-          <Button variant="default" onClick={onDiscard}>
+          <Button
+            variant="default"
+            onClick={() => {
+              if (hasEdits) ask(`Discard edits for ${subject}?`, "Discard", onDiscard);
+              else onDiscard();
+            }}
+          >
             Discard edits
           </Button>
           <Button type="submit" disabled={existingSku || editing.rateChange !== null}>

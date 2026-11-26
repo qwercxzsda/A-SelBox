@@ -1,11 +1,11 @@
 import { Table } from "@mantine/core";
-import { formatRecordMonth } from "./date-display.ts";
+import { MonthValue } from "./column-kinds.tsx";
 import { formatExactAmount } from "./decimal.ts";
 import { EmptyState } from "./EmptyState.tsx";
-import type { ReviewAmount, ReviewTotalKey, ReviewYear } from "./financial-review-model.ts";
+import type { ReviewTotalKey, ReviewYear } from "./financial-review-model.ts";
 import { inspectableRowProps } from "./inspectable-row.ts";
 import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
-import { StackedValue } from "./StackedValue.tsx";
+import { ReviewAmountValue } from "./ReviewAmountValue.tsx";
 
 const AMOUNT_COLUMNS: readonly (readonly [ReviewTotalKey, string])[] = [
   ["finances", "Finances"],
@@ -15,19 +15,10 @@ const AMOUNT_COLUMNS: readonly (readonly [ReviewTotalKey, string])[] = [
 ];
 
 const COLUMNS: RecordColumn[] = [
-  { key: "month", label: "Month" },
-  ...AMOUNT_COLUMNS.map(([key, label]) => ({ key, label, align: "right" as const })),
-  { key: "running_difference", label: "Running difference", align: "right" },
+  { key: "month", label: "Month", kind: "month" },
+  ...AMOUNT_COLUMNS.map(([key, label]) => ({ key, label, kind: "money" as const })),
+  { key: "running_difference", label: "Running difference", kind: "money" },
 ];
-
-function AmountCell({ value, currency }: { value: ReviewAmount; currency: string }) {
-  return (
-    <StackedValue
-      value={formatExactAmount(value.amount, currency)}
-      details={[["Tax", formatExactAmount(value.tax, currency)]]}
-    />
-  );
-}
 
 /** One row per month with activity; a row opens that month. */
 export function FinancialReviewMonthTable({
@@ -45,7 +36,6 @@ export function FinancialReviewMonthTable({
     <RecordTable
       label="Months"
       columns={COLUMNS}
-      minWidth={860}
       className="financial-review-months"
       isPlaceholderData={isPlaceholderData}
       emptyState={
@@ -61,15 +51,15 @@ export function FinancialReviewMonthTable({
             onSelectMonth(month);
           })}
         >
-          <Table.Th scope="row" data-column="month">
-            {formatRecordMonth(month)}
+          <Table.Th scope="row" data-kind="month" data-column="month">
+            <MonthValue value={month} />
           </Table.Th>
           {AMOUNT_COLUMNS.map(([key]) => (
-            <Table.Td key={key} data-column={key} className="numeric">
-              <AmountCell value={totals[key]} currency={review.currency} />
+            <Table.Td key={key} data-column={key} data-kind="money">
+              <ReviewAmountValue {...totals[key]} currency={review.currency} />
             </Table.Td>
           ))}
-          <Table.Td data-column="running_difference" className="numeric">
+          <Table.Td data-column="running_difference" data-kind="money">
             {formatExactAmount(runningDifference, review.currency)}
           </Table.Td>
         </Table.Tr>

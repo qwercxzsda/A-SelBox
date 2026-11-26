@@ -1,10 +1,13 @@
-import { useRef } from "react";
+import { RecordNavigation } from "./record-navigation.ts";
+import { use, useRef } from "react";
+import { useIsMutating } from "@tanstack/react-query";
 import { Button } from "@mantine/core";
 import type { Assignment } from "./api/assignment-types.ts";
 import type { Identity } from "./auth-session.ts";
 import { AssignmentDetails } from "./AssignmentDetails.tsx";
 import { AssignmentEditor } from "./AssignmentEditor.tsx";
 import {
+  assignmentLabel,
   assignmentContext,
   newEditorDraft,
   type AssignmentEditorDraft,
@@ -42,14 +45,17 @@ export function AssignmentDrawer({
   onShowTransactions: (sku: string) => void;
   onSaved: (row: Assignment, companyId: string | null) => void;
 }) {
+  const navigate = use(RecordNavigation);
   const editing = row !== null && draft !== null;
+  const saving = useIsMutating({ mutationKey: ["assignment-save", draft?.key] }) > 0;
+  const closeEditor = useRef<(() => void) | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const editAction =
     row && !editing && identity.account.access_role === "administrator" ? (
       <Button
         ref={editButton}
         size="xs"
-        aria-label={`Edit ${row.nativeId}`}
+        aria-label={`Edit ${assignmentLabel(row)}`}
         onClick={() => {
           onDraftChange(newEditorDraft(row));
         }}
@@ -63,16 +69,40 @@ export function AssignmentDrawer({
       title={editing ? "Assignment editor" : "Assignment details"}
       context={row ? assignmentContext(row) : ""}
       width="record"
-      headerActions={editAction}
+      headerActions={
+        row && !editing ? (
+          <>
+            {/* An ID without a company has differences in Financial review, not transactions. */}
+            {row.companyId ? (
+              <Button size="xs" variant="light" onClick={() => navigate?.("live", row.nativeId)}>
+                Transactions
+              </Button>
+            ) : null}
+            {editAction}
+          </>
+        ) : undefined
+      }
       classNames={DRAWER_LAYOUT}
       returnFocus={false}
-      onClose={onClose}
+      closeOnEscape={!saving}
+      closeOnClickOutside={!saving}
+      closeDisabled={saving}
+      onClose={() => {
+        if (saving) return;
+        if (editing) closeEditor.current?.();
+        else onClose();
+      }}
       onExitTransitionEnd={onExitTransitionEnd}
     >
       {row && draft ? (
         <AssignmentEditor
           key={draft.key}
           row={row}
+          closeEditor={closeEditor}
+          onShowTransactions={onShowTransactions}
+          companies={companies}
+          saving={saving}
+          onClose={onClose}
           draft={draft}
           identity={identity}
           onDraftChange={onDraftChange}

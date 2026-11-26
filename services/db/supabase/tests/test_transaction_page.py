@@ -219,6 +219,52 @@ class TransactionPageTests(TransactionPageFixture):
 
 
 class ReferencePageEdgeTests(ReferenceFixture, TransactionPageFixture):
+    def test_reference_selection_matches_exact_ids_before_paging_and_counting(self) -> None:
+        self.assign("A", self.company)
+        for key in ("promo", "Promo", "other"):
+            self.reference("PROMOTION", key, [{"sku": "A"}])
+        self.one("select private.default_reference_assignments()")
+        charges: list[dict[str, object]] = [
+            {"route": "PROMOTION", "key": key, "amount": -2} for key in ("promo", "Promo", "other")
+        ]
+        charges.append({"route": "SKU", "sku": "A", "amount": 5})
+        self.insert_finances(charges)
+        users = (self.member(self.company), self.administrator())
+        for ids, count in ((["promo"], 1), (["promo", "other", "promo"], 2), (["PROMO"], 0)):
+            for user in users:
+                self.assertEqual(
+                    self.assert_count_matches_view(user, reference_ids=ids), str(count)
+                )
+                for order in ("amount", "date"):
+                    self.assert_matches_view(user, reference_ids=ids, p_order_by=order, p_limit=1)
+        self.assertEqual(
+            self.assert_count_matches_view(self.member(self.other), reference_ids=["promo"]), "0"
+        )
+
+    def test_invoice_selection_includes_indirect_selbox_adjustments(self) -> None:
+        self.reference(
+            "AD_INVOICE",
+            "invoice",
+            [
+                {
+                    "base_amount": "5",
+                    "cost_amount": "5",
+                    "tax_amount": "0",
+                    "line_kind": "ACCOUNT_ADJUSTMENT",
+                    "adjustment_kind": "ROUNDING",
+                }
+            ],
+        )
+        self.insert_finances(
+            [
+                {"route": "AD_INVOICE", "key": "invoice", "amount": -5},
+                {"route": "SELBOX", "amount": -2},
+            ]
+        )
+        admin = self.administrator()
+        self.assertEqual(self.assert_count_matches_view(admin, reference_ids=["invoice"]), "1")
+        self.assert_matches_view(admin, reference_ids=["invoice"])
+
     def test_sparse_member_page_keeps_reference_rows_inside_its_date_edge(self) -> None:
         self.assign("A", self.company)
         self.assign("B", self.other)
@@ -252,8 +298,9 @@ class ReferencePageEdgeTests(ReferenceFixture, TransactionPageFixture):
                 self.assert_matches_view(
                     user, p_direction=direction, p_limit=limit, p_offset=offset
                 )
-        newest = self.page(member, p_limit=2)
+        newest = cast(list[dict[str, object]], self.page(member, p_limit=2)["rows"])
+        self.assertEqual([row["source_amount"] for row in newest], ["-17", "16"])
         self.assertEqual(
-            [row["source_amount"] for row in cast(list[dict[str, object]], newest["rows"])],
-            ["-17", "16"],
+            {key: newest[0][key] for key in ("route", "reference_id", "amazon_scope", "key_id")},
+            {"route": "PROMOTION", "reference_id": "promo", "amazon_scope": "NA", "key_id": None},
         )

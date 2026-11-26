@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { companyNames } from "./view-model.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@mantine/core";
@@ -35,6 +36,7 @@ export function TransactionSummaries({
   search,
   onPeriodSelect,
   onShowFilters,
+  appliedFilters,
 }: {
   identity: Identity;
   onRetry: () => Promise<void>;
@@ -42,6 +44,7 @@ export function TransactionSummaries({
   search: string;
   onPeriodSelect: (range: DateRange) => void;
   onShowFilters: () => void;
+  appliedFilters: ReactNode;
 }) {
   const { session, account } = identity;
   const [view, setView] = useWorkspacePreference<TransactionSummaryView>(
@@ -81,7 +84,6 @@ export function TransactionSummaries({
     </div>
   );
   const companies = companyNames(identity.companies);
-  const appliedFilters = transactionSummaryFilters(scope, companies, account.access_role);
   const [breakdown, setBreakdown] = useWorkspacePreference<SummaryBreakdownSelection | null>(
     "summary-breakdown",
     () => null,
@@ -140,7 +142,9 @@ export function TransactionSummaries({
       {view === "totals" ? (
         <CurrentTotals
           {...summaries}
+          latestDate={latestDate}
           controls={controls}
+          onShowFilters={onShowFilters}
           appliedFilters={appliedFilters}
           onDatesChange={onPeriodSelect}
           onOpenBreakdown={openBreakdown}
@@ -149,6 +153,7 @@ export function TransactionSummaries({
       ) : (
         <TransactionTrends
           {...trends}
+          latestDate={latestDate}
           granularity={view}
           marketplaceOrder={summaries.groups.map((group) => group.marketplace)}
           dateRange={summaries.dateRange}

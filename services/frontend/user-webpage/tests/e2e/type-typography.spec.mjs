@@ -72,26 +72,16 @@ for (const dataset of DATASETS) {
         await expect(group).toHaveText(type.group);
         expect(await value.getAttribute("title")).toContain(type.code);
         expect(await value.getAttribute("title")).toContain(type.group);
-        await expect(cell).toHaveCSS("min-width", "224px");
-        await expect(cell).toHaveCSS("max-width", "224px");
-        const metrics = await primary.evaluate((element) => {
-          const style = globalThis.getComputedStyle(element);
-          const bounds = element.getBoundingClientRect();
-          return {
-            width: bounds.width,
-            height: bounds.height,
-            lineHeight: Number.parseFloat(style.lineHeight),
-          };
-        });
-        expect(metrics.width).toBeLessThanOrEqual(224);
-        expect(metrics.height).toBeLessThanOrEqual(metrics.lineHeight + 1);
-        await expect(primary).toHaveCSS("white-space", "nowrap");
-        await expect(primary).toHaveCSS("text-overflow", "ellipsis");
+        expect((await primary.boundingBox()).width).toBeLessThanOrEqual(
+          (await cell.boundingBox()).width,
+        );
+        await expect(primary).toHaveCSS("white-space", "normal");
+        await expect(primary).toHaveCSS("overflow-wrap", "break-word");
+
         const overflow = await primary.evaluate(
           (element) => element.scrollWidth - element.clientWidth,
         );
-        if (type.code.startsWith("LONG_UNRECOGNIZED")) expect(overflow).toBeGreaterThan(0);
-        else if (type.code === "TAX_WITHHELD") expect(overflow).toBeLessThanOrEqual(1);
+        if (type.code === "TAX_WITHHELD") expect(overflow).toBeLessThanOrEqual(1);
         expect(
           await group.evaluate((element) => element.scrollWidth - element.clientWidth),
         ).toBeLessThanOrEqual(1);

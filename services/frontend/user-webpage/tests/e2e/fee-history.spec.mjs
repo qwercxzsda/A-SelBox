@@ -98,7 +98,7 @@ for (const width of [1440, 390]) {
     const previous = saved.getByRole("article", { name: "Saved fee version 11", exact: true });
     await expect(previous).toContainText("Beta Company");
     await expect(previous).toContainText("Saved reason 11");
-    await expect(previous).toContainText("2026-09-11 12:30:00 UTC");
+    await expect(previous).toContainText("Saved (UTC) 2026-09-11 12:30:00");
     const table = previous.getByRole("table", {
       name: "Marketplace fees for S1 · version 11",
       exact: true,

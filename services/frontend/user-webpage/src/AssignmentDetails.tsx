@@ -1,3 +1,4 @@
+import { ColumnValue } from "./column-kinds.tsx";
 import { useEffect, type RefObject } from "react";
 import { Alert, Stack, Text } from "@mantine/core";
 import { assignmentKey, type Assignment } from "./api/assignment-types.ts";
@@ -14,6 +15,7 @@ import {
 import { DetailFields, type DetailField } from "./DetailFields.tsx";
 import { DetailSection } from "./DetailSection.tsx";
 import { DetailTable } from "./DetailTable.tsx";
+import { sellerAccountLabel } from "./record-metadata.ts";
 import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
 import { companyLabel } from "./view-model.ts";
 
@@ -22,20 +24,25 @@ const WARNING_TEXT = {
   PRODUCTS_DISAGREE: "A product belongs to another company.",
 } as const;
 
-/** The drawer context names the ID; a warning appears once, as the alert below the facts. */
 function assignmentFacts(row: Assignment, companies: Map<string, string>) {
   // Members receive no origin, so "Last change" is an administrator fact.
   const origin = assignmentOriginText(row);
   const fields: DetailField[] = [
-    { key: "source", label: "Source", value: ASSIGNMENT_KIND_LABELS[row.kind] },
-    { key: "company", label: "Company", value: companyLabel(row.companyId, companies) },
+    { key: "name", label: "Name", value: <ColumnValue kind="name" value={row.name} /> },
+    { key: "native_id", label: "Reference ID", value: row.nativeId },
+    { key: "kind", label: "Kind", value: ASSIGNMENT_KIND_LABELS[row.kind] },
+    {
+      key: "company",
+      label: "Company",
+      value: companyLabel(row.companyId, companies),
+    },
     { key: "marketplace", label: "Marketplace", value: row.marketplaceNames.join(", ") || "—" },
   ];
   if (origin) fields.push({ key: "origin", label: "Last change", value: origin });
   return fields;
 }
 
-function ProductOwnership({
+export function ProductOwnership({
   row,
   companies,
   onShowTransactions,
@@ -56,12 +63,10 @@ function ProductOwnership({
       {row.products.length ? (
         <DetailTable
           label="Product ownership"
-          // Phones scroll the table sideways rather than splitting SKUs and ASINs.
-          minWidth={480}
           columns={[
-            { key: "sku", label: "SKU", empty: "Unresolved" },
-            { key: "asin", label: "ASIN" },
-            { key: "company", label: "Company" },
+            { key: "sku", kind: "sku", label: "SKU", empty: "Unresolved" },
+            { key: "asin", kind: "id", label: "ASIN" },
+            { key: "company", kind: "company", label: "Company" },
           ]}
           rows={row.products.map((product, index) => ({
             position: String(index),
@@ -69,7 +74,7 @@ function ProductOwnership({
             asin: product.asin,
             company: companyLabel(product.companyId, companies),
           }))}
-          rowKey={(product) => product.position ?? ""}
+          rowKey={(product) => product.position}
           renderCell={(product, column) =>
             column.key === "sku" && product.sku ? (
               <SkuTransactionLink sku={product.sku} onShowTransactions={onShowTransactions} />
@@ -78,7 +83,7 @@ function ProductOwnership({
         />
       ) : (
         <Text size="sm" c="dimmed">
-          Amazon reports no products for this ID
+          Amazon reports no products for this assignment
         </Text>
       )}
     </DetailSection>
@@ -135,9 +140,8 @@ export function AssignmentDetails({
             stateKey={`assignment:${assignmentKey(row)}:metadata`}
             label="Additional assignment details"
             rows={[
-              { field: "Seller account", value: row.sellerNamespace },
+              { field: "Seller account", value: sellerAccountLabel(row.sellerNamespace) },
               { field: "Region", value: regionLabel(row.amazonScope) },
-              { field: "Source", value: row.kind },
               { field: "Assignment key ID", value: row.keyId },
               { field: "Assignment version ID", value: row.versionId },
               { field: "Company ID", value: row.companyId },

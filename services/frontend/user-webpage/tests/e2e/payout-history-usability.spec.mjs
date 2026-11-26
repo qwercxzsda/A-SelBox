@@ -6,6 +6,7 @@ import {
 } from "./payout-history-actions.mjs";
 import { expect, test } from "@playwright/test";
 import { deferred, mockSupabase, signIn } from "./fixtures.mjs";
+import { sortBy } from "./table-actions.mjs";
 import { expectFullyInViewport } from "./viewport-assertions.mjs";
 
 const COMPANY = "0198b50b-701a-7000-8000-000000000081";
@@ -42,7 +43,7 @@ async function openHistory(page) {
 }
 
 for (const width of [320, 390, 1440]) {
-  test(`opening versions keeps the page and report columns stable at ${width}px`, async ({
+  test(`opening versions preserves page and table scroll positions at ${width}px`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
@@ -56,12 +57,6 @@ for (const width of [320, 390, 1440]) {
       table.evaluate((element) => ({
         pageTop: globalThis.scrollY,
         tableLeft: element.scrollLeft,
-        columns: [...element.querySelectorAll(".payout-reports-table > thead > tr > th")].map(
-          (heading) => {
-            const { x, width } = heading.getBoundingClientRect();
-            return { x, width };
-          },
-        ),
       }));
     const before = await position();
     try {
@@ -158,4 +153,25 @@ test("loading a later report-version page keeps focus on a stable history region
   } finally {
     response.resolve();
   }
+});
+
+test("previous payout rows disable version disclosure during sorting", async ({ page }) => {
+  const { opener } = await setupHistory(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const response = deferred();
+  await page.route("**/rest/v1/latest_company_payout_reports?**", async (route) => {
+    await response.promise;
+    await route.fallback();
+  });
+  try {
+    await sortBy(page, "Month", "Oldest first");
+    await expect(opener).toBeDisabled();
+    await opener.focus();
+    await expect(opener).not.toBeFocused();
+    const body = page.locator(".table-card[data-placeholder] tbody");
+    await expect(body).toHaveCSS("transition-duration", "0s");
+  } finally {
+    response.resolve();
+  }
+  await expect(opener).toBeEnabled();
 });

@@ -83,12 +83,12 @@ for (const timezoneId of ["Asia/Seoul", "America/Los_Angeles"]) {
       ).toBeVisible();
       const financeTime = rowWithSku(page, "US-FINANCE-001").locator("time");
       await expect(financeTime).toHaveText("2026-11-06 07:57:20");
-      await expect(financeTime.locator(".transaction-date")).toHaveText("2026-11-06");
-      await expect(financeTime.locator(".transaction-clock")).toHaveText("07:57:20");
+      await expect(financeTime.locator(":scope > span")).toHaveText("2026-11-06");
+      await expect(financeTime.locator(":scope > small")).toHaveText("07:57:20");
       expect(
         await financeTime.evaluate((element) => {
-          const date = element.querySelector(".transaction-date");
-          const time = element.querySelector(".transaction-clock");
+          const date = element.querySelector(":scope > span");
+          const time = element.querySelector(":scope > small");
           return (
             element.children.length === 2 &&
             date.getBoundingClientRect().bottom <= time.getBoundingClientRect().top &&
@@ -296,18 +296,12 @@ test.describe("source tables share the UTC transaction timeline", () => {
       await applyDates(page, "2026-11-06", "2026-11-06");
       await expect(table.locator('tbody [data-column="sku"]')).toHaveText(skus);
       await expect(table.locator("tbody time")).toHaveText(times);
-      await expect(table.locator("tbody .transaction-date")).toHaveText(
+      await expect(table.locator("tbody .instant-value > span")).toHaveText(
         times.map((value) => value.split(" ")[0]),
       );
-      await expect(table.locator("tbody .transaction-clock")).toHaveText(
+      await expect(table.locator("tbody .instant-value > small")).toHaveText(
         times.map((value) => value.split(" ")[1]),
       );
-      expect(
-        await table
-          .locator('tbody [data-column="posted_at"]')
-          .first()
-          .evaluate((cell) => cell.getBoundingClientRect().width),
-      ).toBeLessThan(150);
       await expect(table.locator("tbody time").filter({ hasText: "UTC" })).toHaveCount(0);
       expect(fixture.requests.at(-1).dataset).toBe(dataset);
       expect(fixture.requests.at(-1).args).toMatchObject({
@@ -319,9 +313,9 @@ test.describe("source tables share the UTC transaction timeline", () => {
         p_direction: "asc",
       });
       expect(fixture.countRequests.at(-1).count).toBe(2);
-      await expect(page.getByRole("group", { name: "Applied table filters" })).toContainText(
-        "Date (UTC): 2026-11-06 – 2026-11-06",
-      );
+      await expect(
+        page.locator(".table-status-row").getByRole("group", { name: "Applied table filters" }),
+      ).toContainText("Date (UTC): 2026-11-06 – 2026-11-06");
     }
   });
 });

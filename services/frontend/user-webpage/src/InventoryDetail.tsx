@@ -11,7 +11,6 @@ import {
 import { INVENTORY_METRICS } from "./inventory-metrics.ts";
 import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
 import { InventorySourceDate } from "./InventorySourceDate.tsx";
-import { formatRecordDate } from "./date-display.ts";
 import { inventoryRowId } from "./inventory-view.ts";
 import "./InventoryDetail.css";
 
@@ -92,15 +91,17 @@ export function InventoryDetail({
                     { field: "Company ID", value: row.company_id },
                   ]
                 : []),
-              { field: "Capture date", value: row.capture_date },
-              { field: "Snapshot date", value: row.snapshot_date },
+              { field: "Capture date", kind: "day", value: row.capture_date },
+              { field: "Snapshot date", kind: "day", value: row.snapshot_date },
               {
                 field: "Report created (UTC)",
-                value: formatRecordDate(row.report_created_at, { includeTimeZone: false }),
+                kind: "instant",
+                value: row.report_created_at,
               },
               {
                 field: "Processed (UTC)",
-                value: formatRecordDate(row.preprocessed_at, { includeTimeZone: false }),
+                kind: "instant",
+                value: row.preprocessed_at,
               },
             ]}
           />

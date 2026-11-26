@@ -198,7 +198,9 @@ return case
     when p_route = 'SKU' then case when p_has_owner then 'COMPANY' else 'DIFFERENCE' end
 end;
 
--- A seller SKU or account charge has no invoice, order or ledger dependency.
+-- A seller SKU or account charge has no invoice, order or ledger dependency, and names no
+-- reference (the check on finances_amounts.reference_id), so the reference ID is a constant
+-- null and a filter on reference IDs removes this path when the query is planned.
 -- Keep this path inlinable so the caller can filter the header, amount and owner
 -- before joining fees or constructing provenance arrays.
 create function private.direct_financial_amounts(
@@ -208,7 +210,7 @@ returns setof private.outcome language sql stable as $$
     select 'FINANCES'::text, a.id::uuid, h.version_id, h.unit_id,
         h.preprocess_version, h.seller_namespace, h.amazon_scope, h.marketplace_name::text,
         h.posted_date, h.posted_at, h.currency::text, a.amount_type::text, a.route::text,
-        a.reference_id, a.sku, case when a.route = 'SKU' then array[a.sku] end, a.fnsku, a.asin,
+        null::text, a.sku, case when a.route = 'SKU' then array[a.sku] end, a.fnsku, a.asin,
         case when a.amount_part = 'TAX' then 0 else a.amount end,
         case when a.amount_part = 'TAX' then a.amount else 0 end,
         a.amount::numeric, a.quantity::numeric, a.fee_base::numeric,
@@ -277,8 +279,7 @@ begin
             a.ledger_last_month,
             private.document_unit_key(a.route, a.reference_id, a.covered_month)
                 collate "default" as ref_key,
-            case when a.route in ('STORAGE', 'AGED_STORAGE') then h.marketplace_name else '' end
-                as marketplace_key,
+            private.document_marketplace_key(a.route, h.marketplace_name) as marketplace_key,
             case when a.amount_part = 'TAX' then 0 else a.amount end as base_amount,
             case when a.amount_part = 'TAX' then a.amount else 0 end as tax_amount
         from private.finances_amounts a

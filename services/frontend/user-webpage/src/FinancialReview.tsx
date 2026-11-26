@@ -9,7 +9,6 @@ import { ErrorAlert } from "./ErrorAlert.tsx";
 import { buildReviewYear } from "./financial-review-model.ts";
 import {
   CLOSED_REVIEW_MONTH,
-  decodeFinancialReviewView,
   selectionFor,
   type FinancialReviewView,
 } from "./financial-review-view.ts";
@@ -19,14 +18,20 @@ import { FinancialReviewMonthTable } from "./FinancialReviewMonthTable.tsx";
 import { FinancialReviewScope } from "./FinancialReviewScope.tsx";
 import { FinancialReviewTotals } from "./FinancialReviewTotals.tsx";
 import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
-import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import type { useWorkspacePreference } from "./use-workspace-preference.ts";
 import { loadErrorDetail } from "./load-error.ts";
 import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
 import "./FinancialReview.css";
 
-export function FinancialReview({ identity }: { identity: Identity }) {
-  return identity.account.access_role === "administrator" ? (
-    <AdministratorFinancialReview identity={identity} />
+interface ReviewProps {
+  onShowTransactions: (sku: string) => void;
+  identity: Identity;
+  preference: ReturnType<typeof useWorkspacePreference<FinancialReviewView>>;
+}
+
+export function FinancialReview(props: ReviewProps) {
+  return props.identity.account.access_role === "administrator" ? (
+    <AdministratorFinancialReview {...props} />
   ) : null;
 }
 
@@ -34,7 +39,7 @@ function ReviewHelp() {
   return (
     <>
       <p>
-        Every Finances amount becomes a Company amount, a SelBox type or a Difference. A Difference
+        Every Finances amount becomes a company amount, a SelBox type or a difference. A difference
         cannot reach a company yet; its reason says why.
       </p>
       <p>Amounts include tax. Each month, Finances equals the other three added together.</p>
@@ -62,17 +67,12 @@ function useReviewYear(identity: Identity, { marketplace, year }: FinancialRevie
   });
 }
 
-function AdministratorFinancialReview({ identity }: { identity: Identity }) {
+function AdministratorFinancialReview({ identity, preference, onShowTransactions }: ReviewProps) {
   const scopeRef = useRef<HTMLDivElement>(null);
   const monthsTitle = useId();
-  const [view, setView, correctView] = useWorkspacePreference(
-    "financial-review:view",
-    () => decodeFinancialReviewView(null),
-    decodeFinancialReviewView,
-  );
+  const [view, setView, correctView] = preference;
   const query = useReviewYear(identity, view);
-  // A failed check never falls back to an earlier result.
-  const review = query.isError ? null : (query.data ?? null);
+  const review = query.data ?? null;
   const placeholder = query.isPlaceholderData;
   const busy = placeholder || query.isPending;
   const loaded = placeholder ? null : review;
@@ -119,8 +119,12 @@ function AdministratorFinancialReview({ identity }: { identity: Identity }) {
       />
       {query.isError ? (
         <ErrorAlert
-          title="Could not load Financial review"
-          detail={loadErrorDetail(query.error)}
+          title="Could not load financial review"
+          detail={
+            review
+              ? `Showing the last loaded year. These amounts are not current. ${loadErrorDetail(query.error)}`
+              : loadErrorDetail(query.error)
+          }
           retrying={query.isFetching}
           onRetry={() => void query.refetch()}
         />
@@ -157,6 +161,7 @@ function AdministratorFinancialReview({ identity }: { identity: Identity }) {
         />
       </section>
       <FinancialReviewMonthDetail
+        onShowTransactions={onShowTransactions}
         identity={identity}
         marketplace={view.marketplace}
         review={loaded}

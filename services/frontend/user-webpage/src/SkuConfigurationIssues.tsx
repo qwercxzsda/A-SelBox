@@ -1,8 +1,9 @@
 import { Alert, Stack, Text } from "@mantine/core";
+import { DayValue } from "./column-kinds.tsx";
 import { AlertTable } from "./AlertTable.tsx";
 import type { SkuConfigurationRequirement } from "./api/sku-configuration-types.ts";
 import type { SkuFormIssue } from "./sku-configuration-form.ts";
-import { FEE_PERIOD_FROM, FEE_PERIOD_UNTIL } from "./fee-period-labels.ts";
+import { FEE_PERIOD_FROM_LABEL, FEE_PERIOD_UNTIL_LABEL } from "./fee-period-labels.ts";
 
 function byMarketplaceAndDate(
   left: SkuConfigurationRequirement,
@@ -14,23 +15,24 @@ function byMarketplaceAndDate(
   );
 }
 
-const date = (value: string) => <time dateTime={value}>{value}</time>;
-
 const GAP_COLUMNS = [
   {
     key: "marketplace",
+    kind: "marketplace",
     label: "Marketplace",
     value: (gap: SkuConfigurationRequirement) => gap.marketplace_name,
   },
   {
     key: "from",
-    label: FEE_PERIOD_FROM,
-    value: (gap: SkuConfigurationRequirement) => date(gap.valid_from),
+    kind: "day",
+    label: FEE_PERIOD_FROM_LABEL,
+    value: (gap: SkuConfigurationRequirement) => <DayValue value={gap.valid_from} />,
   },
   {
     key: "until",
-    label: FEE_PERIOD_UNTIL,
-    value: (gap: SkuConfigurationRequirement) => date(gap.valid_to),
+    kind: "day",
+    label: FEE_PERIOD_UNTIL_LABEL,
+    value: (gap: SkuConfigurationRequirement) => <DayValue value={gap.valid_to} />,
   },
 ] as const;
 

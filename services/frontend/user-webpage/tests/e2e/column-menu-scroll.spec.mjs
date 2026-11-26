@@ -102,7 +102,10 @@ async function expandTypes(menu) {
 }
 
 async function assertHoverScrolling(page, menu, column) {
-  const search = menu.getByLabel(`Search ${column.toLowerCase()}`, { exact: true });
+  const search = menu.getByLabel(
+    `Search ${column.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase())}`,
+    { exact: true },
+  );
   await search.focus();
   await toTop(page, menu);
   const pageTop = await page.evaluate(() => globalThis.scrollY);

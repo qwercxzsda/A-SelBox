@@ -1,8 +1,7 @@
 import type { FilterOption } from "./filter-options.ts";
 
 // This vocabulary is agreed with preprocessing and protected by database CHECK constraints.
-// Labels, visual tones, and relative priorities belong exclusively to the browser: a health tone
-// is a status-badge tone, a recommendation tone is styled in Inventory.css.
+// Labels, status tones, and relative priorities belong to the browser.
 const INVENTORY_HEALTH = {
   "Out of stock": { urgency: 40, tone: "danger" },
   "Low stock": { urgency: 30, tone: "warning" },
@@ -10,11 +9,11 @@ const INVENTORY_HEALTH = {
   Healthy: { urgency: 0, tone: "success" },
 } as const;
 const INVENTORY_RECOMMENDATIONS = {
-  GoToRestock: { label: "Restock", tone: "replenishment", urgency: 50 },
-  SendToFBA: { label: "Send to FBA", tone: "replenishment", urgency: 50 },
-  CreateShippingPlan: { label: "Create shipping plan", tone: "replenishment", urgency: 50 },
-  GoToStranded: { label: "Resolve stranded inventory", tone: "attention", urgency: 40 },
-  "Edit listing": { label: "Edit listing", tone: "listing", urgency: 30 },
+  GoToRestock: { label: "Restock", tone: "danger", urgency: 50 },
+  SendToFBA: { label: "Send to FBA", tone: "danger", urgency: 50 },
+  CreateShippingPlan: { label: "Create shipping plan", tone: "danger", urgency: 50 },
+  GoToStranded: { label: "Resolve stranded inventory", tone: "warning", urgency: 40 },
+  "Edit listing": { label: "Edit listing", tone: "info", urgency: 30 },
   "Create Outlet deal": { label: "Create Outlet deal", tone: "neutral", urgency: 20 },
   "Lower price": { label: "Lower price", tone: "neutral", urgency: 20 },
   "Advertise listing": { label: "Advertise listing", tone: "neutral", urgency: 10 },

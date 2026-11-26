@@ -1,3 +1,4 @@
+import { useDiscardConfirmation } from "./DiscardConfirmation.tsx";
 import { useEffect, type ReactNode, type RefObject } from "react";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import type { SkuConfigurationItem } from "./api/sku-configuration-types.ts";
@@ -8,6 +9,7 @@ import { SkuConfigurationIssues } from "./SkuConfigurationIssues.tsx";
 import { DetailFields } from "./DetailFields.tsx";
 import { StatusBadge } from "./StatusBadge.tsx";
 import { FEE_STATUS_LABELS, FEE_STATUS_TONES } from "./fee-status.ts";
+import { DESTRUCTIVE_ACTION_COLOR } from "./design-system.ts";
 
 export function SkuConfigurationDetails({
   item,
@@ -37,6 +39,7 @@ export function SkuConfigurationDetails({
   onShowTransactions: (sku: string) => void;
   schedules: ReactNode;
 }) {
+  const { ask, confirmation } = useDiscardConfirmation();
   useEffect(() => {
     if (
       document.activeElement === document.body ||
@@ -70,18 +73,21 @@ export function SkuConfigurationDetails({
               <Text size="sm">Showing your unsaved draft.</Text>
               <Button
                 variant="subtle"
-                color="red"
+                color={DESTRUCTIVE_ACTION_COLOR}
                 size="compact-sm"
                 aria-label={`Discard draft for ${item.sku}`}
                 disabled={isSaving}
                 onClick={() => {
-                  editButtonRef.current?.focus();
-                  onDiscardDraft();
+                  ask(`Discard draft for ${item.sku}?`, "Discard", () => {
+                    editButtonRef.current?.focus();
+                    onDiscardDraft();
+                  });
                 }}
               >
                 Discard draft
               </Button>
             </Group>
+            {confirmation}
           </Alert>
         ) : null}
         <SkuConfigurationIssues sku={item.sku} issues={issues} />

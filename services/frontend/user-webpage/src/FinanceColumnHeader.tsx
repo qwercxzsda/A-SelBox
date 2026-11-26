@@ -10,7 +10,7 @@ import type { ColumnMenuSort } from "./ColumnMenuFooter.tsx";
 import type { ColumnMenuFilter } from "./ColumnFilters.tsx";
 import { FEE_APPLICABILITY_OPTIONS, filterOptions, localFilterValues } from "./filter-options.ts";
 import type { Identity } from "./auth-session.ts";
-import { isAmountKind, type ColumnDefinition } from "./table-columns.ts";
+import type { ColumnDefinition } from "./table-columns.ts";
 import { companyLabel, DATASET_PRESENTATION, companyNames } from "./view-model.ts";
 import { countLabel } from "./pagination.ts";
 import { MAX_AMOUNT_ORDER_ROWS } from "./api/rpc-errors.ts";
@@ -139,9 +139,9 @@ export function FinanceColumnHeader(props: FinanceColumnHeaderProps) {
   const dateFilter: DateFilterConfig | null =
     config.dateFilter?.column === column.key ? config.dateFilter : null;
   if (!dateFilter && !column.sortable) return column.label;
-  const date = column.kind === "date" || column.kind === "month";
+  const date = column.kind === "instant" || column.kind === "day" || column.kind === "month";
   const numeric =
-    isAmountKind(column.kind) || column.kind === "percent" || column.kind === "number";
+    column.kind === "money" || column.kind === "percent" || column.kind === "quantity";
   const ordering: ColumnMenuSort | undefined = column.sortable
     ? {
         direction: sort.column === column.key ? sort.direction : false,
@@ -152,7 +152,7 @@ export function FinanceColumnHeader(props: FinanceColumnHeaderProps) {
         descendingLabel: date ? "Newest first" : numeric ? "Highest first" : "Descending",
         disabledReason:
           isTransactionDataset(dataset) &&
-          isAmountKind(column.kind) &&
+          column.kind === "money" &&
           totalCount !== null &&
           totalCount > MAX_AMOUNT_ORDER_ROWS
             ? `${countLabel(totalCount, DATASET_PRESENTATION[dataset].items)} match. Amount order needs ${MAX_AMOUNT_ORDER_ROWS.toLocaleString("en-US")} or fewer.`

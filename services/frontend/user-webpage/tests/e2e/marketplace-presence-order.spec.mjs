@@ -42,7 +42,7 @@ async function fixtureWithPresencePatterns(page) {
   const fixture = await mockSupabase(page);
   const patterns = [
     ["Amazon.se", [1, 1, 1], "-1", 1],
-    ["Amazon.sg", [1, 1, 1], "999999999.99", 9000],
+    ["Amazon.sg", [1, 1, 1], "999999999.99", 26725],
     ["Amazon.nl", [1, 1, 0], "-900000", 1],
     ["Amazon.it", [1, 0, 1], "-800000", 1],
     ["Amazon.es", [1, 0, 0], "9000000000", 50000],
@@ -74,9 +74,9 @@ async function fixtureWithPresencePatterns(page) {
   return fixture;
 }
 
-async function expectSharedOrder(page, expected) {
+async function expectSharedOrder(page, expected, periods = PERIODS) {
   await expect(summaryRegion(page)).toHaveAttribute("aria-busy", "false");
-  for (const title of PERIODS) {
+  for (const title of periods) {
     await expect
       .poll(() =>
         summaryTable(page, title)
@@ -121,6 +121,24 @@ for (const width of [390, 1440]) {
     ).toBeHidden();
     await expectSharedOrder(page, allMarketsAfter(SEP_ORDER));
 
+    const disclosure = (title) =>
+      summaryTable(page, title).getByRole("button", {
+        name: `${marketplaces.length - SEP_ORDER.length} marketplaces without transactions`,
+      });
+    const visibleMarkets = (title) =>
+      summaryTable(page, title).locator("tbody[data-marketplace]:visible");
+    for (const title of PERIODS) {
+      await expect(disclosure(title)).toHaveAttribute("aria-expanded", "false");
+      await expect(visibleMarkets(title)).toHaveCount(SEP_ORDER.length);
+    }
+    await disclosure("Last month").click();
+    for (const title of PERIODS) {
+      await expect(disclosure(title)).toHaveAttribute("aria-expanded", "true");
+      await expect(visibleMarkets(title)).toHaveCount(marketplaces.length);
+    }
+    const count = summaryPeriods(page, "Amazon.sg").selected.getByText("26,725 records");
+    // A wide card keeps the count on one line; a phone card lets it wrap, leaving room for amounts.
+    await expect(count).toHaveCSS("white-space", width >= 1200 ? "nowrap" : "normal");
     const canada = summaryPeriods(page, "Amazon.ca");
     await expect(summaryAmount(canada.month, "Reported amount")).toHaveText("0.00 USD");
     await expect(canada.month.locator("[data-record-count]")).toHaveAttribute(
@@ -136,6 +154,11 @@ for (const width of [390, 1440]) {
       ).toContainText("No transactions");
     }
     if (width >= 1200) await expectAlignedRows(page);
+    await disclosure("Selected dates").click();
+    for (const title of PERIODS) {
+      await expect(disclosure(title)).toHaveAttribute("aria-expanded", "false");
+      await expect(visibleMarkets(title)).toHaveCount(SEP_ORDER.length);
+    }
     expect(
       await page.locator("html").evaluate((element) => element.scrollWidth),
     ).toBeLessThanOrEqual(width);
@@ -150,13 +173,13 @@ test("changing or clearing selected dates recomputes the shared order and filter
   page,
 }) => {
   const fixture = await fixtureWithPresencePatterns(page);
-  await expectSharedOrder(page, allMarketsAfter(MONTH_ORDER));
+  await expectSharedOrder(page, allMarketsAfter(MONTH_ORDER), PERIODS.slice(0, 2));
   await applySummaryDates(page, "2026-09-01", "2026-09-30");
   await expectSharedOrder(page, allMarketsAfter(SEP_ORDER));
   await applyDates(page, "2026-10-01", "2026-10-31");
   await expectSharedOrder(page, allMarketsAfter(MONTH_ORDER));
   await applySummaryDates(page, "", "");
-  await expectSharedOrder(page, allMarketsAfter(MONTH_ORDER));
+  await expectSharedOrder(page, allMarketsAfter(MONTH_ORDER), PERIODS.slice(0, 2));
   await expect(summaryTable(page, "Selected dates").locator("[data-amount-field]")).toHaveCount(0);
 
   await applySummaryDates(page, "2026-09-01", "2026-09-30");

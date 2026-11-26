@@ -6,7 +6,7 @@ import {
   type AssignmentWarning,
 } from "./api/assignment-types.ts";
 import { isMarketplace, isJsonObject, isUuid } from "./api/validation.ts";
-import { matchesSelection, searchLocalList } from "./local-list.ts";
+import { compareText, matchesSelection, searchLocalList } from "./local-list.ts";
 import type { StatusTone } from "./StatusBadge.tsx";
 import { PAGE_SIZES } from "./view-model.ts";
 import { savedPageIndex, savedPageSize, savedText } from "./saved-values.ts";
@@ -30,7 +30,7 @@ export const ASSIGNMENT_STATUS_TONES: Record<AssignmentStatus, StatusTone> = {
 export const ASSIGNMENT_KIND_LABELS: Record<AssignmentKind, string> = {
   CAMPAIGN: "Campaign",
   PROMOTION: "Promotion",
-  SHIPMENT: "Shipment",
+  SHIPMENT: "Inbound shipment",
 };
 
 const WARNING_STATUSES: Record<AssignmentWarning, AssignmentStatus> = {
@@ -42,6 +42,8 @@ const WARNING_STATUSES: Record<AssignmentWarning, AssignmentStatus> = {
 export interface AssignmentEditorDraft {
   key: string;
   companyId: string | null;
+  /** The company the editor opened with; another choice is an unsaved edit. */
+  initialCompanyId: string | null;
   memo: string;
   /** The saved version editing started from (null: never assigned); the save expects it. */
   expectedVersionId: string | null;
@@ -74,14 +76,16 @@ function known<T>(values: readonly T[], saved: unknown): T[] {
   return Array.isArray(saved) ? values.filter((value) => saved.includes(value)) : [];
 }
 
-/** A draft without the version it started from cannot be saved safely, so it is dropped. */
+/** A draft without the version or the company it started from cannot be trusted, so it is dropped. */
 function decodeEditor(value: unknown, selected: string | null): AssignmentEditorDraft | null {
   if (!isJsonObject(value) || value.key !== selected || selected === null) return null;
-  const expectedVersionId = value.expectedVersionId;
+  const { expectedVersionId, initialCompanyId } = value;
   if (expectedVersionId !== null && !isUuid(expectedVersionId)) return null;
+  if (initialCompanyId !== null && !isUuid(initialCompanyId)) return null;
   return {
     key: selected,
     companyId: isUuid(value.companyId) ? value.companyId : null,
+    initialCompanyId,
     memo: savedText(value.memo),
     expectedVersionId,
   };
@@ -134,14 +138,29 @@ export function marketplaceSummary(names: readonly string[]): string | null {
   return names.length === 1 ? names[0] : `${String(names.length)} marketplaces`;
 }
 
-/** The drawer context leads with the ID: "ship-300 · Shipment · Amazon.co.jp". */
+export function assignmentLabel(row: Assignment): string {
+  return row.name ?? row.nativeId;
+}
+
+function compareAssignments(left: Assignment, right: Assignment): number {
+  return (
+    compareText((left.name ?? "").toLowerCase(), (right.name ?? "").toLowerCase()) ||
+    compareText(left.kind, right.kind) ||
+    compareText(left.nativeId, right.nativeId)
+  );
+}
+
 export function assignmentContext(row: Assignment): string {
-  return [row.nativeId, ASSIGNMENT_KIND_LABELS[row.kind], marketplaceSummary(row.marketplaceNames)]
+  return [
+    assignmentLabel(row),
+    ASSIGNMENT_KIND_LABELS[row.kind],
+    marketplaceSummary(row.marketplaceNames),
+  ]
     .filter(Boolean)
     .join(" · ");
 }
 
-/** Search by reference ID (and company for administrators), then apply the column filters. */
+/** Search by reference ID or name (and company for administrators), then apply the column filters. */
 export function filterAssignments(
   items: readonly Assignment[],
   state: AssignmentListState,
@@ -152,6 +171,8 @@ export function filterAssignments(
     state.search,
     (row) => row.nativeId,
     companies ? { id: (row) => row.companyId, names: companies } : undefined,
+    (row) => row.name,
+    compareAssignments,
   ).filter(
     (row) =>
       matchesSelection(state.kinds, [row.kind]) &&
@@ -163,17 +184,24 @@ export function filterAssignments(
 
 /** A fresh editor starts from the saved company, or the suggestion for an ID without one. */
 export function newEditorDraft(row: Assignment): AssignmentEditorDraft {
+  const companyId = row.companyId ?? row.suggestedCompanyId;
   return {
     key: assignmentKey(row),
-    companyId: row.companyId ?? row.suggestedCompanyId,
+    companyId,
+    initialCompanyId: companyId,
     memo: "",
     expectedVersionId: row.versionId,
   };
 }
 
-/** The first ID without a company, in list order. */
+/** A typed reason or a company other than the one the editor opened with. */
+export function assignmentHasEdits(draft: AssignmentEditorDraft): boolean {
+  return draft.memo !== "" || draft.companyId !== draft.initialCompanyId;
+}
+
+/** The first assignment without a company, in list order. */
 export function nextUnassigned(items: readonly Assignment[]): Assignment | null {
-  return searchLocalList(items, "", (row) => row.nativeId).find((row) => !row.companyId) ?? null;
+  return items.filter((row) => !row.companyId).sort(compareAssignments)[0] ?? null;
 }
 
 /** Read-only list state for a shareable URL; the unsaved editor never enters it. */

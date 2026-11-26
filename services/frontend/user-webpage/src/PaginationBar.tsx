@@ -87,6 +87,9 @@ export function PaginationBar({
             // Drawer Escape handlers run during capture; cancel this edit before closing a drawer.
             data-mantine-stop-propagation={hasPageDraft || undefined}
             onChange={setDraftPage}
+            onBlur={() => {
+              setDraftPage(pageIndex + 1);
+            }}
             readOnly={isBusy || pageCount === null}
             onKeyDown={(event) => {
               if (event.key === "Escape") {

@@ -186,3 +186,50 @@ language sql stable security invoker set search_path = '' as $$
         p_outcome, p_month, p_marketplace, p_reason, p_selbox_group, p_limit, p_offset
     );
 $$;
+
+-- Current activity charges behind the document comparison, across posting months.
+create function private.financial_document_charges(p_source_row_id uuid, p_source_version_id uuid)
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+set plan_cache_mode = 'force_custom_plan' as $$
+declare
+    anchor record;
+begin
+    perform private.require_administrator();
+    select h.seller_namespace, h.amazon_scope, a.route, h.currency, a.reference_id,
+        private.document_unit_key(a.route, a.reference_id, a.covered_month) as ref_key,
+        private.document_marketplace_key(a.route, h.marketplace_name) as marketplace_key
+    into anchor
+    from private.finances_amounts a
+    join private.selected_finance_headers(null) h using (version_id)
+    where a.id = p_source_row_id and a.version_id = p_source_version_id and h.is_activity;
+
+    if anchor.ref_key is null then
+        return 'null'::jsonb;
+    end if;
+
+    return (
+        select jsonb_build_object('currency', anchor.currency, 'charge_count', count(*)::text,
+            'base_amount', coalesce(sum(a.amount) filter (where a.amount_part <> 'TAX'), 0)::text,
+            'tax_amount', coalesce(sum(a.amount) filter (where a.amount_part = 'TAX'), 0)::text)
+        from private.finances_amounts a
+        join private.selected_finance_headers(null) h using (version_id)
+        where h.is_activity and h.seller_namespace = anchor.seller_namespace
+            and h.amazon_scope = anchor.amazon_scope and h.currency = anchor.currency
+            -- Name the partial index of indirect amounts and, for an invoice or removal
+            -- order, the index on the reference ID.
+            and a.route = anchor.route and a.route not in ('SKU', 'SELBOX')
+            and (anchor.reference_id is null or a.reference_id = anchor.reference_id)
+            and private.document_unit_key(a.route, a.reference_id, a.covered_month)
+                collate "default" = anchor.ref_key
+            and private.document_marketplace_key(a.route, h.marketplace_name)
+                = anchor.marketplace_key
+    );
+end;
+$$;
+
+create function public.financial_document_charges(p_source_row_id uuid, p_source_version_id uuid)
+returns jsonb
+language sql stable security invoker set search_path = '' as $$
+    select private.financial_document_charges(p_source_row_id, p_source_version_id);
+$$;

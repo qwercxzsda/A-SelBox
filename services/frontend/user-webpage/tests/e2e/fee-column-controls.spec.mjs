@@ -96,7 +96,7 @@ test("SKU selection uses exact values, intersects other filters, and restores ac
     .click();
   await expect(page.getByRole("textbox", { name: "Page number", exact: true })).toHaveValue("2");
   let menu = await openColumn(page, "SKU");
-  await menu.getByRole("textbox", { name: "Search sku", exact: true }).fill("[a]");
+  await menu.getByRole("textbox", { name: "Search SKU", exact: true }).fill("[a]");
   await expect(menu.getByRole("checkbox")).toHaveCount(2);
   await menu.getByRole("checkbox", { name: "Literal [A]", exact: true }).check();
   await menu.getByRole("checkbox", { name: "literal [a]", exact: true }).check();
@@ -185,8 +185,9 @@ test("members filter only their authorized SKU catalog", async ({ page }) => {
   await page.reload();
   await expect(summaryRows(page)).toHaveCount(1);
   await expect(row(page, "S-OWN")).toBeVisible();
+  expect(new URL(page.url()).searchParams.getAll("sku")).toEqual(["S-OWN"]);
   const restored = await openColumn(page, "SKU");
-  await restored.getByRole("button", { name: "Clear sku", exact: true }).click();
+  await restored.getByRole("button", { name: "Clear SKU", exact: true }).click();
   await restored.getByRole("button", { name: "Close options", exact: true }).click();
   await expect(summaryRows(page)).toHaveCount(2);
 });
@@ -325,6 +326,13 @@ test("discarding a new SKU draft removes its complete group and restores list fo
   await feeDetails(page)
     .getByRole("button", { name: "Discard draft for NEW-SKU", exact: true })
     .click();
+  await expect(
+    feeDetails(page).getByText("Discard draft for NEW-SKU?", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    feeDetails(page).getByRole("button", { name: "Keep editing", exact: true }),
+  ).toBeFocused();
+  await feeDetails(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(feeDetails(page)).toBeHidden();
   await expect(row(page, "NEW-SKU")).toHaveCount(0);
   await expect(page.locator(".fee-panel")).toBeFocused();

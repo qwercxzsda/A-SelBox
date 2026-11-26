@@ -200,7 +200,7 @@ for (const [user, role] of [
         name: "Sales & refunds subtotal",
         exact: true,
       });
-      await expect(sales.locator("dd")).toHaveText(groups[0][1]);
+      await expect(sales.locator("dd")).toHaveCount(0);
       await sales
         .getByRole("button", { name: "View Sales & refunds records", exact: true })
         .click();

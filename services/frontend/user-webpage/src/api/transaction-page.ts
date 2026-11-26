@@ -34,10 +34,11 @@ function validateTransactionSearch(
 }
 
 /** The `p_filter` object of the transaction functions; every key is optional. */
-export type TransactionFilter = Partial<{
+type TransactionFilter = Partial<{
   date_from: string;
   date_to: string;
   company_ids: string[];
+  reference_ids: string[];
   skus: string[];
   marketplaces: string[];
   sources: string[];
@@ -64,6 +65,7 @@ export function transactionFilter(
   const values = datasetFilterValues(options.dataset, options.filters);
   const search = validateTransactionSearch(options.search, options.searchValues);
   const filter: TransactionFilter = {};
+  if (values.referenceIds.length) filter.reference_ids = values.referenceIds;
   if (values.dateFrom) filter.date_from = values.dateFrom;
   if (values.dateTo) filter.date_to = values.dateTo;
   if (values.companyIds.length) filter.company_ids = values.companyIds;

@@ -48,9 +48,7 @@ test("a restored row dialog keeps its own autofocus ahead of the workspace tab",
   await expect(drawer).toBeHidden();
   await page.goBack();
   await expect(drawer).toBeVisible();
-  await expect(
-    drawer.getByRole("button", { name: "Close transaction details", exact: true }),
-  ).toBeFocused();
+  await expect(drawer.getByRole("button", { name: "Fee periods", exact: true })).toBeFocused();
   await page.goForward();
   await expect(drawer).toBeHidden();
   await expect(page.getByRole("tab", { name: "Transactions", exact: true })).toBeFocused();

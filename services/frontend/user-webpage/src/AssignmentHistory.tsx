@@ -52,11 +52,11 @@ export function AssignmentHistory({
         <DetailTable
           label="Assignment history"
           // Phones scroll the table sideways rather than splitting every word.
-          minWidth={640}
+
           columns={[
-            { key: "version", label: "Version", nowrap: true },
-            { key: "saved", label: "Saved (UTC)", kind: "date", nowrap: true },
-            { key: "company", label: "Company" },
+            { key: "version", label: "Version", kind: "quantity" },
+            { key: "saved", label: "Saved (UTC)", kind: "instant" },
+            { key: "company", kind: "company", label: "Company" },
             { key: "origin", label: "Set by" },
             { key: "reason", label: "Reason" },
           ]}
@@ -68,7 +68,7 @@ export function AssignmentHistory({
             origin: ORIGIN_LABELS[version.origin],
             reason: version.memo,
           }))}
-          rowKey={(row) => row.id ?? ""}
+          rowKey={(row) => row.id}
         />
       ) : null}
     </DetailSection>

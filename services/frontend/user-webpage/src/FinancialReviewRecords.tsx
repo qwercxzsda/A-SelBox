@@ -1,5 +1,5 @@
+import { recordsPageQuery } from "./financial-review-records.ts";
 import { useQuery, type QueryKey } from "@tanstack/react-query";
-import { apiClient } from "./api/client.ts";
 import type { OutcomeFilters } from "./api/financial-review.ts";
 import type { Identity } from "./auth-session.ts";
 import { DetailData } from "./DetailData.tsx";
@@ -40,25 +40,15 @@ export function FinancialReviewRecords({
   openedKey: string | null;
   onOpenRecord: (opened: OpenedOutcome) => void;
 }) {
-  const { outcome, marketplace, month, reason, selboxGroup } = filters;
+  const { outcome, reason, selboxGroup } = filters;
   const code = reason ?? selboxGroup;
-  const queryKey = [
-    "financial-review",
-    identity.session.user.id,
-    "records",
-    outcome,
-    marketplace,
-    month,
-    reason,
-    selboxGroup,
-    pageIndex,
-  ];
+  const options = recordsPageQuery(identity, filters, pageIndex);
   const query = useQuery({
-    queryKey,
-    queryFn: ({ signal }) =>
-      apiClient().fetchFinancialOutcomes(identity.session.access_token, filters, pageIndex, signal),
+    ...options,
     placeholderData: (previous, previousQuery) =>
-      previousQuery && sameOutcomeRecords(previousQuery.queryKey, queryKey) ? previous : undefined,
+      previousQuery && sameOutcomeRecords(previousQuery.queryKey, options.queryKey)
+        ? previous
+        : undefined,
   });
   const rows = query.data ?? [];
   return (
@@ -76,10 +66,12 @@ export function FinancialReviewRecords({
           aria-busy={query.isPlaceholderData}
         >
           <FinancialReviewOutcomeTable
+            identity={identity}
             label={label}
             outcome={outcome}
             rows={rows}
             currency={currency}
+            placeholder={query.isPlaceholderData}
             showCode={code === null}
             openedKey={openedKey}
             onOpenRecord={onOpenRecord}

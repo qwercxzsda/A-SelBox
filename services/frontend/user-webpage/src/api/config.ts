@@ -1,3 +1,4 @@
+import { POSTING_INSTANT_LABEL } from "../date-display.ts";
 import type { DatasetFilterField, DatasetSort, TableDatasetKey } from "./types.ts";
 import {
   AD_INVOICE_COLUMNS,
@@ -29,7 +30,11 @@ export interface DatasetConfig {
   filterColumns: readonly DatasetFilterField[];
 }
 
-const UTC_DATE_FILTER = { column: "posted_at", kind: "range", label: "Date (UTC)" } as const;
+const UTC_DATE_FILTER = {
+  column: "posted_at",
+  kind: "range",
+  label: POSTING_INSTANT_LABEL,
+} as const;
 
 const LIVE_COLUMNS = [
   "source",
@@ -38,6 +43,9 @@ const LIVE_COLUMNS = [
   "preprocess_version",
   "unit_id",
   "seller_namespace",
+  "amazon_scope",
+  "route",
+  "reference_id",
   "marketplace_name",
   "posted_date",
   "posted_at",
@@ -84,6 +92,7 @@ const FINANCES_COLUMNS = [
   "covered_month",
   "ledger_first_month",
   "ledger_last_month",
+  "marketplace_id",
   "fnsku",
   "asin",
   "sku",
@@ -206,7 +215,7 @@ export const DATASET_CONFIG = {
     defaultSort: { column: "snapshot_month", direction: "desc" },
     tiebreakOrder: ["marketplace_name.asc", "fnsku.asc"],
     idColumns: ["id"],
-    dateFilter: { column: "snapshot_month", kind: "month", label: "Snapshot month" },
+    dateFilter: { column: "snapshot_month", kind: "month", label: "Snapshot month (UTC)" },
     filterColumns: ["marketplace_name"],
   },
   // Amazon gives no marketplace for a removal order, so it has no marketplace filter.

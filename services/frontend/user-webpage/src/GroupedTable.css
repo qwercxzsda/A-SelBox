@@ -3,7 +3,6 @@
 }
 
 .grouped-table .group-header-cell {
-  min-width: 156px;
   padding: 8px 12px;
   background: var(--ui-surface-subtle);
   text-transform: none;
@@ -11,8 +10,8 @@
 }
 
 .group-header-cell h3 {
-  font-size: var(--ui-font-data);
-  font-weight: 500;
+  font-size: inherit;
+  font-weight: inherit;
   line-height: 1.4;
-  color: var(--ui-text);
+  color: inherit;
 }

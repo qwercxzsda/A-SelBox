@@ -1,60 +1,19 @@
-.payout-reports-table {
-  min-width: 1020px;
-  width: 100%;
-  table-layout: fixed;
-}
-
-.payout-reports-table[data-company-column] {
-  min-width: 1200px;
-}
-
-.payout-reports-table th[data-column="month"] {
-  width: 156px;
-}
-
-.payout-reports-table th[data-column="company_id"] {
-  width: 180px;
-}
-
-.payout-reports-table th[data-column="marketplace_name"] {
-  width: 160px;
-}
-
-.payout-reports-table th[data-column="created_at"] {
-  width: 240px;
-}
-
-.payout-reports-table th.numeric {
-  width: 150px;
-}
-
-.payout-reports-table td {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .payout-report-updated {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 6px;
-  font-size: var(--ui-font-data);
 }
 
 .payout-report-scope {
   display: grid;
   justify-items: start;
   gap: 5px;
-  font-size: var(--ui-font-data);
 }
 
 /* Shared context belongs to the report group, not to an individual selected version. */
 .payout-reports-table .payout-scope-cell[rowspan]:not([rowspan="1"]) {
   background: var(--ui-surface);
-}
-
-.payout-report-updated time {
-  min-width: 0;
-  white-space: normal;
 }
 
 .payout-report-updated .mantine-Badge-root {

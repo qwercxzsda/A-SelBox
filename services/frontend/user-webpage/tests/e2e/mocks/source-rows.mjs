@@ -1,6 +1,5 @@
-import { DATASET_CONFIG } from "../../../src/api/config.ts";
 import { filterRecordRows, sortRecordRows } from "../record-fixtures.mjs";
-import { rawTransactionRow, sourceTransactionPageParams } from "../transaction-page-fixtures.mjs";
+import { sourceTransactionPageParams } from "../transaction-page-fixtures.mjs";
 import { amountOrderLimitExceeded, AMOUNT_ORDER_LIMIT_RESPONSE } from "./amount-ordering.mjs";
 
 export async function respondWithSourceRows(fixture, { request, url, user, reply, track }) {
@@ -8,7 +7,6 @@ export async function respondWithSourceRows(fixture, { request, url, user, reply
     const args = request.postDataJSON();
     url.search = sourceTransactionPageParams(args).toString();
     const dataset = "finances";
-    const sourceRows = fixture.financesRows.map(rawTransactionRow);
     const entry = {
       user,
       params: url.searchParams,
@@ -23,17 +21,15 @@ export async function respondWithSourceRows(fixture, { request, url, user, reply
     await fixture.beforeDataset(entry);
     const status = fixture.datasetStatusForRequest?.(entry) ?? 200;
     if (status !== 200) return reply({ message: "Dataset fixture unavailable" }, status);
-    const rows = sortRecordRows(filterRecordRows(sourceRows, url.searchParams), url.searchParams);
+    const rows = sortRecordRows(
+      filterRecordRows(fixture.financesRows, url.searchParams),
+      url.searchParams,
+    );
     if (amountOrderLimitExceeded(fixture, entry, rows.length))
       return reply(AMOUNT_ORDER_LIMIT_RESPONSE, 400);
     const offset = Number(url.searchParams.get("offset"));
     const limit = Number(url.searchParams.get("limit"));
-    const columns = DATASET_CONFIG.finances.selectColumns;
-    return reply({
-      rows: rows
-        .slice(offset, offset + limit)
-        .map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
-    });
+    return reply({ rows: rows.slice(offset, offset + limit) });
   }
 
   throw new Error(`Unexpected source request: ${url.pathname}`);

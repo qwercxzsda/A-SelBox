@@ -10,9 +10,9 @@ const recordId = (index) => `0198b50b-701a-7000-8000-${String(index + 100).padSt
 export const sourceDetail = (page) =>
   page.getByRole("dialog", { name: "Finances record details", exact: true });
 export const sourceLookup = (page) =>
-  page.getByRole("dialog", { name: "Find transaction", exact: true });
+  page.getByRole("dialog", { name: "Find transaction or order", exact: true });
 export const sourceLookupTrigger = (page) =>
-  page.getByRole("button", { name: "Find by transaction ID…", exact: true });
+  page.getByRole("button", { name: "Find by transaction or order ID…", exact: true });
 
 function sourceRow(index = 0, transactionId = transaction) {
   return datasetRecord("finances", {
@@ -29,6 +29,8 @@ function sourceRow(index = 0, transactionId = transaction) {
     posted_date: "2026-07-15",
     marketplace_name: "Amazon.com",
     amount_type: "STORAGE_FEES",
+    transaction_type: "ServiceFee",
+    breakdown_path: '["AmazonFees","StorageFee"]',
   });
 }
 
@@ -68,10 +70,14 @@ export async function sourceRoutes(page, { count = 25, nativeId = transaction } 
         ),
       });
     }
+    const matches = state.rows.filter(
+      (row) =>
+        row.transaction_id === args.p_amazon_id || row.customer_order_id === args.p_amazon_id,
+    );
     return route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ rows: state.rows.slice(args.p_offset, args.p_offset + args.p_limit) }),
+      body: JSON.stringify({ rows: matches.slice(args.p_offset, args.p_offset + args.p_limit) }),
     });
   });
   return state;
@@ -89,9 +95,9 @@ export async function openSourceLookup(page, options = {}) {
   const lookup = sourceLookup(page);
   await expect(lookup).toBeVisible();
   await lookup
-    .getByRole("textbox", { name: "Search Amazon transaction ID", exact: true })
+    .getByRole("textbox", { name: "Search Amazon transaction or order ID", exact: true })
     .fill(options.nativeId ?? transaction);
-  await lookup.getByRole("button", { name: "Find transaction", exact: true }).click();
+  await lookup.getByRole("button", { name: "Find", exact: true }).click();
   const table = lookup.getByRole("table", { name: "Amazon transaction matches", exact: true });
   await expect(table.locator("tbody tr")).toHaveCount(Math.min(options.count ?? 25, 25));
   return {

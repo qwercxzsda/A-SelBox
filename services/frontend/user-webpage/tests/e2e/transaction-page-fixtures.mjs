@@ -26,11 +26,6 @@ export function sourceTransactionPageParams(args) {
   return params;
 }
 
-/** A raw Finances row has the source FINANCES and no company, as the database reads it. */
-export function rawTransactionRow(row) {
-  return { ...row, source: "FINANCES", company_id: null };
-}
-
 export function transactionFilterParams(args) {
   const filter = args.p_filter ?? {};
   const params = new URLSearchParams();
@@ -43,6 +38,7 @@ export function transactionFilterParams(args) {
     params.set("company_id", `in.(${[...filter.company_ids].sort().join(",")})`);
   for (const [field, values] of [
     ["sku", filter.skus],
+    ["reference_id", filter.reference_ids],
     ["marketplace_name", filter.marketplaces],
     ["source", filter.sources],
     ["amount_type", filter.amount_types],

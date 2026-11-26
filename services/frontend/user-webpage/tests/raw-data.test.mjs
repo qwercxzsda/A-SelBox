@@ -285,7 +285,7 @@ test("report drawers list Amazon's printed fields, then SelBox's calculations, w
       ["Version ID", VERSION_ID],
       ["SelBox row", "4"],
       ["Record ID", "row-1"],
-      ["Processed (UTC)", "2026-08-02 03:04:05"],
+      ["Processed (UTC)", "2026-08-02T03:04:05Z"],
     ],
   );
   const invoice = {
@@ -307,7 +307,14 @@ test("report drawers list Amazon's printed fields, then SelBox's calculations, w
   assert.equal(facts["Amount due"], "350 JPY");
   assert.equal(facts["Tax rate as stated"], "1000");
   assert.equal(facts["Tax name"], "—");
-  assert.deepEqual(pairs(rawRecordCalculations("ad_invoices", invoice)), [["Tax rate", "10%"]]);
+  for (const [rate, label] of [
+    [invoice.tax_rate_percent, "10%"],
+    ["0", "0%"],
+    [null, "—"],
+  ]) {
+    const fields = rawRecordCalculations("ad_invoices", { ...invoice, tax_rate_percent: rate });
+    assert.deepEqual(pairs(fields), [["Tax rate", label]]);
+  }
   assert.equal(
     rawRecordSource("ad_invoices", invoice).some(({ field }) => field === "SelBox row"),
     false,
@@ -366,9 +373,9 @@ test("a report fee says whether SelBox's tax is inside it or added on top, and n
     tax_amount,
     currency,
   });
-  assert.equal(reportTaxNote(row("1100", "1000", "100")), "Tax included: 100 JPY");
-  assert.equal(reportTaxNote(row("1000", "1000", "100")), "Tax added: 100 JPY");
-  assert.equal(reportTaxNote(row("0.12", "0.12", "0.012", "AUD")), "Tax added: 0.012 AUD");
+  assert.equal(reportTaxNote(row("1100", "1000", "100")), "Tax included: 100");
+  assert.equal(reportTaxNote(row("1000", "1000", "100")), "Tax added: 100");
+  assert.equal(reportTaxNote(row("0.12", "0.12", "0.012", "AUD")), "Tax added: 0.012");
   // Exact decimals: trailing zeros and sub-cent digits compare as numbers, never rounded.
   assert.equal(reportTaxLabel(row("0.0123000", "0.0123", "0")), "Tax included");
   assert.equal(reportTaxLabel(row("-1.10", "-1", "-0.1")), "Tax included");

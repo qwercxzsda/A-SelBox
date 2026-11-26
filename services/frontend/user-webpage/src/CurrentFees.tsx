@@ -23,8 +23,8 @@ function CurrentFeesHelp({ administrator }: { administrator: boolean }) {
   return (
     <>
       <p>
-        Review each SKU's company and marketplace fee periods. Select a SKU to view its
-        transactions.
+        Review each SKU's company and marketplace fee periods. Select a row to open Fee details. Use
+        the SKU link there to view transactions.
       </p>
       <p>
         {administrator
@@ -57,7 +57,8 @@ export function CurrentFees({
   updating: boolean;
 } & ViewStateProps<FeeViewState>) {
   const administrator = identity.account.access_role === "administrator";
-  const { drafts, reviewing } = viewState;
+  const { drafts } = viewState;
+  const reviewing = viewState.reviewing && drafts.length > 0;
   const { configuration, save, isSaving, reloadSaved } = controller;
   const { savedNotice, refreshFailed } = viewState;
   const companies = useMemo(() => companyNames(identity.companies), [identity.companies]);
@@ -203,14 +204,7 @@ export function CurrentFees({
           isReloading={configuration.isFetching}
           onReloadSaved={() => void reloadSaved()}
           onSave={() => {
-            save.mutate(
-              { changes: structuredClone(drafts), memo: viewState.memo },
-              {
-                onSettled: () => {
-                  setReviewing(false);
-                },
-              },
-            );
+            save.mutate({ changes: structuredClone(drafts), memo: viewState.memo });
           }}
           onEdit={editSku}
           onDiscard={feeEditor.discardDraft}

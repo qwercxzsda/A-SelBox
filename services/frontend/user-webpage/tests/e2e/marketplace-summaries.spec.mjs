@@ -250,7 +250,7 @@ test("all three cards follow the marketplace filter including selected markets w
 });
 
 for (const width of [390, 1440]) {
-  test(`all three cards grow with selected marketplaces without vertical scrolling at ${width}px`, async ({
+  test(`all three cards keep inactive marketplaces compact without vertical scrolling at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 1000 });
@@ -276,7 +276,7 @@ for (const width of [390, 1440]) {
             .setChecked(selected.includes(market));
       }
       await menu.getByRole("button", { name: "Close options", exact: true }).click();
-      for (const title of titles)
+      for (const title of titles.slice(0, 2))
         await expect(summaryTable(page, title).locator("tbody[data-marketplace]")).toHaveCount(
           selected.length || marketplaces.length,
         );
@@ -285,12 +285,11 @@ for (const width of [390, 1440]) {
       ).toHaveAttribute("aria-busy", "false");
       return Promise.all(cards.map((card) => card.boundingBox()));
     };
-    const one = await setMarkets(["Amazon.com"]);
+    await setMarkets(["Amazon.com"]);
     const two = await setMarkets(["Amazon.com", "Amazon.co.jp"]);
     const all = await setMarkets([]);
     for (let index = 0; index < cards.length; index++) {
-      expect(two[index].height).toBeGreaterThan(one[index].height + 10);
-      expect(all[index].height).toBeGreaterThan(two[index].height + 100);
+      expect(all[index].height).toBeCloseTo(two[index].height, 0);
       const dimensions = await cards[index].evaluate((element) => ({
         clientHeight: element.clientHeight,
         scrollHeight: element.scrollHeight,

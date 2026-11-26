@@ -1,3 +1,4 @@
+import { expectDrawerTableFit } from "./drawer-table-layout.mjs";
 import { expect, test } from "./accessibility-fixture.mjs";
 import { openSourceLookup, sourceDetail } from "./financial-source-fixtures.mjs";
 
@@ -12,6 +13,7 @@ for (const width of [390, 1280]) {
         });
       },
     });
+    await expectDrawerTableFit(table);
     await page
       .getByRole("button", { name: /^Next matches/ })
       .last()
@@ -38,9 +40,7 @@ test("long exact transaction identifiers remain contained on a phone", async ({
   await expect(
     lookup.getByRole("button", { name: "Close find transaction", exact: true }),
   ).toBeInViewport();
-  await expect(
-    lookup.getByRole("button", { name: "Find transaction", exact: true }),
-  ).toBeInViewport();
+  await expect(lookup.getByRole("button", { name: "Find", exact: true })).toBeInViewport();
   expect(await lookup.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   const summary = lookup.locator(".detail-drawer-context");
   await expect(summary).toContainText(nativeId);
@@ -58,7 +58,7 @@ test("long exact transaction identifiers remain contained on a phone", async ({
 test("a long SKU stays inside its source detail panel", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 800 });
   const sku = "EXACT-SKU-" + "X".repeat(230);
-  const { opener } = await openSourceLookup(page, {
+  const { opener, fixture } = await openSourceLookup(page, {
     configure: (state) => {
       state.rows[0].sku = sku;
     },
@@ -71,4 +71,8 @@ test("a long SKU stays inside its source detail panel", async ({ page }, testInf
     path: testInfo.outputPath("source-detail-long-sku-phone.png"),
     animations: "disabled",
   });
+  await drawer.getByRole("button", { name: `Show transactions for ${sku}` }).click();
+  await expect
+    .poll(() => fixture.requests.findLast((row) => row.dataset === "live")?.args.p_filter)
+    .toMatchObject({ skus: [sku] });
 });

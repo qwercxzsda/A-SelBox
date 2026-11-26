@@ -191,6 +191,9 @@ test("one keyboard stop explores clipped weeks and opens the exact selected peri
   await tabStop.focus();
   await page.keyboard.press("Home");
   await expect(chartPeriodSelect(chart, "week")).toHaveValue("2026-11-02");
+  const otherWeek = chart.locator('.amount-trend-period[data-period="2026-11-09"]');
+  await otherWeek.hover({ position: { x: 1, y: 1 } });
+  await expect(chartPeriodSelect(chart, "week")).toHaveValue("2026-11-02");
   await expect(chart.locator(".amount-trend-period[data-inspected]")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(chartPeriodSelect(chart, "week")).toHaveValue("2026-11-09");

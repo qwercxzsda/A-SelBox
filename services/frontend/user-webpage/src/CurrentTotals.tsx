@@ -1,7 +1,8 @@
+import { activeMarketplaceCount } from "./summary-marketplaces.ts";
+import { EmptyState } from "./EmptyState.tsx";
 import type { MarketplaceSummary, OpenSummaryBreakdown, SummaryState } from "./summary-types.ts";
 import { Title } from "@mantine/core";
 import { useState, type CSSProperties, type ReactNode } from "react";
-import type { SummaryFilter } from "./SummaryFilters.tsx";
 import { AlertTable } from "./AlertTable.tsx";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { MarketplaceTotalsTable } from "./MarketplaceTotalsTable.tsx";
@@ -47,18 +48,21 @@ function failureDetail(failures: TotalsFailure[]): ReactNode {
 interface CurrentTotalsProps {
   groups: MarketplaceSummary[];
   states: Record<TotalsPeriod, SummaryState>;
+  latestDate: string | null;
   dateRange: DateRange;
   loading: boolean;
   onRetry: () => void | Promise<void>;
   onDatesChange: (range: DateRange) => void;
   onOpenBreakdown: OpenSummaryBreakdown;
-  appliedFilters: SummaryFilter[];
+  appliedFilters: ReactNode;
   controls: ReactNode;
+  onShowFilters: () => void;
 }
 
 export function CurrentTotals({
   groups,
   states,
+  latestDate,
   dateRange,
   loading,
   onRetry,
@@ -66,8 +70,16 @@ export function CurrentTotals({
   onOpenBreakdown,
   appliedFilters,
   controls,
+  onShowFilters,
 }: CurrentTotalsProps) {
   const [choosingDates, setChoosingDates] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const complete = TOTALS_PERIODS.every(
+    (period) => !states[period].pending && !states[period].error,
+  );
+  const activeCount = complete ? activeMarketplaceCount(groups) : groups.length;
+  const inactiveCount = groups.length - activeCount;
+  const rows = groups.length - (expanded ? 0 : inactiveCount) + Number(inactiveCount > 0);
   const failures = TOTALS_PERIODS.flatMap((period) => {
     const cause = states[period].error;
     return cause === null ? [] : [{ period: TOTALS_PERIOD_LABELS[period], cause }];
@@ -80,6 +92,7 @@ export function CurrentTotals({
         count={groups.length}
         loading={loading}
         controls={controls}
+        onShowFilters={onShowFilters}
         appliedFilters={appliedFilters}
         help={
           <>
@@ -110,8 +123,8 @@ export function CurrentTotals({
         className="totals-cards-grid"
         style={
           {
-            "--totals-card-rows": groups.length + 2,
-            "--totals-table-rows": groups.length + 1,
+            "--totals-card-rows": rows + 2,
+            "--totals-table-rows": rows + 1,
           } as CSSProperties
         }
       >
@@ -136,12 +149,22 @@ export function CurrentTotals({
                   }}
                 />
               </div>
-              <MarketplaceTotalsTable {...{ groups, period, state, onOpenBreakdown }} />
+              {period === "selected" && !state.definition ? (
+                <EmptyState title="Choose dates to see totals" />
+              ) : (
+                <MarketplaceTotalsTable
+                  {...{ groups, period, state, onOpenBreakdown, activeCount, expanded }}
+                  onToggle={() => {
+                    setExpanded((open) => !open);
+                  }}
+                />
+              )}
             </article>
           );
         })}
       </div>
       <SummaryDatePicker
+        latestDate={latestDate}
         opened={choosingDates}
         onClose={() => {
           setChoosingDates(false);

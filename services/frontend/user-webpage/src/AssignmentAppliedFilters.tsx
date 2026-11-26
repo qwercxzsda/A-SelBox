@@ -31,7 +31,7 @@ export function AssignmentAppliedFilters({
       }}
       chips={[
         ...selectionChips(
-          "Source",
+          "Kind",
           kinds,
           (kind) => ASSIGNMENT_KIND_LABELS[kind],
           (kinds) => ({ kinds }),

@@ -25,6 +25,11 @@ export type ColumnMenuFilter =
       onChange: (values: string[]) => void;
     };
 
+/** A column label after another word: "Marketplace" becomes "marketplace", "SKU" stays "SKU". */
+function withinSentence(label: string): string {
+  return label.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());
+}
+
 export function OptionSearch({
   inputRef,
   label,
@@ -48,7 +53,7 @@ export function OptionSearch({
   return (
     <SearchInput
       inputRef={inputRef}
-      aria-label={`Search ${label.toLowerCase()}`}
+      aria-label={`Search ${withinSentence(label)}`}
       placeholder={placeholder}
       data-autofocus
       value={search}
@@ -131,7 +136,7 @@ export function SelectionFilter({
             filter.onChange([]);
           }}
         >
-          Clear {label.toLowerCase()}
+          Clear {withinSentence(label)}
         </Button>
       </Group>
       <div className="column-menu-options">

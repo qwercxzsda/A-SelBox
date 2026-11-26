@@ -30,7 +30,13 @@ export function PayoutReportRow({
   scopeKey: string;
   label: string;
   children?: ReactNode;
-  history?: { expanded: boolean; updating: boolean; rowSpan: number; onToggle: () => void };
+  history?: {
+    expanded: boolean;
+    updating: boolean;
+    disabled: boolean;
+    rowSpan: number;
+    onToggle: () => void;
+  };
 }) {
   const latest = history !== undefined;
   return (
@@ -53,19 +59,18 @@ export function PayoutReportRow({
             key={column.key}
             data-column={column.key}
             rowSpan={sharedContext ? history?.rowSpan : undefined}
-            className={
-              sharedContext ? "payout-scope-cell" : column.align === "right" ? "numeric" : undefined
-            }
+            data-kind={column.kind}
+            className={sharedContext ? "payout-scope-cell" : undefined}
           >
             {column.key === "created_at" ? (
               <div className="payout-report-updated">
+                <TableCellValue column={column} row={row} companies={companies} />
                 <StatusBadge
                   tone={latest ? "success" : "neutral"}
                   title={latest ? "Newest saved version" : undefined}
                 >
                   {latest ? "Latest" : "Previous"}
                 </StatusBadge>
-                <TableCellValue column={column} row={row} companies={companies} />
               </div>
             ) : column.key === "marketplace_name" ? (
               <div className="payout-report-scope">
@@ -73,6 +78,7 @@ export function PayoutReportRow({
                 {history ? (
                   <Group gap="xs">
                     <TableDisclosure
+                      disabled={history.disabled}
                       expanded={history.expanded}
                       subject="versions"
                       context={label}

@@ -1,0 +1,89 @@
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .dataset-tabs [role="tablist"],
+  .topbar .session-panel,
+  .table-toolbar,
+  .financial-review-scope,
+  .detail-pagination,
+  nav,
+  [role="toolbar"],
+  .workspace-header-actions,
+  .transaction-summary-views,
+  .mantine-Drawer-overlay,
+  .detail-drawer-actions,
+  .editing-drawer-actions,
+  .column-menu-indicators,
+  .table-disclosure,
+  .type-breakdown-chevron,
+  .ui-disclosure-chevron,
+  .help-trigger,
+  .totals-filter-jump,
+  .ui-icon-button,
+  .ui-close-button,
+  .mantine-Drawer-content[data-hidden],
+  .mantine-Drawer-content [aria-label="Amount records"],
+  body:has(.mantine-Drawer-content:not([data-hidden]))
+    > :not(:has(.mantine-Drawer-content:not([data-hidden]))) {
+    display: none !important;
+  }
+
+  .mantine-Drawer-root,
+  .mantine-Drawer-inner,
+  .mantine-Drawer-content,
+  .mantine-Drawer-body,
+  .editing-drawer-details,
+  .editing-drawer-layout,
+  .editing-drawer-scroll {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    box-shadow: none !important;
+  }
+
+  .table-horizontal-scroll,
+  .detail-table-scroll,
+  .table-card {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  .table-card table,
+  .detail-table-scroll table {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .table-card :is(th, td),
+  .detail-table-scroll :is(th, td) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-drawer-header,
+  .detail-section-header {
+    position: static !important;
+  }
+
+  .mantine-Drawer-content
+    button:not(
+      .detail-section-toggle,
+      .type-breakdown-control,
+      .ui-text-action,
+      .ui-link,
+      .column-menu-trigger
+    ),
+  .mantine-Drawer-content :is(input, select, textarea),
+  .column-menu-dropdown,
+  .mantine-Popover-dropdown {
+    display: none !important;
+  }
+}

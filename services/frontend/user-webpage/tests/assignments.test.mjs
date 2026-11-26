@@ -5,6 +5,7 @@ import { decodeReferenceAssignments } from "../src/api/assignment-codec.ts";
 import { DEFAULT_ASSIGNMENT_MEMO } from "../src/api/assignments.ts";
 import {
   assignmentContext,
+  assignmentHasEdits,
   assignmentStatus,
   decodeAssignmentList,
   filterAssignments,
@@ -27,6 +28,7 @@ function adminItem(overrides = {}) {
     seller_namespace: "us-seller",
     amazon_scope: "NA",
     native_id: "campaign-42",
+    name: null,
     marketplace_names: ["Amazon.com"],
     company_id: COMPANY_ID,
     key_id: KEY_ID,
@@ -73,7 +75,7 @@ test("the complete list is one POST and decodes administrator and member items",
     products: [],
   });
   const items = await jsonClient(
-    { items: [adminItem(), unassigned] },
+    { items: [adminItem({ name: "  " }), unassigned] },
     requests,
   ).fetchReferenceAssignments("access", "administrator");
   assert.equal(requests[0].url.pathname, "/rest/v1/rpc/reference_assignments");
@@ -84,6 +86,7 @@ test("the complete list is one POST and decodes administrator and member items",
     sellerNamespace: "us-seller",
     amazonScope: "NA",
     nativeId: "campaign-42",
+    name: null,
     marketplaceNames: ["Amazon.com"],
     companyId: COMPANY_ID,
     keyId: KEY_ID,
@@ -133,6 +136,8 @@ test("unknown codes, marketplaces and inconsistent items are rejected", async ()
       /Invalid product hint/,
     ],
     // A renamed or dropped field is contract drift, never a null value.
+    [without(adminItem(), "name"), /missing name/],
+    [adminItem({ name: 42 }), /Invalid assignment name/],
     [without(adminItem(), "key_id"), /missing key_id/],
     [without(adminItem(), "current_version_id"), /missing current_version_id/],
     [without(adminItem(), "company_id"), /missing company_id/],
@@ -264,25 +269,34 @@ test("a blank reason saves the default memo with the expected version", async ()
   );
 });
 
-test("an editor draft keeps the version it started from; a draft without one is dropped", () => {
+test("an editor draft keeps the version and company it started from; a draft without them is dropped", () => {
   const [row] = decodeReferenceAssignments({ items: [adminItem()] }, "administrator");
   const draft = newEditorDraft(row);
   assert.equal(draft.expectedVersionId, VERSION_ID);
+  assert.equal(assignmentHasEdits(draft), false);
+  assert.equal(assignmentHasEdits({ ...draft, memo: "Reason only" }), true);
+  assert.equal(assignmentHasEdits({ ...draft, companyId: OTHER_COMPANY_ID }), true);
   const saved = (editor) =>
     decodeAssignmentList({ selected: draft.key, editor: { ...draft, ...editor } }).editor;
   assert.deepEqual(saved({}), draft);
+  const memo = "x".repeat(10000);
+  assert.equal(saved({ memo }).memo, memo);
+  assert.equal(saved({ memo: memo + "x" }).memo, "");
   assert.deepEqual(saved({ expectedVersionId: null }), { ...draft, expectedVersionId: null });
-  for (const expectedVersionId of [undefined, "", "v1", 42])
-    assert.equal(saved({ expectedVersionId }), null);
+  for (const invalid of [undefined, "", "v1", 42]) {
+    assert.equal(saved({ expectedVersionId: invalid }), null);
+    assert.equal(saved({ initialCompanyId: invalid }), null);
+  }
 });
 
-test("search, filters and the next unassigned ID follow the reference ID order", () => {
+test("search, filters and the next assignment follow name, kind and ID order", () => {
   const rows = decodeReferenceAssignments(
     {
       items: [
         adminItem({ native_id: "b-promo", kind: "PROMOTION", marketplace_names: ["Amazon.de"] }),
         adminItem({
           native_id: "a-shipment",
+          name: "Restock",
           kind: "SHIPMENT",
           marketplace_names: ["Amazon.com", "Amazon.de"],
           company_id: null,
@@ -300,16 +314,26 @@ test("search, filters and the next unassigned ID follow the reference ID order",
   const view = (patch = {}) => ({ ...decodeAssignmentList(null), ...patch });
   const keys = (state, names = companies) =>
     filterAssignments(rows, state, names).map((row) => row.nativeId);
-  assert.deepEqual(keys(view()), ["a-shipment", "b-promo", "c-campaign"]);
+  assert.deepEqual(keys(view({ search: "RESTOCK" }), null), ["a-shipment"]);
+  assert.deepEqual(keys(view()), ["c-campaign", "b-promo", "a-shipment"]);
   assert.deepEqual(keys(view({ search: "SOUTH" })), ["c-campaign"]);
   assert.deepEqual(keys(view({ search: "south" }), null), []);
-  assert.deepEqual(keys(view({ marketplaces: ["Amazon.de"] })), ["a-shipment", "b-promo"]);
+  assert.deepEqual(keys(view({ marketplaces: ["Amazon.de"] })), ["b-promo", "a-shipment"]);
   assert.deepEqual(keys(view({ companyIds: [null] })), ["a-shipment"]);
   assert.deepEqual(keys(view({ statuses: ["saved"], kinds: ["CAMPAIGN"] })), ["c-campaign"]);
+  const repeated = [
+    { ...rows[0], name: "LAUNCH", nativeId: "c" },
+    { ...rows[0], name: "Launch", nativeId: "b" },
+    { ...rows[2], name: "launch", nativeId: "z" },
+    { ...rows[0], name: "April", nativeId: "y" },
+  ];
+  assert.deepEqual(
+    filterAssignments(repeated, view(), null).map((row) => row.nativeId),
+    ["y", "z", "b", "c"],
+  );
   assert.equal(nextUnassigned(rows)?.nativeId, "a-shipment");
-  // The drawer context leads with the ID, like every other drawer.
   assert.equal(assignmentContext(rows[0]), "b-promo · Promotion · Amazon.de");
-  assert.equal(assignmentContext(rows[1]), "a-shipment · Shipment · 2 marketplaces");
+  assert.equal(assignmentContext(rows[1]), "Restock · Inbound shipment · 2 marketplaces");
   assert.equal(assignmentContext({ ...rows[2], marketplaceNames: [] }), "c-campaign · Campaign");
 });
 
@@ -328,6 +352,7 @@ test("the list state round trips through the URL while the unsaved editor stays 
     editor: {
       key: selected,
       companyId: COMPANY_ID,
+      initialCompanyId: null,
       memo: "secret-draft",
       expectedVersionId: VERSION_ID,
     },

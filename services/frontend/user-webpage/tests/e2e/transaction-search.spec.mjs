@@ -6,7 +6,7 @@ import { openWorkspaceTab } from "./raw-data-fixtures.mjs";
 
 const DATASET_NO_MATCH = {
   live: "No matching transactions",
-  finances: "No matching Finances transactions",
+  finances: "No matching Finances breakdowns",
 };
 
 for (const [dataset, tab] of [
@@ -114,7 +114,10 @@ test("search combines SKU and displayed Type matches with OR before applying col
   await menu.getByRole("button", { name: "Close options", exact: true }).click();
   await expect(table.getByRole("row")).toHaveCount(2);
   expect(fixture.requests.at(-1).args.p_filter.skus).toEqual(["FEE-UNREGISTERED-001"]);
-  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await page
+    .locator(".table-status-row")
+    .getByRole("button", { name: "Clear filters", exact: true })
+    .click();
   await page.getByLabel("Search", { exact: true }).fill("storage fee");
   await expect(table.getByRole("row")).toHaveCount(2);
   await expect(table.getByRole("cell", { name: "STORAGE-001", exact: true })).toBeVisible();

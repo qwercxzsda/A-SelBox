@@ -24,7 +24,7 @@
 }
 
 .column-menu-indicators svg {
-  width: 13px;
+  width: 16px;
   height: 13px;
   fill: none;
   stroke: currentColor;
@@ -33,7 +33,11 @@
 }
 
 .column-menu-count {
-  min-width: 16px;
+  width: 16px;
+  display: inline-grid;
+  place-content: center;
+  height: 13px;
+  line-height: 13px;
   border-radius: 8px;
   background: var(--ui-accent-soft);
   padding-inline: 3px;

@@ -2,6 +2,7 @@ import type { CanonicalRow, RawReportKey } from "./api/types.ts";
 import { invoiceStatusLabel, regionLabel } from "./amazon-codes.ts";
 import {
   compareDecimals,
+  formatExactAmount,
   formatExactDecimal,
   formatExactMoney,
   isDecimal,
@@ -26,10 +27,10 @@ export function reportTaxLabel(row: CanonicalRow): "Tax included" | "Tax added" 
   throw new Error(`Report fee ${fee} is neither base ${base} plus tax ${tax} nor the base alone`);
 }
 
-/** The line beneath a report fee: "Tax included: 5 JPY". */
+/** The line beneath a report fee: "Tax included: 5". */
 export function reportTaxNote(row: CanonicalRow): string | null {
   const label = reportTaxLabel(row);
-  return label && `${label}: ${formatExactMoney(row.tax_amount ?? null, row.currency ?? null)}`;
+  return label && `${label}: ${formatExactAmount(row.tax_amount ?? null, row.currency ?? null)}`;
 }
 
 /**

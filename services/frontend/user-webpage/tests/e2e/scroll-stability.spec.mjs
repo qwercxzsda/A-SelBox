@@ -238,8 +238,13 @@ const TABS = [
       });
     },
     filter: marketplaceFilter,
-    month: { column: "Snapshot month", label: "Snapshot month", value: "2026-04", rows: 25 },
-    sort: { column: "Snapshot month", option: "Oldest first" },
+    month: {
+      column: "Snapshot month (UTC)",
+      label: "Snapshot month (UTC)",
+      value: "2026-04",
+      rows: 25,
+    },
+    sort: { column: "Snapshot month (UTC)", option: "Oldest first" },
     search: { text: "X000000107", rows: 11 },
   },
   {
@@ -281,8 +286,10 @@ async function openTab(page, config, viewport) {
   return { list, held };
 }
 
-const appliedFilters = (page) => page.getByRole("group", { name: /^Applied .* filters$/ });
-const clearFilters = (page) => page.getByRole("button", { name: "Clear filters", exact: true });
+const appliedFilters = (page) =>
+  page.locator(".table-status-row").getByRole("group", { name: /^Applied .* filters$/ });
+const clearFilters = (page) =>
+  page.locator(".table-status-row").getByRole("button", { name: "Clear filters", exact: true });
 
 async function closeMenu(page, menu) {
   await page.keyboard.press("Escape");

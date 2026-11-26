@@ -1,5 +1,5 @@
 import { VisuallyHidden } from "@mantine/core";
-import { useId, type KeyboardEvent } from "react";
+import { useId, type KeyboardEvent, type PointerEvent } from "react";
 import { chartPercentage } from "./amount-trend-format.ts";
 import type { AmountTrendPoint, AmountTrendSeries } from "./AmountTrendPlot.tsx";
 
@@ -24,6 +24,13 @@ export function AmountTrendPeriod({
 }) {
   const descriptionId = useId();
   const colors = new Map(series.map((entry) => [entry.id, entry.color]));
+  function inspectOnHover(event: PointerEvent<HTMLButtonElement>) {
+    if (
+      event.pointerType !== "touch" &&
+      !event.currentTarget.closest(".amount-trend-plot:focus-within")
+    )
+      onInspect(point.id);
+  }
   return (
     <>
       <button
@@ -43,9 +50,7 @@ export function AmountTrendPeriod({
         onFocus={() => {
           onInspect(point.id);
         }}
-        onPointerMove={(event) => {
-          if (event.pointerType !== "touch") onInspect(point.id);
-        }}
+        onPointerMove={inspectOnHover}
         onClick={(event) => {
           event.currentTarget.focus({ preventScroll: true });
           onSelect(point.id);
@@ -112,9 +117,7 @@ export function AmountTrendPeriod({
             onFocus={() => {
               onInspect(point.id);
             }}
-            onPointerMove={(event) => {
-              if (event.pointerType !== "touch") onInspect(point.id);
-            }}
+            onPointerMove={inspectOnHover}
             onClick={() => {
               onSelectSegment(point.id, segment.familyId);
             }}

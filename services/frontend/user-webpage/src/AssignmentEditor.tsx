@@ -1,11 +1,18 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useImperativeHandle, useRef, type RefObject } from "react";
 import { Alert, Button, Fieldset, Group, Stack, Text, Textarea } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ProductOwnership } from "./AssignmentDetails.tsx";
+import { useDiscardConfirmation } from "./DiscardConfirmation.tsx";
 import { ApiError } from "./api/transport.ts";
 import { apiClient } from "./api/client.ts";
 import type { Assignment } from "./api/assignment-types.ts";
 import type { Identity } from "./auth-session.ts";
-import { newEditorDraft, type AssignmentEditorDraft } from "./assignments-view.ts";
+import {
+  assignmentLabel,
+  assignmentHasEdits,
+  newEditorDraft,
+  type AssignmentEditorDraft,
+} from "./assignments-view.ts";
 import { CompanyField } from "./CompanyField.tsx";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { saveError } from "./save-error.ts";
@@ -24,6 +31,11 @@ export function AssignmentEditor({
   row,
   draft,
   identity,
+  closeEditor,
+  companies,
+  onShowTransactions,
+  saving,
+  onClose,
   onDraftChange,
   onCancel,
   onAddCompany,
@@ -32,6 +44,11 @@ export function AssignmentEditor({
   row: Assignment;
   draft: AssignmentEditorDraft;
   identity: Identity;
+  closeEditor: RefObject<(() => void) | null>;
+  companies: Map<string, string>;
+  onShowTransactions: (sku: string) => void;
+  saving: boolean;
+  onClose: () => void;
   onDraftChange: (draft: AssignmentEditorDraft) => void;
   onCancel: () => void;
   onAddCompany: () => void;
@@ -44,6 +61,7 @@ export function AssignmentEditor({
     form.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
   }, []);
   const save = useMutation({
+    mutationKey: ["assignment-save", draft.key],
     mutationFn: () =>
       apiClient().setReferenceAssignment(identity.session.access_token, row, {
         companyId: draft.companyId,
@@ -56,12 +74,27 @@ export function AssignmentEditor({
       await client.invalidateQueries({
         predicate: (query) => queryWorkspaceAreas(query.queryKey).includes("fees"),
       });
-      onSaved(draft.companyId);
     },
   });
   // Another administrator saved since editing started: saving now would overwrite that change.
   const stale = draft.expectedVersionId !== row.versionId;
   const changed = draft.companyId !== row.companyId;
+  const dirty = assignmentHasEdits(draft);
+  const { ask, confirmation } = useDiscardConfirmation();
+  function requestClose(close: () => void) {
+    if (dirty) ask(`Discard edits for ${assignmentLabel(row)}?`, "Discard", close);
+    else close();
+  }
+  useImperativeHandle(closeEditor, () => () => {
+    requestClose(onClose);
+  });
+  function loadLatest() {
+    save.reset();
+    onDraftChange(newEditorDraft(row));
+    requestAnimationFrame(() => {
+      form.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    });
+  }
   const suggested =
     row.companyId === null &&
     draft.companyId !== null &&
@@ -72,11 +105,16 @@ export function AssignmentEditor({
       className="editing-drawer-layout drawer-panel-enter"
       onSubmit={(event) => {
         event.preventDefault();
-        if (changed && !stale) save.mutate();
+        if (changed && !stale && !saving && !confirmation)
+          save.mutate(undefined, {
+            onSuccess: () => {
+              onSaved(draft.companyId);
+            },
+          });
       }}
     >
       <div className="editing-drawer-scroll">
-        <Fieldset variant="unstyled" m={0} disabled={save.isPending}>
+        <Fieldset variant="unstyled" m={0} disabled={saving}>
           <Stack gap="md" className="assignment-details">
             {stale ? (
               <Alert color="orange" role="alert" title="Assignment changed elsewhere">
@@ -88,12 +126,9 @@ export function AssignmentEditor({
                     variant="subtle"
                     size="compact-sm"
                     onClick={() => {
-                      save.reset();
-                      onDraftChange(newEditorDraft(row));
-                      // The alert and its button leave; continue at the company.
-                      requestAnimationFrame(() => {
-                        form.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-                      });
+                      if (dirty)
+                        ask(`Replace edits for ${assignmentLabel(row)}?`, "Replace", loadLatest);
+                      else loadLatest();
                     }}
                   >
                     Load latest
@@ -125,6 +160,7 @@ export function AssignmentEditor({
             </Stack>
             <Textarea
               label="Reason (optional)"
+              maxLength={10000}
               autosize
               minRows={2}
               value={draft.memo}
@@ -136,13 +172,33 @@ export function AssignmentEditor({
               <ErrorAlert mb={0} {...assignmentSaveError(save.error)} />
             ) : null}
           </Stack>
+          <ProductOwnership
+            row={row}
+            companies={companies}
+            onShowTransactions={(sku) => {
+              requestClose(() => {
+                onShowTransactions(sku);
+              });
+            }}
+          />
         </Fieldset>
       </div>
+      {confirmation}
       <Group justify="space-between" className="editing-drawer-actions">
-        <Button variant="default" disabled={save.isPending} onClick={onCancel}>
+        <Button
+          variant="default"
+          disabled={saving}
+          onClick={() => {
+            requestClose(onCancel);
+          }}
+        >
           Cancel
         </Button>
-        <Button type="submit" disabled={!changed || stale} loading={save.isPending}>
+        <Button
+          type="submit"
+          disabled={!changed || stale || Boolean(confirmation)}
+          loading={saving}
+        >
           Save
         </Button>
       </Group>

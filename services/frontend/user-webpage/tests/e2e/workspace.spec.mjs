@@ -1,3 +1,4 @@
+import { sourceDetail, sourceRoutes, versionId } from "./financial-source-fixtures.mjs";
 import { liveRow, skuAssignments } from "./api-fixtures.mjs";
 import { expect, test } from "@playwright/test";
 import {
@@ -28,6 +29,7 @@ for (const activation of ["click", "Enter", "Space"]) {
 
     const details = page.getByRole("dialog", { name: "Transaction details" });
     await expect(details).toBeVisible();
+    await expect(details.getByRole("button", { name: "Source record" })).toHaveCount(0);
     await expect(details.locator(".detail-drawer-context")).toContainText("ALPHA-002");
     await expect(details.getByText("2.12 USD", { exact: true })).toBeVisible();
     if (activation === "click") await captureResponsiveReview(page, testInfo, "drawer", false);
@@ -227,3 +229,28 @@ for (const status of [401, 403]) {
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
 }
+
+test("an administrator opens the transaction’s exact Finances version", async ({ page }) => {
+  const fixture = await mockSupabase(page);
+  fixture.roles["member-a"] = "administrator";
+  const source = await sourceRoutes(page);
+  const rowId = source.rows[0].id;
+  fixture.liveRows = [
+    { ...liveRow("ALPHA", 1), source_row_id: rowId, source_version_id: versionId },
+  ];
+  await signIn(page);
+  await rowWithSku(page, "ALPHA-001").click();
+  const action = page.getByRole("button", { name: "Source record", exact: true });
+  await action.click();
+  await expect(sourceDetail(page)).toContainText("RETAINED-00");
+  expect(
+    fixture.events.some(({ endpoint }) => endpoint.endsWith("/financial_document_charges")),
+  ).toBe(false);
+  expect(source.requests.at(-1)).toEqual({
+    p_source: "FINANCES",
+    p_row_id: rowId,
+    p_version_id: versionId,
+  });
+  await sourceDetail(page).getByRole("button", { name: "Close finances record details" }).click();
+  await expect(action).toBeFocused();
+});

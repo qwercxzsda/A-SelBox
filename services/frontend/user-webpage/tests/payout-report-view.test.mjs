@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createPayoutHistoryState, decodePayoutHistoryState } from "../src/payout-report-view.ts";
+import {
+  createPayoutHistoryState,
+  decodePayoutHistoryState,
+  payoutAvailability,
+} from "../src/payout-report-view.ts";
 import {
   payoutMarketplaceLabel,
   payoutMarketplace,
@@ -100,4 +104,15 @@ test("published reports require an explicit valid marketplace, including genuine
   }
   assert.equal(payoutMarketplace({ marketplace_name: null }), null);
   assert.equal(payoutMarketplace({ marketplace_name: "Amazon.de" }), "Amazon.de");
+});
+
+test("eligible report months advance at midnight UTC on the first of the month", () => {
+  assert.equal(
+    payoutAvailability(new Date("2024-02-29T23:59:59Z")),
+    "Newest month: November 2023. December 2023 follows on 2024-03-01 UTC.",
+  );
+  assert.equal(
+    payoutAvailability(new Date("2024-02-29T23:00:00-01:00")),
+    "Newest month: December 2023. January 2024 follows on 2024-04-01 UTC.",
+  );
 });

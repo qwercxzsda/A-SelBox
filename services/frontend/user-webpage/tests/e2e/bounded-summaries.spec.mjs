@@ -2,6 +2,7 @@ import { applyDates } from "./table-actions.mjs";
 import { expect, test } from "@playwright/test";
 import { deferred, mockSupabase, signIn, waitForRequestSettled } from "./fixtures.mjs";
 import {
+  summaryCard,
   summaryBucket,
   summaryPeriods as periods,
   summaryAmount as amount,
@@ -41,7 +42,7 @@ test("date discovery gates automatic totals while an explicit selected range loa
   ).toBeVisible();
   expect(fixture.aggregateRequests).toHaveLength(0);
 
-  await expect(selected).toContainText("Choose dates");
+  await expect(summaryCard(page, "Selected dates")).toContainText("Choose dates to see totals");
 
   await applyDates(page, "2026-01-10", "2026-01-10");
 
@@ -157,13 +158,18 @@ test("an empty transaction dataset discovers no date and sends no automatic aggr
   const fixture = await mockSupabase(page);
   fixture.liveRows = [];
   await signIn(page);
-  const { day, month, selected } = periods(page);
+  const { day, month } = periods(page);
+  await summaryCard(page, "Last day")
+    .getByRole("button", { name: /without transactions$/ })
+    .click();
+  await expect(day).toBeVisible();
+  await expect(month).toBeVisible();
 
   await expect(day).toContainText("No transactions");
 
   await expect(month).toContainText("No transactions");
 
-  await expect(selected).toContainText("Choose dates");
+  await expect(summaryCard(page, "Selected dates")).toContainText("Choose dates to see totals");
   expect(fixture.latestRequests.length).toBeGreaterThan(0);
   expect(fixture.aggregateRequests).toHaveLength(0);
   expect(fixture.breakdownRequests).toHaveLength(0);

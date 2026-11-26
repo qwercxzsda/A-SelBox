@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import marketplaceOptions from "../src/generated/marketplaces.json" with { type: "json" };
-import { summaryMarketplaces, sortMarketplaceSummaries } from "../src/summary-marketplaces.ts";
+import {
+  activeMarketplaceCount,
+  summaryMarketplaces,
+  sortMarketplaceSummaries,
+} from "../src/summary-marketplaces.ts";
 
 test("default totals include all filter marketplaces without requiring data", () => {
   assert.deepEqual(summaryMarketplaces([]), [...marketplaceOptions].sort());
@@ -47,6 +51,7 @@ test("marketplaces sort by selected, monthly, then daily presence with inactive 
     summary("H-all", true, true, true),
   ]);
   const original = [...groups];
+  assert.equal(activeMarketplaceCount(groups), 7);
   assert.deepEqual(
     sortMarketplaceSummaries(groups).map((group) => group.marketplace),
     [
@@ -91,6 +96,7 @@ test("activity ties use names regardless of zero, negative, unknown amounts, cou
 test("empty periods do not invent activity and resolve to alphabetical ties", () => {
   const a = summary("Amazon.ca", false, false, false);
   const b = summary("Amazon.com", false, false, false);
+  assert.equal(activeMarketplaceCount([b, a]), 0);
   assert.deepEqual(
     sortMarketplaceSummaries([b, a]).map((group) => group.marketplace),
     ["Amazon.ca", "Amazon.com"],

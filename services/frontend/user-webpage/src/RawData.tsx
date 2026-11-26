@@ -8,7 +8,6 @@ import { FinanceDataset } from "./FinanceDataset.tsx";
 import type { LoadingState } from "./LoadingStatus.tsx";
 import { RAW_DATASETS, decodeRawDataset } from "./raw-data-view.ts";
 import { useHeightHold } from "./scroll-hold.ts";
-import { useWorkspacePreference } from "./use-workspace-preference.ts";
 import { DATASET_PRESENTATION } from "./view-model.ts";
 import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
 import { createDatasetViewState, type DatasetViewState } from "./workspace-view-state.ts";
@@ -17,6 +16,8 @@ type DatasetViewUpdate = (dataset: RawDatasetKey, update: SetStateAction<Dataset
 
 /** Amazon's own records, one sub-tab per source. Each sub-tab keeps its own list state. */
 export function RawData({
+  raw,
+  setRaw,
   identity,
   onRetry,
   updating,
@@ -25,6 +26,8 @@ export function RawData({
   onViewCorrect,
   onShowTransactions,
 }: {
+  raw: RawDatasetKey;
+  setRaw: (raw: RawDatasetKey) => void;
   identity: Identity;
   onRetry: () => Promise<void>;
   updating: boolean;
@@ -34,11 +37,6 @@ export function RawData({
   onViewCorrect: DatasetViewUpdate;
   onShowTransactions: (sku: string) => void;
 }) {
-  const [raw, setRaw] = useWorkspacePreference<RawDatasetKey>(
-    "raw-data:dataset",
-    () => "finances",
-    decodeRawDataset,
-  );
   const [status, setStatus] = useState<LoadingState>("loading");
   const panel = useRef<HTMLDivElement>(null);
   // A newly opened source loads in a shorter panel; the page keeps its place meanwhile.

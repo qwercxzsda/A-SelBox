@@ -13,6 +13,7 @@ import { saveError } from "./save-error.ts";
 interface MembershipOptions {
   accessToken: string;
   account: AppAccount;
+  userLabel: string;
   companies: Company[];
   onFeedbackChange: (feedback: MembershipFeedback | null) => void;
   observedSaveRef: RefObject<number | null>;
@@ -28,6 +29,7 @@ function isAccountQuery(query: Query): boolean {
 export function useCompanyMembership({
   accessToken,
   account,
+  userLabel,
   companies,
   onFeedbackChange,
   observedSaveRef,
@@ -47,6 +49,7 @@ export function useCompanyMembership({
   const [confirmRevocation, setConfirmRevocation] = useState(false);
   const mutation = useMutation({
     mutationKey,
+    meta: { userLabel },
     // Preserve a single immediate attempt; reconnecting must never replay a membership write.
     networkMode: "always",
     retry: false,

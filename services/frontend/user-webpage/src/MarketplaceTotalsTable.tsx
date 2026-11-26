@@ -1,6 +1,8 @@
-import { Skeleton, UnstyledButton, VisuallyHidden } from "@mantine/core";
+import { Fragment } from "react";
+import { Button, Skeleton, UnstyledButton, VisuallyHidden } from "@mantine/core";
 import type { MarketplaceCurrencyTotal } from "./api/types.ts";
 import { formatAmount, formatMoney } from "./decimal.ts";
+import { DisclosureChevron } from "./DisclosureChevron.tsx";
 import { missingFeeRateCount } from "./financial-amounts.ts";
 import { countLabel } from "./pagination.ts";
 import type { MarketplaceSummary, OpenSummaryBreakdown, SummaryState } from "./summary-types.ts";
@@ -76,15 +78,23 @@ function TotalRow({
 
 export function MarketplaceTotalsTable({
   groups,
+  activeCount,
+  expanded,
+  onToggle,
   period,
   state,
   onOpenBreakdown,
 }: {
   groups: MarketplaceSummary[];
+  activeCount: number;
+  expanded: boolean;
+  onToggle: () => void;
   period: TotalsPeriod;
   state: SummaryState;
   onOpenBreakdown: OpenSummaryBreakdown;
 }) {
+  const inactiveCount = groups.length - activeCount;
+  const inactiveLabel = `${String(inactiveCount)} ${inactiveCount === 1 ? "marketplace" : "marketplaces"} without transactions`;
   const title = TOTALS_PERIOD_LABELS[period];
   const definition = state.definition;
   return (
@@ -103,48 +113,64 @@ export function MarketplaceTotalsTable({
           </th>
         </tr>
       </thead>
-      {groups.map((group) => {
+      {groups.map((group, index) => {
         const totals = [...group[period]].sort((a, b) => a.currency.localeCompare(b.currency));
         return (
-          <tbody key={group.marketplace} data-marketplace={group.marketplace}>
-            <tr
-              aria-label={`${group.marketplace} totals`}
-              className={`totals-market-heading${totals.length === 0 ? " totals-empty-row" : ""}`}
-            >
-              <th scope="rowgroup" colSpan={4}>
-                <div className="totals-market-heading-content">
-                  <span className="totals-marketplace-name">{group.marketplace}</span>
-                  <span className="totals-marketplace-meta">
-                    {totals.length === 0 ? (
-                      state.pending ? (
-                        <Skeleton
-                          height={10}
-                          width={65}
-                          aria-label={`Loading ${group.marketplace} ${title.toLowerCase()} totals`}
-                        />
-                      ) : (
-                        <span className="totals-empty-value">
-                          {state.error
-                            ? "Unavailable"
-                            : period === "selected" && definition === null
-                              ? "Choose dates"
-                              : "No transactions"}
-                        </span>
-                      )
-                    ) : null}
-                  </span>
-                </div>
-              </th>
-            </tr>
-            {definition &&
-              totals.map((total) => (
-                <TotalRow
-                  key={total.currency}
-                  {...{ definition, title, total, onOpenBreakdown }}
-                  marketplace={group.marketplace}
-                />
-              ))}
-          </tbody>
+          <Fragment key={group.marketplace}>
+            {index === activeCount ? (
+              <tbody>
+                <tr className="totals-market-heading">
+                  <td colSpan={4}>
+                    <Button
+                      variant="subtle"
+                      size="compact-sm"
+                      className="ui-disclosure"
+                      aria-expanded={expanded}
+                      leftSection={<DisclosureChevron expanded={expanded} />}
+                      onClick={onToggle}
+                    >
+                      {inactiveLabel}
+                    </Button>
+                  </td>
+                </tr>
+              </tbody>
+            ) : null}
+            <tbody data-marketplace={group.marketplace} hidden={index >= activeCount && !expanded}>
+              <tr
+                aria-label={`${group.marketplace} totals`}
+                className={`totals-market-heading${totals.length === 0 ? " totals-empty-row" : ""}`}
+              >
+                <th scope="rowgroup" colSpan={4}>
+                  <div className="totals-market-heading-content">
+                    <span className="totals-marketplace-name">{group.marketplace}</span>
+                    <span className="totals-marketplace-meta">
+                      {totals.length === 0 ? (
+                        state.pending ? (
+                          <Skeleton
+                            height={10}
+                            width={65}
+                            aria-label={`Loading ${group.marketplace} ${title.toLowerCase()} totals`}
+                          />
+                        ) : (
+                          <span className="totals-empty-value">
+                            {state.error ? "Unavailable" : "No transactions"}
+                          </span>
+                        )
+                      ) : null}
+                    </span>
+                  </div>
+                </th>
+              </tr>
+              {definition &&
+                totals.map((total) => (
+                  <TotalRow
+                    key={total.currency}
+                    {...{ definition, title, total, onOpenBreakdown }}
+                    marketplace={group.marketplace}
+                  />
+                ))}
+            </tbody>
+          </Fragment>
         );
       })}
     </table>

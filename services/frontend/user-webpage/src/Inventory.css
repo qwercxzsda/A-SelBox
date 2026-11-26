@@ -1,31 +1,10 @@
+.inventory-source-date.stacked-cell-secondary {
+  margin-top: 4px;
+}
 .inventory-source-date {
+  display: block;
   max-width: 100%;
   overflow-wrap: anywhere;
-}
-.inventory-source-date[data-compact] {
-  white-space: nowrap;
-  overflow-wrap: normal;
-}
-.inventory-table {
-  min-width: 1150px;
-}
-.inventory-table[data-company-column] {
-  min-width: 1300px;
-}
-.inventory-table-card td {
-  white-space: normal;
-}
-.inventory-table [data-column="sku"] {
-  width: 220px;
-  min-width: 190px;
-}
-.inventory-table [data-column="company"] {
-  width: 160px;
-  overflow-wrap: anywhere;
-}
-.inventory-table [data-column="marketplace"] {
-  width: 145px;
-  white-space: nowrap;
 }
 .inventory-table dl {
   margin: 0;
@@ -46,26 +25,4 @@
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-}
-.inventory-action-label {
-  width: fit-content;
-  border-inline-start: 3px solid currentColor;
-  padding: 0.35rem 0.65rem;
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-surface-header);
-  color: var(--ui-text);
-  overflow-wrap: anywhere;
-}
-/* Recommendations share the status tones: replenishment danger, attention warning, listing info. */
-.inventory-action-label[data-tone="replenishment"] {
-  background: var(--ui-status-danger-bg);
-  color: var(--ui-status-danger-text);
-}
-.inventory-action-label[data-tone="attention"] {
-  background: var(--ui-status-warning-bg);
-  color: var(--ui-status-warning-text);
-}
-.inventory-action-label[data-tone="listing"] {
-  background: var(--ui-status-info-bg);
-  color: var(--ui-status-info-text);
 }

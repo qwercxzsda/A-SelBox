@@ -85,7 +85,9 @@ export function AmountBreakdown({
                 Total
               </Text>
               <HelpPopover label="Total help">
-                Amounts show 2 decimals. Totals use full precision, so rows may not add up exactly.
+                For amounts that belong to a company, company amount is reported amount plus service
+                fee. SelBox types and differences are reported but have no company amount. Amounts
+                show 2 decimals. Totals use full precision, so rows may not add up exactly.
                 {total.missingFeeCount > 0
                   ? " Company amount leaves out records without a fee rate; add the rates in Current fees."
                   : null}

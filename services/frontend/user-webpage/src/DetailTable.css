@@ -60,40 +60,12 @@
   width: 100%;
 }
 
-.record-metadata-table {
-  table-layout: fixed;
-}
-
-.record-metadata-table th:first-child {
-  width: 34%;
-}
-.detail-table tbody th {
-  font-weight: 500;
-  text-align: left;
-}
 .detail-table td {
   max-width: 240px;
-  overflow-wrap: anywhere;
-}
-.detail-table td[data-column="sku"],
-.detail-table td[data-kind="date"] {
-  font-weight: 500;
-}
-.detail-table td[data-column="company_amount"] {
-  font-weight: 700;
-}
-.detail-table [data-kind="number"],
-.detail-table [data-kind="amount"] {
-  text-align: right;
+  overflow-wrap: break-word;
 }
 .detail-table tr[aria-selected="true"] {
   background: var(--ui-accent-soft);
-}
-.detail-table td[data-kind="number"],
-.detail-table td[data-kind="amount"],
-.detail-table [data-kind="date"],
-.detail-table [data-nowrap="true"] {
-  white-space: nowrap;
 }
 .detail-data-message {
   padding: 14px 16px;

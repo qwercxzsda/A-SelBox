@@ -1,15 +1,17 @@
 import { Modal, Text } from "@mantine/core";
 import { DateFilter } from "./DateFilter.tsx";
-import type { DateRange } from "./summary-periods.ts";
+import { summaryDatePresets, type DateRange } from "./summary-periods.ts";
 
 export function SummaryDatePicker({
   opened,
   onClose,
+  latestDate,
   dateRange,
   onDatesChange,
 }: {
   opened: boolean;
   onClose: () => void;
+  latestDate: string | null;
   dateRange: DateRange;
   onDatesChange: (range: DateRange) => void;
 }) {
@@ -25,6 +27,7 @@ export function SummaryDatePicker({
         Also filters the transaction list. Dates are UTC.
       </Text>
       <DateFilter
+        presets={summaryDatePresets(latestDate)}
         filter={{
           kind: "date",
           from: dateRange.from,

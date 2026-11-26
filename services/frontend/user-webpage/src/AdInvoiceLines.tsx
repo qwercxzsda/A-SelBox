@@ -1,16 +1,26 @@
+import { ColumnValue } from "./column-kinds.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "@mantine/core";
 import type { CanonicalRow } from "./api/types.ts";
 import { apiClient } from "./api/client.ts";
 import { adProgramLabel, invoiceLineKindLabel } from "./amazon-codes.ts";
 import type { Identity } from "./auth-session.ts";
-import { formatExactAmount, sumExactDecimals } from "./decimal.ts";
+import { sumExactDecimals } from "./decimal.ts";
 import { type DetailColumn, DetailTable } from "./DetailTable.tsx";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { loadErrorDetail } from "./load-error.ts";
 
 function lineCell(row: CanonicalRow, column: DetailColumn, currency: string) {
-  if (column.kind === "amount") return formatExactAmount(row[column.key] ?? null, currency);
+  if (column.kind === "money")
+    return (
+      <ColumnValue
+        kind="money"
+        exact
+        showCurrency={false}
+        currency={currency}
+        value={row[column.key] ?? null}
+      />
+    );
   if (column.key === "line_kind")
     return invoiceLineKindLabel(row.line_kind ?? "", row.adjustment_kind ?? null);
   if (column.key === "ad_program" && row.ad_program) return adProgramLabel(row.ad_program);
@@ -22,8 +32,8 @@ function totalCell(total: CanonicalRow, column: DetailColumn, currency: string) 
     <strong>
       {column.key === "line_number"
         ? "Total"
-        : column.kind === "amount"
-          ? formatExactAmount(total[column.key] ?? null, currency)
+        : column.kind === "money"
+          ? lineCell(total, column, currency)
           : ""}
     </strong>
   );
@@ -31,14 +41,14 @@ function totalCell(total: CanonicalRow, column: DetailColumn, currency: string) 
 
 function lineColumns(currency: string): DetailColumn[] {
   return [
-    { key: "line_number", label: "Line", kind: "number" },
+    { key: "line_number", label: "Line", kind: "quantity" },
     { key: "line_kind", label: "Kind" },
-    { key: "campaign_id", label: "Campaign ID" },
-    { key: "campaign_name", label: "Campaign name" },
+    { key: "campaign_id", kind: "id", label: "Campaign ID" },
+    { key: "campaign_name", kind: "name", label: "Campaign name" },
     { key: "ad_program", label: "Ad program" },
-    { key: "cost_amount", label: `Cost (${currency})`, kind: "amount" },
+    { key: "cost_amount", label: `Cost (${currency})`, kind: "money" },
     // Amazon states tax only for the whole invoice; SelBox works out each line's share.
-    { key: "tax_amount", label: `Tax, calculated (${currency})`, kind: "amount" },
+    { key: "tax_amount", label: `Tax, calculated (${currency})`, kind: "money" },
   ];
 }
 
@@ -79,6 +89,12 @@ export function AdInvoiceLines({
         Loading lines…
       </Text>
     );
+  if (query.data.length === 0)
+    return (
+      <Text size="sm" c="dimmed" role="status">
+        No invoice lines
+      </Text>
+    );
   const total: CanonicalRow = {
     cost_amount: sumExactDecimals(query.data.map((line) => line.cost_amount)) ?? "0",
     tax_amount: sumExactDecimals(query.data.map((line) => line.tax_amount)) ?? "0",
@@ -89,8 +105,6 @@ export function AdInvoiceLines({
       columns={lineColumns(currency)}
       rows={[...query.data, total]}
       rowKey={(row) => row.id ?? "total"}
-      // Fits the record drawer; narrower screens scroll the table sideways.
-      minWidth={600}
       renderCell={(row, column) =>
         row === total ? totalCell(total, column, currency) : lineCell(row, column, currency)
       }

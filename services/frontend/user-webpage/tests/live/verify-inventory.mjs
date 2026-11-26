@@ -183,7 +183,7 @@ try {
     });
     stage = role + ":sku-filter";
     await inventoryRegion(page).getByRole("button", { name: "SKU", exact: true }).click();
-    const skuSearch = page.getByLabel("Search sku", { exact: true });
+    const skuSearch = page.getByLabel("Search SKU", { exact: true });
     if (await skuSearch.count()) await skuSearch.fill(account.sample.sku);
     await page.getByRole("checkbox", { name: account.sample.sku, exact: true }).check();
     await expect(inventoryRegion(page).locator(".inventory-sku")).toHaveText(

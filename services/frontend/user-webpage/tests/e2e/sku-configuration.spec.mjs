@@ -100,6 +100,8 @@ test("members see only their assigned settings and have no edit or save controls
     item("S1"),
     item("S2", { company_id: OTHER_COMPANY }),
   ]);
+  await expect(page.getByRole("columnheader", { name: /Status/ })).toHaveCount(0);
+  await expect(feeRow(page, "S1").getByText("Saved", { exact: true })).toHaveCount(0);
   await expect(feeRow(page, "S2")).toHaveCount(0);
   await feeRow(page, "S1").press("Enter");
   await expect(feeDetails(page).getByRole("cell", { name: "5%", exact: true })).toBeVisible();
@@ -163,16 +165,23 @@ test("conflicts keep drafts and require explicit review of the latest saved sett
     "Could not save the fees",
     "A SKU changed elsewhere. Refresh saved settings first.",
   );
+  await expect(
+    review(page).getByRole("alert").filter({ hasText: "Could not save the fees" }),
+  ).toBeFocused();
   fixture.skuConfigurationItems[0] = item("S1", {
     assignment_version_id: version(21),
     periods: [period("9")],
   });
   await page.getByRole("button", { name: "Refresh saved settings", exact: true }).click();
-  await openEditor(page);
+  await review(page).getByRole("button", { name: "Edit S1", exact: true }).click();
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("6");
   await editor(page)
     .getByRole("button", { name: "Load latest saved settings", exact: true })
     .click();
+  await expect(
+    editor(page).getByRole("button", { name: "Keep editing", exact: true }),
+  ).toBeFocused();
+  await editor(page).getByRole("button", { name: "Replace", exact: true }).click();
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("9");
   await editor(page).getByLabel("Fee rate 1 (%)", { exact: true }).fill("7");
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
@@ -198,6 +207,7 @@ test("an unconfirmed save blocks re-saving across tab navigation until saved dat
     "Could not save the fees",
     "Result unknown. Refresh saved settings first.",
   );
+  await review(page).getByRole("button", { name: "Back to editing", exact: true }).click();
   await page.getByRole("tab", { name: "Transactions", exact: true }).click();
   await page.getByRole("tab", { name: "Current fees", exact: true }).click();
   await openReview(page);
@@ -249,6 +259,7 @@ test("newly imported fee requirements for a changed SKU preserve its draft and b
     "Could not save the fees",
     "Some SKUs need setup. Nothing saved.",
   );
+  await review(page).getByRole("button", { name: "Back to editing", exact: true }).click();
   await expect(feeRow(page, "S1")).toBeVisible();
   await expect(page.getByText("Unsaved changes: 1 SKU draft", { exact: true })).toBeVisible();
   await openReview(page);
@@ -336,6 +347,10 @@ test("discarding an accidental new SKU in review preserves other drafts without 
   await review(page)
     .getByRole("button", { name: "Discard draft for TYPO-SKU", exact: true })
     .click();
+  await expect(
+    review(page).getByRole("button", { name: "Keep editing", exact: true }),
+  ).toBeFocused();
+  await review(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(review(page).getByText("TYPO-SKU", { exact: true })).toHaveCount(0);
   await expect(review(page).getByRole("cell", { name: "6.123456%", exact: true })).toBeVisible();
   await review(page).getByRole("button", { name: "Back to editing", exact: true }).click();

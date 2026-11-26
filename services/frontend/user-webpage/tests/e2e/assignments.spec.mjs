@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mockSupabase, signIn } from "./fixtures.mjs";
+import { deferred, mockSupabase, signIn } from "./fixtures.mjs";
 import {
   OTHER_COMPANY,
   PRODUCT_COMPANY,
@@ -40,7 +40,7 @@ test("members read only their own assignments, without companies, statuses or ed
 }) => {
   const fixture = await mockSupabase(page);
   setupAssignments(fixture, "member", [
-    referenceAssignment("own-campaign", { marketplace_names: ["Amazon.de"] }),
+    referenceAssignment("own-campaign", { name: "Fall launch", marketplace_names: ["Amazon.de"] }),
     referenceAssignment("other-promotion", { kind: "PROMOTION", company_id: OTHER_COMPANY }),
     unassignedReference("loose-shipment", { kind: "SHIPMENT" }),
   ]);
@@ -59,25 +59,29 @@ test("members read only their own assignments, without companies, statuses or ed
   await expect(summary(page, "1 assignment")).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search assignments" })).toHaveAttribute(
     "placeholder",
-    "Reference ID",
+    "Name or reference ID",
   );
   await expect(assignmentTable(page).getByRole("columnheader")).toHaveText([
-    "Reference ID",
-    "Source",
+    "Name",
+    "Kind",
     "Marketplace",
+    "Reference ID",
   ]);
   await expect(page.getByText(/needs? setup/)).toHaveCount(0);
   await expect(assignmentRow(page, "other-promotion")).toHaveCount(0);
 
-  await assignmentRow(page, "own-campaign").click();
+  await page.getByRole("searchbox", { name: "Search assignments" }).fill("fall launch");
+  await assignmentRow(page, "own-campaign").getByText("Fall launch").click();
   const drawer = assignmentDrawer(page);
-  // The context names the ID, so the body does not repeat it.
   await expect(drawer.locator(".detail-drawer-context")).toHaveText(
-    "own-campaign · Campaign · Amazon.de",
+    "Fall launch · Campaign · Amazon.de",
   );
-  await expect(drawer.getByText("Reference ID", { exact: true })).toHaveCount(0);
+  await expect(drawer.locator(".detail-field").filter({ hasText: "Fall launch" })).toHaveText(
+    "NameFall launch",
+  );
+  await expect(drawer.locator(".detail-field").nth(1)).toHaveText("Reference IDown-campaign");
   await expect(drawer).toContainText("Product company");
-  for (const hidden of ["Edit own-campaign", "Additional details"])
+  for (const hidden of ["Edit Fall launch", "Additional details"])
     await expect(drawer.getByRole("button", { name: hidden })).toHaveCount(0);
   await expect(drawer.getByRole("table")).toHaveCount(0);
   expect(fixture.events.some(({ endpoint }) => endpoint.endsWith("/assignment_versions"))).toBe(
@@ -91,24 +95,42 @@ test("administrators filter the complete list in the browser with exact totals a
 }) => {
   const fixture = await mockSupabase(page);
   setupAssignments(fixture, "administrator", [
-    referenceAssignment("c-campaign"),
+    referenceAssignment("c-campaign", { name: "Launch" }),
     referenceAssignment("b-promotion", {
+      name: "launch",
       kind: "PROMOTION",
       company_id: OTHER_COMPANY,
       marketplace_names: ["Amazon.com", "Amazon.de"],
     }),
     unassignedReference("a-shipment", { kind: "SHIPMENT", marketplace_names: [] }),
-    referenceAssignment("d-campaign", { warning: "PRODUCTS_DISAGREE" }),
+    referenceAssignment("d-campaign", { name: "Launch", warning: "PRODUCTS_DISAGREE" }),
   ]);
   await signIn(page);
   await openAssignments(page);
   await expect(summary(page, "1–4 of 4 assignments")).toBeVisible();
   await expect(assignmentTable(page).getByRole("rowheader")).toHaveText([
+    "—",
+    "Launch",
+    "Launch",
+    "launch",
+  ]);
+  await expect(assignmentTable(page).getByRole("columnheader")).toHaveText([
+    "Name",
+    "Kind",
+    "Company",
+    "Marketplace",
+    "Status",
+    "Reference ID",
+  ]);
+  await expect(assignmentTable(page).locator('tbody [data-kind="id"]')).toHaveText([
     "a-shipment",
-    "b-promotion",
     "c-campaign",
     "d-campaign",
+    "b-promotion",
   ]);
+  await page.getByRole("button", { name: "Assignments help", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Assignments help" })).toContainText("Open a row");
+  await page.keyboard.press("Escape");
   const promotion = assignmentRow(page, "b-promotion");
   await expect(promotion.getByRole("cell", { name: "2 marketplaces" })).toHaveAttribute(
     "title",
@@ -117,7 +139,8 @@ test("administrators filter the complete list in the browser with exact totals a
   // "Unassigned" is a value like a company name, set like Current fees; only "—" is muted.
   const unassigned = assignmentRow(page, "a-shipment");
   await expect(unassigned.getByRole("cell", { name: "Unassigned", exact: true })).toBeVisible();
-  await expect(unassigned.locator(".muted-value")).toHaveText("—");
+  await expect(unassigned.locator(".muted-value")).toHaveText(["—", "—"]);
+  await expect(unassigned.getByRole("cell", { name: "Inbound shipment" })).toBeVisible();
   await expect(assignmentRow(page, "a-shipment").locator(".ui-status-badge")).toHaveText(
     "Needs setup",
   );
@@ -135,22 +158,22 @@ test("administrators filter the complete list in the browser with exact totals a
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
 
   await selectColumnOptions(page, "Company", ["Unassigned"]);
-  await expect(assignmentTable(page).getByRole("rowheader")).toHaveText(["a-shipment"]);
+  await expect(assignmentTable(page).getByRole("rowheader")).toHaveText(["—"]);
   await page.getByRole("button", { name: "Remove Company: Unassigned", exact: true }).click();
   await selectColumnOptions(page, "Status", ["Products disagree"]);
-  await selectColumnOptions(page, "Source", ["Campaign"]);
-  await expect(assignmentTable(page).getByRole("rowheader")).toHaveText(["d-campaign"]);
+  await selectColumnOptions(page, "Kind", ["Campaign"]);
+  await expect(assignmentTable(page).getByRole("rowheader")).toHaveText(["Launch"]);
   await expect(page).toHaveURL(/source=CAMPAIGN/);
   await expect(page).toHaveURL(/status=products-disagree/);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Remove Source: Campaign" })).toBeVisible();
-  await expect(assignmentTable(page).getByRole("rowheader")).toHaveText(["d-campaign"]);
+  await expect(page.getByRole("button", { name: "Remove Kind: Campaign" })).toBeVisible();
+  await expect(assignmentTable(page).getByRole("rowheader")).toHaveText(["Launch"]);
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
 
   const search = page.getByRole("searchbox", { name: "Search assignments" });
-  await expect(search).toHaveAttribute("placeholder", "Reference ID or company");
+  await expect(search).toHaveAttribute("placeholder", "Name, reference ID or company");
   await search.fill("other company");
-  await expect(assignmentTable(page).getByRole("rowheader")).toHaveText(["b-promotion"]);
+  await expect(assignmentTable(page).getByRole("rowheader")).toHaveText(["launch"]);
   await expect(page.getByRole("group", { name: "Applied assignment filters" })).toHaveCount(0);
   await search.fill("absent");
   await expect(summary(page, "No matching assignments")).toBeVisible();
@@ -165,14 +188,14 @@ test("the needs-setup alert opens the next ID in the editor and a save names it"
   const fixture = await mockSupabase(page);
   setupAssignments(fixture, "administrator", [
     referenceAssignment("assigned-campaign"),
-    unassignedReference("b-unassigned"),
+    unassignedReference("b-unassigned", { name: "Named campaign" }),
     unassignedReference("a-unassigned", { kind: "PROMOTION" }),
   ]);
   await signIn(page);
   await openAssignments(page);
-  const alert = page.getByText("2 IDs need setup", { exact: true });
+  const alert = page.getByText("2 assignments need setup", { exact: true });
   await expect(alert).toBeVisible();
-  await page.getByRole("button", { name: "Assign next ID", exact: true }).click();
+  await page.getByRole("button", { name: "Assign next", exact: true }).click();
   const editor = assignmentEditor(page);
   // The editor names the ID it assigns and starts on the company, like "Complete next SKU".
   await expect(editor.locator(".detail-drawer-context")).toHaveText(
@@ -182,6 +205,12 @@ test("the needs-setup alert opens the next ID in the editor and a save names it"
   await expect(company).toBeFocused();
   await expect(company).toHaveValue(PRODUCT_COMPANY);
   await expect(editor.getByText("Suggested: all products belong to this company.")).toBeVisible();
+  const ownership = editor.getByRole("table", { name: "Product ownership", exact: true });
+  await expect(
+    ownership.getByRole("button", { name: "Show transactions for ALPHA-1" }),
+  ).toBeVisible();
+  for (const value of ["B0TESTASIN", "Product company"])
+    await expect(ownership.getByRole("cell", { name: value, exact: true })).toBeVisible();
   await expectFeeEditorFooter(editor);
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toBeHidden();
@@ -198,7 +227,7 @@ test("the needs-setup alert opens the next ID in the editor and a save names it"
   const saved = assignmentRow(page, "a-unassigned");
   await expect(saved).toBeFocused();
   await expect(saved.locator(".ui-status-badge")).toHaveText("Saved");
-  await expect(page.getByText("1 ID needs setup", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 assignment needs setup", { exact: true })).toBeVisible();
 });
 
 test("administrators review products and history, then change, conflict and clear", async ({
@@ -208,7 +237,7 @@ test("administrators review products and history, then change, conflict and clea
   setupAssignments(
     fixture,
     "administrator",
-    [referenceAssignment("campaign-42", { marketplace_names: ["Amazon.de"] })],
+    [referenceAssignment("campaign-42", { name: "Fall launch", marketplace_names: ["Amazon.de"] })],
     [automaticVersion()],
   );
   await signIn(page);
@@ -216,18 +245,25 @@ test("administrators review products and history, then change, conflict and clea
   await assignmentRow(page, "campaign-42").click();
   const drawer = assignmentDrawer(page);
   await expect(drawer.locator(".detail-drawer-context")).toHaveText(
-    "campaign-42 · Campaign · Amazon.de",
+    "Fall launch · Campaign · Amazon.de",
   );
   await expect(drawer).toContainText("Assigned automatically");
   await expect(
     drawer.getByRole("button", { name: "Show transactions for ALPHA-1", exact: true }),
   ).toBeVisible();
   const history = drawer.getByRole("table", { name: "Assignment history", exact: true });
+  await expect(history.getByRole("columnheader", { name: "Version" })).toHaveAttribute(
+    "data-kind",
+    "quantity",
+  );
   await expect(history.getByRole("row")).toHaveCount(2);
   await expect(history).toContainText("Automatically assigned from product ownership");
-  await expect(drawer.getByRole("button", { name: "Additional details" })).toBeVisible();
+  await drawer.getByRole("button", { name: "Additional details" }).click();
+  await expect(drawer.locator(".detail-field").filter({ hasText: "Kind" })).toHaveText(
+    "KindCampaign",
+  );
 
-  await drawer.getByRole("button", { name: "Edit campaign-42", exact: true }).click();
+  await drawer.getByRole("button", { name: "Edit Fall launch", exact: true }).click();
   const editor = assignmentEditor(page);
   await expect(editor.getByRole("combobox", { name: "Company" })).toBeFocused();
   const save = editor.getByRole("button", { name: "Save", exact: true });
@@ -254,20 +290,23 @@ test("administrators review products and history, then change, conflict and clea
   await expect(editor.getByText("Could not save the assignment", { exact: true })).toHaveCount(0);
   await expect(save).toBeDisabled();
   await changed.getByRole("button", { name: "Load latest", exact: true }).click();
+  await expect(editor.getByRole("button", { name: "Keep editing", exact: true })).toBeFocused();
+  await expect(editor.getByText("Replace edits for Fall launch?")).toBeVisible();
+  await editor.getByRole("button", { name: "Replace", exact: true }).click();
   await expect(changed).toHaveCount(0);
   const company = editor.getByRole("combobox", { name: "Company" });
   await expect(company).toBeFocused();
   await company.selectOption("Other company");
   await save.click();
-  await expect(notice(page)).toHaveText("Assignment saved: campaign-42 · Other company");
+  await expect(notice(page)).toHaveText("Assignment saved: Fall launch · Other company");
   expect(fixture.assignmentSaves.at(-1).p_expected_version_id).toBe(NEWER_VERSION);
 
   await assignmentRow(page, "campaign-42").click();
-  await drawer.getByRole("button", { name: "Edit campaign-42", exact: true }).click();
+  await drawer.getByRole("button", { name: "Edit Fall launch", exact: true }).click();
   await editor.getByRole("combobox", { name: "Company" }).selectOption("Unassigned");
   await editor.getByLabel("Reason (optional)").fill("Release campaign");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(notice(page)).toHaveText("Assignment saved: campaign-42 · Unassigned");
+  await expect(notice(page)).toHaveText("Assignment saved: Fall launch · Unassigned");
   await expect(fixture.assignmentSaves.at(-1).p_memo).toBe("Release campaign");
   const row = assignmentRow(page, "campaign-42");
   await expect(row).toContainText("Unassigned");
@@ -275,6 +314,7 @@ test("administrators review products and history, then change, conflict and clea
 
   await row.click();
   await expect(drawer).toContainText("Cleared by an administrator");
+  await expect(drawer.getByRole("button", { name: "Transactions", exact: true })).toHaveCount(0);
   // The warning is said once, as the alert; the list keeps the Status column.
   await expect(drawer.getByText("Needs setup", { exact: true })).toHaveCount(1);
   await expect(drawer.getByText("Status", { exact: true })).toHaveCount(0);
@@ -311,6 +351,8 @@ test("Cancel returns to the details and the pager waits for the list", async ({ 
   const editor = assignmentEditor(page);
   await editor.getByRole("combobox", { name: "Company" }).selectOption("Other company");
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor.getByRole("button", { name: "Keep editing", exact: true })).toBeFocused();
+  await editor.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(drawer.getByRole("button", { name: "Edit campaign-5", exact: true })).toBeFocused();
   await expect(drawer).toContainText("Unassigned");
   expect(fixture.assignmentSaves).toEqual([]);
@@ -404,6 +446,8 @@ test("a version saved elsewhere while editing blocks Save until the editor loads
   await expect(save).toBeDisabled();
   expect(fixture.assignmentSaves).toHaveLength(0);
   await changed.getByRole("button", { name: "Load latest", exact: true }).click();
+  await expect(editor.getByRole("button", { name: "Keep editing", exact: true })).toBeFocused();
+  await editor.getByRole("button", { name: "Replace", exact: true }).click();
   await company.selectOption("Other company");
   await save.click();
   await expect(notice(page)).toHaveText("Assignment saved: campaign-42 · Other company");
@@ -430,4 +474,95 @@ test("a link to an ID the list does not hold leaves the URL in place", async ({ 
   await page.goBack();
   await expect(page).toHaveURL(/campaign-5/);
   await expect(assignmentDrawer(page)).toBeVisible();
+});
+
+test("a reason alone survives each close gesture until discard is confirmed", async ({ page }) => {
+  const fixture = await mockSupabase(page);
+  setupAssignments(fixture, "administrator", [
+    unassignedReference("campaign-5", { name: "Autumn campaign" }),
+  ]);
+  await signIn(page);
+  await openAssignments(page);
+  await page.getByRole("button", { name: "Assign next" }).click();
+  const editor = assignmentEditor(page);
+  const reason = editor.getByLabel("Reason (optional)");
+  const memo = "a".repeat(10000);
+  await expect(reason).toHaveAttribute("maxlength", "10000");
+  await reason.fill(memo);
+  await page.reload();
+  for (const close of [
+    () => page.keyboard.press("Escape"),
+    () => page.mouse.click(4, 70),
+    () => editor.getByRole("button", { name: "Close assignment editor" }).click(),
+    () => editor.getByRole("button", { name: "Cancel" }).click(),
+  ]) {
+    await expect(reason).toHaveValue(memo);
+    await close();
+    await expect(editor.getByText("Discard edits for Autumn campaign?")).toHaveCount(1);
+    const keep = editor.getByRole("button", { name: "Keep editing" });
+    await expect(keep).toBeFocused();
+    await keep.press("Enter");
+  }
+  await page.keyboard.press("Escape");
+  await editor.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(editor).toBeHidden();
+  expect(fixture.assignmentSaves).toHaveLength(0);
+});
+
+test("an assignment save locks its drawer and cannot close another ID's editor", async ({
+  page,
+}) => {
+  const fixture = await mockSupabase(page);
+  setupAssignments(fixture, "administrator", [unassignedReference("A"), unassignedReference("B")]);
+  await signIn(page);
+  await openAssignments(page);
+  await page.getByRole("button", { name: "Assign next" }).click();
+  const editor = assignmentEditor(page);
+  const refresh = deferred();
+  fixture.beforeReferenceAssignments = () => refresh.promise;
+  try {
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(editor.getByRole("button", { name: "Close assignment editor" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await page.mouse.click(4, 70);
+    await expect(editor).toBeVisible();
+    const rows = page.locator("tr[data-assignment-key]");
+    await rows
+      .filter({ has: page.locator('td[data-kind="id"]', { hasText: /^B$/ }) })
+      .evaluate((row) => row.click());
+    await assignmentDrawer(page).getByRole("button", { name: "Edit B" }).click();
+    await editor.getByLabel("Reason (optional)").fill("For B");
+    refresh.resolve();
+    await expect(
+      rows.filter({ has: page.locator('td[data-kind="id"]', { hasText: /^A$/ }) }),
+    ).toContainText("Saved");
+    await expect(editor.getByLabel("Reason (optional)")).toHaveValue("For B");
+    await expect(editor.locator(".detail-drawer-context")).toContainText("B ·");
+  } finally {
+    refresh.resolve();
+  }
+});
+
+test("a promotion reference stays whole on one line and exposes its full ID", async ({ page }) => {
+  const id = "c43a11b2-0a99-4453-9a86-24c614db199c";
+  const fixture = await mockSupabase(page);
+  setupAssignments(fixture, "administrator", [referenceAssignment(id, { kind: "PROMOTION" })]);
+  await signIn(page);
+  await openAssignments(page);
+  const reference = assignmentRow(page, id).locator(".id-value");
+  await expect(reference).toHaveText(id);
+  await expect(reference).toHaveAttribute("title", id);
+  await expect(reference).toHaveCSS("white-space", "nowrap");
+  await expect(reference).toHaveCSS("overflow-x", "visible");
+  expect(
+    await reference.evaluate(
+      (element) =>
+        element.getBoundingClientRect().right <=
+        element.closest("td").getBoundingClientRect().right,
+    ),
+  ).toBe(true);
+  await reference.click();
+  const facts = assignmentDrawer(page).locator(".detail-field");
+  await expect(facts.filter({ hasText: "Reference ID" }).locator(".field-value")).toHaveText(id);
+  await expect(facts.filter({ hasText: "Name" }).locator(".muted-value")).toHaveText("—");
 });

@@ -56,6 +56,10 @@ export function SkuConfigurationReview({
   const incomplete = [...new Set(issues.map((issue) => issue.sku))];
   const needsSetup = `${String(incomplete.length)} ${incomplete.length === 1 ? "SKU needs" : "SKUs need"} setup`;
   const savedBySku = new Map(savedItems.map((item) => [item.sku, item]));
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saveProblem) errorRef.current?.focus();
+  }, [saveProblem]);
   const issuesRef = useRef<HTMLDivElement>(null);
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
   const backButton = useRef<HTMLButtonElement>(null);
@@ -90,7 +94,6 @@ export function SkuConfigurationReview({
     >
       <div className="editing-drawer-layout">
         <Stack gap="md" className="editing-drawer-scroll">
-          {drafts.length === 0 ? <Text>No changes to save</Text> : null}
           <Group gap={6} wrap="nowrap">
             <Text size="sm" c="dimmed">
               Company changes also apply to past transactions.
@@ -106,6 +109,7 @@ export function SkuConfigurationReview({
           ) : null}
           {saveProblem ? (
             <SavedSettingsAlert
+              ref={errorRef}
               color="red"
               title={saveProblem.title}
               inline
@@ -197,11 +201,7 @@ export function SkuConfigurationReview({
             <Button ref={backButton} variant="default" disabled={isSaving} onClick={onClose}>
               Back to editing
             </Button>
-            <Button
-              loading={isSaving}
-              disabled={blocked || issues.length > 0 || drafts.length === 0}
-              onClick={onSave}
-            >
+            <Button loading={isSaving} disabled={blocked || issues.length > 0} onClick={onSave}>
               Save all changes
             </Button>
           </Group>

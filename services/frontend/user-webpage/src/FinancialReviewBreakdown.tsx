@@ -1,3 +1,4 @@
+import { DifferenceHelp } from "./DifferenceHelp.tsx";
 import { Text } from "@mantine/core";
 import { asReviewReason, asSelboxGroup, type ReviewOutcome } from "./api/financial-review.ts";
 import type { Identity } from "./auth-session.ts";
@@ -101,6 +102,7 @@ export function FinancialReviewBreakdown({
   return (
     <DetailSection
       title={copy.title}
+      help={outcome === "DIFFERENCE" ? <DifferenceHelp /> : undefined}
       collapsible={collapsible}
       stateKey={`financial-review:${outcome}`}
       {...(collapsible ? section : {})}

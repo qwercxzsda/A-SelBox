@@ -21,6 +21,9 @@ import { drawerScrollLockRef } from "./drawer-scroll-lock.ts";
 
 const cyan = DEFAULT_THEME.colors.cyan;
 
+/** Text of a destructive subtle button; Mantine's red is too pale as small text on white. */
+export const DESTRUCTIVE_ACTION_COLOR = "#9e1834";
+
 /** Shared visual defaults; individual views retain their own information layout. */
 export const appTheme = createTheme({
   primaryColor: "cyan",

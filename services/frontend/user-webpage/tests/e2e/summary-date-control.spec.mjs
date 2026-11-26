@@ -135,3 +135,44 @@ for (const width of [320, 390, 1440]) {
     await expect(selectedHeader.getByRole("button")).toHaveCount(1);
   });
 }
+
+test("UTC presets fill the draft and only Apply dates changes the totals", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-26T12:00:00Z"));
+  const fixture = await mockSupabase(page);
+  fixture.aggregateRows = [summaryBucket("2024-02-29", "1")];
+  await signIn(page);
+  const card = summaryCard(page, "Selected dates");
+  const prompt = card.getByText("Choose dates to see totals", { exact: true });
+  await expect(prompt).toHaveCount(1);
+  await expect(card.getByRole("table")).toHaveCount(0);
+  await card.getByRole("button", { name: "Choose dates · UTC" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose summary dates" });
+  for (const [preset, from, to] of [
+    ["This month", "2024-02-01", "2024-02-29"],
+    ["Last month", "2024-01-01", "2024-01-31"],
+    ["Last 30 days", "2024-01-30", "2024-02-28"],
+    ["This year", "2024-01-01", "2024-12-31"],
+  ]) {
+    await dialog.getByRole("button", { name: preset, exact: true }).click();
+    await expect(dialog.getByLabel("From date")).toHaveValue(from);
+    await expect(dialog.getByLabel("To date")).toHaveValue(to);
+    expect(fixture.requests.at(-1)?.args.p_filter.date_from).toBeUndefined();
+  }
+  await dialog.getByRole("button", { name: "Apply dates" }).click();
+  await expect(
+    card.getByRole("button", { name: /Change dates: 2024-01-01 – 2024-12-31/ }),
+  ).toBeVisible();
+});
+
+test("without a latest transaction the chooser offers manual dates only", async ({ page }) => {
+  await mockSupabase(page);
+  await signIn(page);
+  await summaryCard(page, "Selected dates")
+    .getByRole("button", { name: "Choose dates · UTC" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Choose summary dates" });
+  await expect(dialog.getByLabel("From date")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: /^(This month|Last month|Last 30 days|This year)$/ }),
+  ).toHaveCount(0);
+});

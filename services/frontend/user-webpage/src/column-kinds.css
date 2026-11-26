@@ -1,0 +1,89 @@
+.list-table {
+  width: 100%;
+}
+/* Raw data views: a kind listed here has one width in every view, wide enough for its longest
+   heading on two lines; the other columns take the width their content needs. */
+.aligned-table {
+  --column-instant: 148px;
+  --column-day: 148px;
+  --column-month: 148px;
+  --column-marketplace: 124px;
+  --column-status: 128px;
+  --column-type: 172px;
+  --column-quantity: 124px;
+  --column-money: 148px;
+}
+.ui-table tbody :is(th, td)[data-kind] {
+  font-size: var(--ui-font-data);
+  font-weight: 400;
+  color: var(--ui-text);
+  padding: 8px 12px;
+}
+/* Text wraps at spaces; only a word longer than its column is broken. */
+.ui-table :is(th, td)[data-kind] {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.ui-table thead th[data-kind] {
+  overflow-wrap: normal;
+}
+.ui-table :is(th, td):is([data-kind="money"], [data-kind="quantity"], [data-kind="percent"]) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ui-table tbody :is(th, td):is([data-kind="sku"], [data-kind="name"], [data-kind="month"][scope]) {
+  font-weight: 500;
+}
+.ui-table tbody td:is([data-column="company_amount"], [data-column="running_difference"]) {
+  font-weight: 700;
+}
+.ui-table tbody [data-kind="sku"] h3 {
+  font: inherit;
+  color: inherit;
+}
+.ui-table tbody td[data-kind="day"],
+.detail-table tbody td:is([data-kind="marketplace"], [data-kind="quantity"], [data-kind="instant"]),
+.instant-value {
+  white-space: nowrap;
+}
+.instant-value {
+  display: inline-grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.list-table .column-menu-trigger {
+  max-width: calc(100% + 12px);
+  white-space: normal;
+  text-align: inherit;
+}
+
+.list-table .id-value {
+  white-space: nowrap;
+}
+.aligned-table .id-value {
+  display: block;
+  max-width: 20ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.muted-value {
+  color: var(--ui-text-muted);
+}
+
+.stacked-cell-secondary {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-caption);
+  line-height: 1.4;
+  font-weight: 400;
+}
+
+.warning-value {
+  color: var(--ui-status-warning-text);
+}
+
+.list-table .sku-transaction-link {
+  overflow-wrap: inherit;
+  font: inherit;
+}

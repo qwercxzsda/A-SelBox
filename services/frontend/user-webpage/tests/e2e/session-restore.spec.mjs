@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { deferred, mockSupabase, rowWithSku, signIn } from "./fixtures.mjs";
+import { createReplies } from "./mocks/http.mjs";
 
 const SESSION_KEY = "aselbox.auth.session.v1:https://example.invalid";
 const restoring = (page) => page.getByRole("status").filter({ hasText: "Restoring session…" });
@@ -385,4 +386,26 @@ test("a failed identity lookup retains rotated tokens and retry verifies the new
   ).toBe(true);
   expect(refreshCalls(fixture)).toHaveLength(1);
   expect(await storedSession(page)).toEqual(rotated);
+});
+
+test("a failed logout reports the browser session was cleared", async ({ page }) => {
+  await mockSupabase(page);
+  await signIn(page);
+  await page.route("**/auth/v1/logout?*", (route) => route.abort());
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Signed out of this browser. The server could not be notified.",
+  );
+  expect(await storedSession(page)).toBeNull();
+});
+
+test("a rejected password shows a neutral credential hint", async ({ page }) => {
+  await mockSupabase(page);
+  await page.route("**/auth/v1/token?grant_type=password", (route) =>
+    createReplies(route).reply({ error_code: "invalid_credentials" }, 400),
+  );
+  await page.getByLabel(/^Email/).fill("member-a@example.test");
+  await page.getByLabel(/^Password/).fill("wrong-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Email or password is incorrect.");
 });

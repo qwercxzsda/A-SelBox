@@ -1,4 +1,5 @@
 export const REVIEW_PATHS = new Set([
+  "/rest/v1/rpc/financial_document_charges",
   "/rest/v1/rpc/financial_review_months",
   "/rest/v1/rpc/financial_outcome_page",
 ]);
@@ -8,12 +9,16 @@ export const REVIEW_PATHS = new Set([
  * (default Amazon.com); `fixture.reviewOutcomes` holds outcome rows. Both filter like the database,
  * and outcome pages apply the limit and offset after the filters.
  */
-export async function respondWithFinancialReview(fixture, { url, user, reply, csvReply }) {
+export async function respondWithFinancialReview(fixture, { request, url, user, reply, csvReply }) {
   const params = url.searchParams;
   (fixture.reviewRequests ??= []).push({ endpoint: url.pathname, params });
   await fixture.beforeReview?.(url);
   if (fixture.roles[user] !== "administrator") return reply({}, 403);
   if (fixture.reviewStatus && fixture.reviewStatus !== 200) return reply({}, fixture.reviewStatus);
+  if (url.pathname.endsWith("/financial_document_charges")) {
+    const { p_source_row_id, p_source_version_id } = request.postDataJSON();
+    return reply(fixture.documentCharges?.[p_source_row_id]?.[p_source_version_id] ?? null);
+  }
   const marketplace = params.get("p_marketplace");
   const columns = params.get("select").split(",");
   if (url.pathname.endsWith("/financial_review_months")) {

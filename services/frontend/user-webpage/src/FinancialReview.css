@@ -70,7 +70,14 @@
 .financial-review-records[data-placeholder] {
   opacity: 0.55;
   pointer-events: none;
-  transition: opacity 120ms ease 150ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .financial-review-totals[data-placeholder],
+  .financial-review-chart[data-placeholder] .financial-review-chart-body,
+  .financial-review-records[data-placeholder] {
+    transition: opacity 120ms ease 150ms;
+  }
 }
 
 .financial-review-chart {
@@ -221,13 +228,6 @@
 /* Row headers are shaded like the other lists'. */
 .financial-review-months th[scope="row"] {
   background: var(--ui-surface-subtle);
-  font-weight: 500;
-}
-
-/* Differences are what the review is for, as Company amount is for Transactions. */
-.financial-review-months td[data-column="difference"] > .stacked-cell-value > span:first-child,
-.financial-review-months td[data-column="running_difference"] {
-  font-weight: 700;
 }
 
 /* One chip line, present with or without a selection, so the records never move. */

@@ -6,12 +6,36 @@ from typing import cast
 import psycopg
 from psycopg import sql
 
+from services.db.supabase.tests.reference_fixture import ReferenceFixture
 from services.db.supabase.tests.rpc_support import assert_rpc_security, read_rpc_execution_settings
 from services.db.supabase.tests.transaction_fixtures import (
     LIVE_SEARCH_FIELDS,
     TOTALS_PARAMETER_TYPES,
     TransactionTotalsFixture,
 )
+
+
+class ReferenceTotalsTests(ReferenceFixture, TransactionTotalsFixture):
+    def test_reference_applies_to_marketplace_type_and_trend_groups(self) -> None:
+        self.assign("A", self.company)
+        self.reference("PROMOTION", "promo", [{"sku": "A"}])
+        self.one("select private.default_reference_assignments()")
+        self.insert_finances(
+            [
+                {"route": "PROMOTION", "key": "promo", "amount": -3},
+                {"route": "SKU", "sku": "A", "amount": 7},
+            ]
+        )
+        member = self.member(self.company)
+        for grouped, granularity in ((False, None), (True, None), (False, "day"), (False, "week")):
+            result = self.assert_matches_view(
+                member,
+                reference_ids=["promo"],
+                p_group_by_type=grouped,
+                p_granularity=granularity,
+            )
+            rows = cast(list[dict[str, object]], result["rows"])
+            self.assertEqual([row["row_count"] for row in rows], ["1"])
 
 
 class TransactionTotalsTests(TransactionTotalsFixture):
@@ -202,6 +226,7 @@ class TransactionTotalsTests(TransactionTotalsFixture):
         for name, value in (
             ("company_ids", company),
             ("skus", "SKU"),
+            ("reference_ids", "promo"),
             ("marketplaces", "Amazon.com"),
             ("sources", "FINANCES"),
             ("amount_types", "PRODUCT_SALES"),

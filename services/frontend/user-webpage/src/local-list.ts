@@ -10,14 +10,16 @@ export function compareText(left: string, right: string): number {
 }
 
 /**
- * Literal, case-insensitive search on each item's identifier and, when company names are given
- * (administrators), its company. The result is sorted by the identifier; ties keep their order.
+ * Literal, case-insensitive search on each item's identifier, optional name and, for administrators,
+ * its company. By default the result is sorted by the identifier; ties keep their order.
  */
 export function searchLocalList<Item>(
   items: readonly Item[],
   search: string,
   identifier: (item: Item) => string,
   company?: { id: (item: Item) => string | null; names: Map<string, string> },
+  name?: (item: Item) => string | null,
+  compare = (left: Item, right: Item) => compareText(identifier(left), identifier(right)),
 ): Item[] {
   const query = search.trim().toLocaleLowerCase();
   const matches = (value: string) => value.toLocaleLowerCase().includes(query);
@@ -25,9 +27,10 @@ export function searchLocalList<Item>(
     .filter(
       (item) =>
         matches(identifier(item)) ||
+        (name !== undefined && matches(name(item) ?? "")) ||
         (company !== undefined && matches(companyLabel(company.id(item), company.names))),
     )
-    .sort((left, right) => compareText(identifier(left), identifier(right)));
+    .sort(compare);
 }
 
 /** One page with exact totals; a page beyond the end (after a filter shrinks it) clamps. */

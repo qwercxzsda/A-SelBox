@@ -268,7 +268,7 @@ test("changing account and role clears every currency before new totals arrive",
   await expect(amount(day, "Reported amount")).toHaveText("907.00 USD");
   await expect(summaries.getByRole("combobox")).toHaveCount(0);
 
-  await expect(selected).toContainText("Choose dates");
+  await expect(summaryCard(page, "Selected dates")).toContainText("Choose dates to see totals");
 
   await expect(amount(selected, "Reported amount")).toHaveCount(0);
 });

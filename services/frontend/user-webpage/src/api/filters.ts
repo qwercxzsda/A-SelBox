@@ -21,7 +21,10 @@ export function isCalendarDate(value: string): boolean {
   }
 }
 
-export function textSelectionValues(field: DatasetFilterField, selection?: string[]): string[] {
+export function textSelectionValues(
+  field: DatasetFilterField | "reference_id",
+  selection?: string[],
+): string[] {
   if (selection === undefined) return [];
   const label = field === "sku" ? "SKU" : field === "marketplace_name" ? "marketplace" : "filter";
   if (!Array.isArray(selection)) throw new Error(`Choose valid ${label} values`);
@@ -54,6 +57,9 @@ export function requireDateRange(dateFrom: string, dateTo: string): void {
 export function datasetFilterValues(dataset: TableDatasetKey, filters?: DatasetFilters) {
   const config: DatasetConfig = DATASET_CONFIG[dataset];
   const companyIds = companySelectionValues(filters?.companyIds);
+  const referenceIds = textSelectionValues("reference_id", filters?.referenceIds);
+  if (referenceIds.length && dataset !== "live")
+    throw new Error(`This column cannot be filtered in ${config.label}`);
   const feeApplicable = feeApplicabilityValue(filters?.feeApplicability);
   const dateFrom = filters?.dateFrom ?? "";
   const dateTo = filters?.dateTo ?? "";
@@ -79,7 +85,7 @@ export function datasetFilterValues(dataset: TableDatasetKey, filters?: DatasetF
     if (selections[field].length > 0 && !config.filterColumns.includes(field))
       throw new Error(`This column cannot be filtered in ${config.label}`);
   }
-  return { companyIds, dateFrom, dateTo, feeApplicable, selections };
+  return { referenceIds, companyIds, dateFrom, dateTo, feeApplicable, selections };
 }
 
 /** Type applicability is independent of whether a fee rate is zero, missing, or configured. */

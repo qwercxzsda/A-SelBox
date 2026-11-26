@@ -1,4 +1,7 @@
+import { expectDrawerTableFit } from "./drawer-table-layout.mjs";
+import { referenceAssignment } from "./assignment-fixtures.mjs";
 import { expect, test } from "./accessibility-fixture.mjs";
+import { deferred } from "./fixtures.mjs";
 import marketplaces from "../../src/generated/marketplaces.json" with { type: "json" };
 import { sourceDetail, sourceRoutes } from "./financial-source-fixtures.mjs";
 import {
@@ -37,6 +40,11 @@ test("the scope is one marketplace and one year from constant options, kept in t
   page,
 }) => {
   const fixture = await openFinancialReview(page);
+  await page.getByRole("button", { name: "Financial review help", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Financial review help" })).toContainText(
+    "a company amount, a SelBox type or a difference",
+  );
+  await page.keyboard.press("Escape");
   const marketplace = page.getByLabel("Marketplace", { exact: true });
   await expect(marketplace).toHaveValue("Amazon.com");
   await expect(marketplace.locator("option")).toHaveText(marketplaces);
@@ -122,6 +130,7 @@ test("a month that does not add up, or another currency, fails loudly without to
     },
   });
   const alert = page.getByRole("alert").filter({ hasText: "January 2025 does not add up" });
+  await expect(alert).toContainText("Could not load financial review");
   await expect(alert).toContainText("Finances base -99.0002 USD");
   await expect(totals(page).locator(".financial-review-total-value").first()).toHaveText("—");
   await expect(monthsTable(page).locator("tbody tr")).toHaveCount(0);
@@ -233,6 +242,11 @@ test("the month drawer shows totals, differences, SelBox types and payout readin
   const drawer = reviewDrawer(page, "January 2025");
   await expect(drawer.locator(".detail-drawer-context")).toHaveText("Amazon.com · USD");
   await expect(page).toHaveURL(/row=2025-01/);
+  await drawer.getByRole("button", { name: "Differences help", exact: true }).click();
+  const help = page.getByRole("dialog", { name: "Differences help", exact: true });
+  await expect(help.getByRole("listitem")).toHaveCount(9);
+  await expect(help).toContainText("Amazon's charged amount minus the rounded subtotal");
+  await help.getByRole("button", { name: "Close Differences help" }).click();
   const monthTotals = drawer.getByLabel("January 2025 totals", { exact: true });
   await expect(monthTotals.locator(".financial-review-total-value").first()).toHaveText(
     "-108.9002 USD",
@@ -266,7 +280,13 @@ test("the month drawer shows totals, differences, SelBox types and payout readin
   await expect(
     drawer.getByRole("table", { name: "SelBox types by group", exact: true }),
   ).toContainText("Account fees");
+  await expect(
+    drawer.getByRole("table", { name: "SelBox types by group" }).locator("tbody [aria-haspopup]"),
+  ).toHaveCount(0);
   const selboxRecords = drawer.getByRole("table", { name: "SelBox type records", exact: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectDrawerTableFit(selboxRecords);
+  await expectDrawerTableFit(drawer.getByRole("table", { name: "SelBox types by group" }));
   await expect(selboxRecords).toContainText("-5.50");
   await expect(selboxRecords).toContainText("Subscription fees");
   const readiness = drawer.getByRole("button", { name: "Payout readiness", exact: true });
@@ -291,23 +311,27 @@ test("the month drawer shows totals, differences, SelBox types and payout readin
 });
 
 test("balancing records show Finances and open the charge's Finances record", async ({ page }) => {
-  await openFinancialReview(page, {
+  await page.clock.install();
+  const fixture = await openFinancialReview(page, {
     configure(state) {
       // A totals difference of the same charge shares the rounding record's source IDs.
-      state.reviewMonths[0] = reviewMeasure("2025-01", "FINANCES", "-100.0002", "-9.9", null, 15);
-      state.reviewMonths.push(reviewMeasure("2025-01", "DIFFERENCE", "-1", "0", "TOTALS_DIFFER"));
+      state.reviewMonths[0] = reviewMeasure("2025-01", "FINANCES", "411.85", "-7.9002", null, 15);
+      state.reviewMonths.push(
+        reviewMeasure("2025-01", "DIFFERENCE", "510.8502", "1.9998", "TOTALS_DIFFER"),
+      );
       state.reviewOutcomes.push(
         reviewOutcome(3, {
           source: "FINANCES",
           reason: "TOTALS_DIFFER",
-          base_amount: "-1",
-          tax_amount: "0",
+          base_amount: "510.8502",
+          tax_amount: "1.9998",
           sku: null,
         }),
       );
     },
   });
   const source = await sourceRoutes(page);
+  source.rows.push({ ...source.rows[0], id: reviewRowId(3), amount: "5.27", route: "AD_INVOICE" });
   await page.goto(reviewLink("row=2025-01"));
   const drawer = reviewDrawer(page, "January 2025");
   const records = differenceRecords(drawer);
@@ -330,6 +354,68 @@ test("balancing records show Finances and open the charge's Finances record", as
   );
   await expect(selected).toHaveCount(1);
   await expect(selected).toContainText("Rounding errors");
+  const detail = sourceDetail(page);
+  const comparison = detail.getByRole("table", { name: "Document comparison", exact: true });
+  const chargeRead = (url) => url.pathname.endsWith("/financial_document_charges");
+  expect(
+    fixture.reviewRequests.filter(({ endpoint }) =>
+      endpoint.endsWith("/financial_document_charges"),
+    ),
+  ).toHaveLength(0);
+  await expect(comparison).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const delay = deferred();
+  fixture.beforeReview = (url) => (chargeRead(url) ? delay.promise : undefined);
+  await totalsDiffer.click();
+  await expect(detail.getByText("Loading document charges…")).toBeVisible();
+  fixture.reviewStatus = 503;
+  delay.resolve();
+  await expect(detail.getByRole("alert")).toContainText("Could not load document charges");
+  fixture.reviewStatus = 200;
+  fixture.documentCharges = {
+    [reviewRowId(3)]: {
+      [reviewRowId(1003)]: {
+        currency: "USD",
+        base_amount: "530.3502",
+        tax_amount: "4.9998",
+        charge_count: "3",
+      },
+    },
+  };
+  await detail.getByRole("button", { name: "Retry" }).click();
+  await expect(detail.getByText("5.27 USD", { exact: true })).toBeVisible();
+  await expect(comparison.getByRole("columnheader")).toHaveText([
+    "Amount",
+    "Base (USD)",
+    "Tax (USD)",
+  ]);
+  const values = (label) =>
+    comparison.getByRole("row", { name: new RegExp(label) }).getByRole("cell");
+  await expect(values("Amazon charged")).toHaveText([
+    "Amazon charged3 charges",
+    "530.3502",
+    "4.9998",
+  ]);
+  await expect(values("Advertising invoice")).toHaveText(["Advertising invoice", "19.50", "3.00"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectDrawerTableFit(comparison);
+  await expect(values("Totals differ")).toHaveText(["Totals differ", "510.8502", "1.9998"]);
+  fixture.documentCharges[reviewRowId(3)][reviewRowId(1003)].charge_count = "1";
+  await page.reload();
+  await expect(values("Amazon charged").first()).toHaveText("Amazon charged");
+  fixture.reviewOutcomes.find((row) => row.reason === "TOTALS_DIFFER").base_amount = "500.0002";
+  fixture.revisions.finances = "changed-subtotal";
+  await page.clock.fastForward(60_000);
+  await expect(values("Totals differ")).toHaveText(["Totals differ", "500.0002", "1.9998"]);
+  fixture.documentCharges = {};
+
+  await page.reload();
+  await expect(detail.getByText("This charge is no longer current")).toBeVisible();
+  fixture.reviewOutcomes = fixture.reviewOutcomes.filter((row) => row.reason !== "TOTALS_DIFFER");
+  await page.reload();
+  await expect(detail.getByText("5.27 USD", { exact: true })).toBeVisible();
+  await expect(detail.getByText("This charge is no longer current")).toHaveCount(0);
+  await expect(comparison).toHaveCount(0);
 });
 
 test("an opened record stays with its month; Back or a link to another month closes it", async ({
@@ -552,9 +638,11 @@ test("removing the reason by keyboard returns focus to its row", async ({ page }
   await page.goto(reviewLink("row=2025-01"));
   const drawer = reviewDrawer(page, "January 2025");
   const row = reasonTable(drawer).getByRole("row", { name: /Rounding errors/ });
+  await expect(row).not.toHaveAttribute("aria-haspopup");
   for (const control of ["Remove Reason: Rounding errors", "Clear filters"]) {
     await row.focus();
     await page.keyboard.press("Enter");
+    await expect(row).toHaveAttribute("aria-selected", "true");
     const button = drawer.getByRole("button", { name: control, exact: true });
     await button.focus();
     await page.keyboard.press("Enter");
@@ -610,3 +698,137 @@ test("the page, chart and month drawer pass the accessibility scan", async ({
   await expect(drawer.getByText("No companies in this scope", { exact: true })).toBeVisible();
   await expectAccessible("financial-review-month");
 });
+
+test("reduced motion keeps the previous chart and empty month list still", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const fixture = await openFinancialReview(page);
+  const marketplace = page.getByLabel("Marketplace", { exact: true });
+  await marketplace.selectOption("Amazon.de");
+  await expect(page.getByText("No activity in 2025", { exact: true })).toBeVisible();
+  const response = deferred();
+  fixture.beforeReview = () => response.promise;
+  try {
+    await marketplace.selectOption("Amazon.co.jp");
+    for (const selector of [
+      ".financial-review-chart[data-placeholder] .financial-review-chart-body",
+      ".table-card[data-placeholder] .empty-state",
+    ]) {
+      await expect(page.locator(selector)).toHaveCSS("transition-duration", "0s");
+    }
+  } finally {
+    response.resolve();
+  }
+});
+
+test("a failed year refresh keeps the amounts and open month", async ({ page }) => {
+  await page.clock.install();
+  const fixture = await openFinancialReview(page);
+  await monthsTable(page)
+    .getByRole("row", { name: /^January 2025/ })
+    .click();
+  const drawer = reviewDrawer(page, "January 2025");
+  await expect(drawer).toBeVisible();
+  fixture.reviewStatus = 503;
+  fixture.revisions.finances = "failed-refresh";
+  await page.clock.fastForward(60_000);
+  await expect(page.getByText("Could not load financial review", { exact: true })).toBeVisible();
+  await expect(page.getByText(/These amounts are not current/)).toBeVisible();
+  await expect(drawer).toBeVisible();
+  await expect(totals(page).locator(".financial-review-total-value").first()).toHaveText(
+    "-171.8002 USD",
+  );
+  await expect(page).toHaveURL(/row=2025-01/);
+});
+
+test("the previous scope's chart cannot take focus while the next scope loads", async ({
+  page,
+}) => {
+  const fixture = await openFinancialReview(page);
+  const release = deferred();
+  fixture.beforeReview = () => release.promise;
+  try {
+    await page.getByLabel("Marketplace", { exact: true }).selectOption("Amazon.de");
+    const figure = chart(page);
+    await expect(figure).toHaveAttribute("data-placeholder", "true");
+    await expect(figure.locator(".amount-trend-period").first()).toBeVisible();
+    const january = figure.locator('[aria-label="Jan: Open January 2025"]');
+    await january.evaluate((button) => button.focus());
+    await expect(january).not.toBeFocused();
+  } finally {
+    release.resolve();
+  }
+});
+
+for (const reference of ["CAMPAIGN-123", null]) {
+  test(`Assign opens the fix for a difference with ${reference ? "an ID" : "a SKU"}`, async ({
+    page,
+  }) => {
+    await openFinancialReview(page, {
+      configure(fixture) {
+        fixture.reviewOutcomes[0] = reviewOutcome(1, {
+          reference_id: reference,
+          source: "AD_INVOICE",
+        });
+        if (reference) {
+          fixture.referenceAssignments = [
+            referenceAssignment(reference, { name: "Wrong region", amazon_scope: "EU" }),
+            referenceAssignment(reference, { name: "Fall launch" }),
+          ];
+          fixture.reviewOutcomes[1] = reviewOutcome(2, { reference_id: "UNKNOWN" });
+        }
+      },
+    });
+    await page.goto(reviewLink("row=2025-01"));
+    const drawer = reviewDrawer(page, "January 2025");
+    if (reference)
+      await expect(
+        differenceRecords(drawer).locator('[data-column="reference_id"] .stacked-cell-secondary'),
+      ).toHaveText(reference);
+    if (reference) {
+      const unknown = differenceRecords(drawer).getByRole("row", { name: /SKU-02/ });
+      await expect(unknown.locator('[data-column="reference_id"]')).toHaveText("UNKNOWN");
+      await expect(
+        unknown.getByRole("button", { name: "Assign UNKNOWN", exact: true }),
+      ).toBeVisible();
+    }
+    const action = differenceRecords(drawer)
+      .getByRole("row", { name: /SKU-01/ })
+      .getByRole("button", { name: `Assign ${reference ? "Fall launch" : "SKU-01"}`, exact: true });
+    await action.focus();
+    await action.press("Enter");
+    const search = page.getByRole("searchbox", {
+      name: reference ? "Search assignments" : "Search SKUs",
+    });
+    await expect(search).toHaveValue(reference ?? "SKU-01");
+    await expect(sourceDetail(page)).toHaveCount(0);
+    await page.getByRole("tab", { name: "Financial review", exact: true }).click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator(".detail-drawer-context")).toHaveText("Amazon.com · USD");
+  });
+}
+
+for (const [route, label, raw] of [
+  ["AD_INVOICE", "Open invoice", "ad_invoices"],
+  ["REMOVAL_ORDER", "Open removal order", "removal_orders"],
+]) {
+  test(`${label} carries the reference from Finances and preserves the month`, async ({ page }) => {
+    await openFinancialReview(page);
+    const source = await sourceRoutes(page);
+    Object.assign(source.rows[0], { id: reviewRowId(1), route, reference_id: "DOC-17" });
+    await page.goto(reviewLink("row=2025-01"));
+    const drawer = reviewDrawer(page, "January 2025");
+    await differenceRecords(drawer)
+      .getByRole("row", { name: /SKU-01/ })
+      .click();
+    const detail = sourceDetail(page);
+    await expect(detail.locator(".detail-field").filter({ hasText: "Reference ID" })).toHaveText(
+      "Reference IDDOC-17",
+    );
+    await detail.getByRole("button", { name: label }).click();
+    await expect(page).toHaveURL(new RegExp(`raw=${raw}`));
+    await expect(page.getByRole("searchbox")).toHaveValue("DOC-17");
+    await page.getByRole("tab", { name: "Financial review", exact: true }).click();
+    await expect(drawer).toBeVisible();
+    await expect(detail).toHaveCount(0);
+  });
+}

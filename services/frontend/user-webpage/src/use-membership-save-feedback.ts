@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useEffectEvent, type RefObject } from "react";
 import { useMutationState, useQueryClient, type MutationKey } from "@tanstack/react-query";
 import { ApiError } from "./api/transport.ts";
 import { saveError, type SaveError } from "./save-error.ts";
@@ -20,6 +20,29 @@ function membershipError(error: unknown): SaveError {
   return saveError("save the membership", error, knownReason(error));
 }
 
+/** Observe failures for the whole roster, including saves whose editor has closed. */
+export function useMembershipFailures(
+  report: (id: string, name: string, error: SaveError) => void,
+) {
+  const client = useQueryClient();
+  const onFailure = useEffectEvent(report);
+  useEffect(
+    () =>
+      client.getMutationCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "error") return;
+        const key = event.mutation.options.mutationKey;
+        if (key?.[0] !== "company-membership" || typeof key[1] !== "string") return;
+        const name = event.mutation.meta?.userLabel;
+        onFailure(
+          key[1],
+          typeof name === "string" ? name : key[1],
+          membershipError(event.action.error),
+        );
+      }),
+    [client],
+  );
+}
+
 /** Follow this user's pending save across editor remounts without replaying older results. */
 export function useMembershipSaveFeedback({
   mutationKey,
@@ -36,7 +59,6 @@ export function useMembershipSaveFeedback({
     select: (mutation) => ({
       id: mutation.mutationId,
       status: mutation.state.status,
-      error: mutation.state.error,
       revocation: mutation.state.variables === null,
     }),
   }).at(-1);
@@ -50,14 +72,11 @@ export function useMembershipSaveFeedback({
     if (observedSaveRef.current !== latestSave.id) return;
     if (latestSave.status !== "success" && latestSave.status !== "error") return;
     observedSaveRef.current = null;
-    onFeedbackChange(
-      latestSave.status === "error"
-        ? { kind: "error", error: membershipError(latestSave.error) }
-        : {
-            kind: "success",
-            message: latestSave.revocation ? "Membership revoked" : "Membership saved",
-          },
-    );
+    if (latestSave.status === "success")
+      onFeedbackChange({
+        kind: "success",
+        message: latestSave.revocation ? "Membership revoked" : "Membership saved",
+      });
   }, [latestSave, onFeedbackChange, observedSaveRef]);
 
   function observePendingSave() {

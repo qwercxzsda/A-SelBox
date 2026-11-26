@@ -1,7 +1,5 @@
 /* Main table surfaces, scrolling headers, and pinned columns share one frame. */
 .table-card {
-  --date-column-width: 7.5rem;
-  --type-column-width: 14rem;
   overflow: hidden;
 }
 
@@ -44,7 +42,13 @@
 .table-card[data-placeholder] .empty-state {
   opacity: 0.55;
   pointer-events: none;
-  transition: opacity 120ms ease 150ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .table-card[data-placeholder] tbody,
+  .table-card[data-placeholder] .empty-state {
+    transition: opacity 120ms ease 150ms;
+  }
 }
 
 .scroll-reserve {
@@ -61,53 +65,11 @@
   outline-offset: -2px;
 }
 
-.table-card th,
-.table-card td {
-  white-space: nowrap;
-}
-
-.table-card [data-column="posted_at"] {
-  width: var(--date-column-width);
-  min-width: var(--date-column-width);
-  max-width: var(--date-column-width);
-}
-
-.table-card [data-column="amount_type"] {
-  width: var(--type-column-width);
-  min-width: var(--type-column-width);
-  max-width: var(--type-column-width);
-}
-
-.table-card .transaction-type {
-  max-width: var(--type-column-width);
-}
-
-.table-card .transaction-type-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.table-card .numeric {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.table-card td[data-column="sku"],
-.table-card[data-dataset="accounts"] td[data-column="email"] {
-  font-weight: 500;
-}
-
-.table-card td[data-column="company_amount"] {
-  font-weight: 700;
-}
-
 .floating-table-header {
   position: fixed;
   top: 0;
   z-index: 50;
   overflow: hidden;
-  pointer-events: none;
   background: var(--ui-surface-header);
   border-bottom: 1px solid var(--ui-border);
   box-shadow: 0 2px 5px #00000012;
@@ -130,7 +92,6 @@
   .table-card[data-dataset="live"] [data-column="company_amount"] {
     position: sticky;
     right: 0;
-    min-width: 145px;
     background: var(--ui-surface);
     box-shadow: -1px 0 var(--ui-border);
     z-index: 1;

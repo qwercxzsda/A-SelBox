@@ -21,11 +21,13 @@ const REASON_ORDER = Object.keys(REASON_LABELS);
 const BLOCKER_COLUMNS = [
   {
     key: "record",
+    kind: "name",
     label: "Linked record",
     value: ({ code }: CompanyDeletionReason) => REASON_LABELS[code],
   },
   {
     key: "count",
+    kind: "quantity",
     label: "Count",
     // An unnamed foreign key reports only that at least one record links to the company.
     value: ({ code, count }: CompanyDeletionReason) =>

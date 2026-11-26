@@ -46,15 +46,13 @@ for (const [dataset, tab] of [
       const row = rowWithSku(page, `MONEY-${index}`);
       const column = dataset === "live" ? "source_amount" : "amount";
       const amount = row.locator(`[data-column="${column}"]`);
-      await expect(
-        dataset === "live" ? amount.locator(".stacked-cell-primary") : amount,
-      ).toHaveText(displayed);
+      await expect(amount.locator(".stacked-cell-primary")).toHaveText(displayed);
+      await expect(amount.locator(".stacked-cell-secondary")).toHaveText("Quantity: 1.23456789");
       if (dataset === "live") {
-        await expect(amount.locator(".stacked-cell-secondary")).toHaveText("Quantity: 1.23456789");
         await expect(row.locator('[data-column="fee_amount"] .stacked-cell-secondary')).toHaveText(
           "Fee rate: 5.123456%",
         );
-      } else await expect(row.locator('[data-column="quantity"]')).toHaveText("1.23456789");
+      }
     }
     await rowWithSku(page, "MONEY-2").click();
     const drawer = page.getByRole("dialog", {
@@ -73,13 +71,15 @@ for (const [dataset, tab] of [
       await expect(
         metadata.getByRole("cell", { name: "Fee rate percent", exact: true }),
       ).toHaveCount(0);
+      const feeBase = metadata
+        .getByRole("row")
+        .filter({ has: page.getByRole("cell", { name: "Fee base", exact: true }) });
+      await expect(feeBase.getByRole("cell").last()).toHaveText("123.46 JPY");
+    } else {
+      await expect(drawer.getByRole("region", { name: "Classification" })).toContainText(
+        "Fee base123.456789 JPY",
+      );
     }
-    const feeBase = metadata
-      .getByRole("row")
-      .filter({ has: page.getByRole("cell", { name: "Fee base", exact: true }) });
-    await expect(feeBase.getByRole("cell").last()).toHaveText(
-      dataset === "live" ? "123.46 JPY" : "123.456789 JPY",
-    );
     expect(rows.map((row) => row[dataset === "live" ? "source_amount" : "amount"])).toEqual(
       examples.map(([amount]) => amount),
     );

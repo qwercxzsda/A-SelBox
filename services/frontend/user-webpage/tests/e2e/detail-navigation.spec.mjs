@@ -41,6 +41,7 @@ async function openReport(page, role, companyName = "Navigation Company") {
     .getByRole("table", { name: "Financial records", exact: true })
     .locator("tbody tr[tabindex='0']")
     .first()
+    .locator('[data-column="created_at"]')
     .click();
   return fixture;
 }
@@ -53,18 +54,16 @@ for (const role of ["administrator", "member"]) {
       await page.setViewportSize({ width, height: 1000 });
       const fixture = await openReport(page, role);
       const drawer = page.getByRole("dialog", { name: "Payout report details", exact: true });
-      await expect(
-        drawer.getByText("Saved report · Created 2026-09-27 13:20:10 UTC", { exact: true }),
-      ).toBeVisible();
+      await expect(drawer.locator('time[datetime="2026-09-27T13:20:10Z"]')).toBeVisible();
       const records = drawer.getByRole("table", { name: "Amount records", exact: true });
       await expect(records.locator("tbody tr")).toHaveCount(50);
       await expect(records.locator('tbody [data-column="sku"]').first()).toHaveCSS(
         "font-weight",
         "500",
       );
-      await expect(records.locator('tbody [data-kind="date"]').first()).toHaveCSS(
+      await expect(records.locator('tbody [data-kind="day"]').first()).toHaveCSS(
         "font-weight",
-        "500",
+        "400",
       );
       await expect(records.locator('tbody [data-column="company_amount"]').first()).toHaveCSS(
         "font-weight",
@@ -89,7 +88,7 @@ for (const role of ["administrator", "member"]) {
       await expect(wrapper).toHaveCSS("overflow-y", "visible");
       const header = await drawer.locator(".mantine-Drawer-header").boundingBox();
       const column = await records
-        .getByRole("columnheader", { name: "Date", exact: true })
+        .getByRole("columnheader", { name: "Posting date", exact: true })
         .boundingBox();
       expect(column.y).toBeCloseTo(header.y + header.height, 0);
       await page.screenshot({
@@ -137,7 +136,7 @@ test("sticky record columns follow a wrapped report heading when the viewport ch
       .poll(async () => {
         const header = await drawer.locator(".mantine-Drawer-header").boundingBox();
         const column = await records
-          .getByRole("columnheader", { name: "Date", exact: true })
+          .getByRole("columnheader", { name: "Posting date", exact: true })
           .boundingBox();
         return Math.abs(column.y - header.y - header.height);
       })

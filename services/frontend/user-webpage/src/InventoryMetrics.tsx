@@ -1,6 +1,5 @@
-import { Text } from "@mantine/core";
 import type { InventoryRow } from "./api/inventory.ts";
-import { formatRecordDate } from "./date-display.ts";
+import { DayValue } from "./column-kinds.tsx";
 import { formatExactDecimal, formatMoney } from "./decimal.ts";
 import type { InventoryMetricDefinition } from "./inventory-metrics.ts";
 import { recommendationLabel, recommendationTone, healthTone } from "./inventory-options.ts";
@@ -21,13 +20,17 @@ export function InventoryMetrics({
       {fields.map(([key, label]) => {
         const rawValue = row[key];
         const value =
-          key === "sales_amount_90d"
-            ? formatMoney(rawValue, row.currency)
-            : key === "recommended_ship_in_date"
-              ? rawValue === null
-                ? "—"
-                : formatRecordDate(rawValue)
-              : formatExactDecimal(rawValue);
+          key === "sales_amount_90d" ? (
+            formatMoney(rawValue, row.currency)
+          ) : key === "recommended_ship_in_date" ? (
+            rawValue === null ? (
+              "—"
+            ) : (
+              <DayValue value={rawValue} />
+            )
+          ) : (
+            formatExactDecimal(rawValue)
+          );
         return (
           <div className="inventory-metric" key={key}>
             <dt>{label}</dt>
@@ -52,14 +55,12 @@ export function InventoryHealthLabel({ status }: { status: string | null }) {
 export function InventoryRecommendationLabel({ action }: { action: string | null }) {
   if (action === null) return <MutedValue />;
   return (
-    <Text
-      fw={600}
-      inherit
+    <StatusBadge
       className="inventory-action-label"
-      data-tone={recommendationTone(action)}
+      tone={recommendationTone(action)}
       title={action}
     >
       {recommendationLabel(action)}
-    </Text>
+    </StatusBadge>
   );
 }

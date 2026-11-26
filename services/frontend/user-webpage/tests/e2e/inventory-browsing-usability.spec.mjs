@@ -83,11 +83,20 @@ test("mobile inventory keeps marketplace readable and preserves independent filt
   await menu.getByRole("button", { name: "Done", exact: true }).click();
   const filters = page.getByRole("group", { name: "Applied inventory filters", exact: true });
   await expect(page.getByRole("combobox", { name: "Marketplace", exact: true })).toHaveCount(0);
+  await selectColumnOptions(page, "SKU", ["QA-001"]);
+  await expect(filters.locator(".applied-filter-text")).toHaveText([
+    "SKU: QA-001",
+    "Marketplace: Amazon.com",
+    "Inventory health status: Low stock",
+  ]);
+  await filters.getByRole("button", { name: "Remove SKU: QA-001", exact: true }).click();
   await filters
-    .getByRole("button", { name: "Remove Health: Low stock", exact: true })
+    .getByRole("button", { name: "Remove Inventory health status: Low stock", exact: true })
     .press("Enter");
   await expect(page.getByLabel("Search", { exact: true })).toBeFocused();
-  await expect(filters.getByRole("button", { name: "Remove Health: Low stock" })).toHaveCount(0);
+  await expect(
+    filters.getByRole("button", { name: "Remove Inventory health status: Low stock" }),
+  ).toHaveCount(0);
   await expect(
     filters.getByRole("button", { name: "Remove Marketplace: Amazon.com", exact: true }),
   ).toBeVisible();

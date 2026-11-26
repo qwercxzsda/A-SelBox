@@ -40,7 +40,7 @@ export function SkuConfigurationList({
   const { search, pageSize, selectedSku, expandedSkus } = viewState;
   const { filtered, filters, statusOptions, statusesFor, hasFilters } = filterFeeList(
     items,
-    viewState,
+    administrator ? viewState : { ...viewState, statuses: [] },
     { administrator, companies, issuesBySku },
   );
   const pagination = paginateLocalList(filtered, viewState.pageIndex, pageSize);
@@ -58,31 +58,40 @@ export function SkuConfigurationList({
     />
   );
   const columns: RecordColumn[] = [
-    { key: "sku", label: "SKU", width: 220, header: header("skus") },
+    { key: "sku", kind: "sku", label: "SKU", header: header("skus") },
     ...(administrator
-      ? [{ key: "company", label: "Company", width: 180, header: header("companyIds") }]
+      ? [
+          {
+            key: "company",
+            kind: "company" as const,
+            label: "Company",
+            header: header("companyIds"),
+          },
+        ]
       : []),
-    { key: "periods", label: "Fee periods", width: 150 },
+    { key: "periods", kind: "text", label: "Fee periods" },
     {
       key: "marketplaces",
+      kind: "marketplace",
       label: "Marketplace",
-      width: 165,
       header: header("marketplaces"),
     },
-    { key: "rate", label: "Fee rate", align: "right", width: 100 },
+    { key: "rate", kind: "percent", label: "Fee rate" },
     {
       key: "from",
+      kind: "day",
       label: FEE_PERIOD_FROM_LABEL,
-      width: 135,
       header: <TableColumnLabel label={FEE_PERIOD_FROM_LABEL} />,
     },
     {
       key: "until",
+      kind: "day",
       label: FEE_PERIOD_UNTIL_LABEL,
-      width: 135,
       header: <TableColumnLabel label={FEE_PERIOD_UNTIL_LABEL} />,
     },
-    { key: "status", label: "Status", width: 145, header: header("statuses") },
+    ...(administrator
+      ? [{ key: "status", kind: "status" as const, label: "Status", header: header("statuses") }]
+      : []),
   ];
   function change(patch: Partial<FeeViewState>) {
     onViewStateChange((current) => ({ ...current, ...patch }));
@@ -130,7 +139,6 @@ export function SkuConfigurationList({
         grouped
         className="fee-configurations-table grouped-table"
         columns={columns}
-        minWidth={administrator ? 1230 : 1050}
         appliedFilters={
           <AppliedFeeFilters
             filters={filters}

@@ -20,7 +20,9 @@ for (const role of ["administrator", "member"]) {
     await applyDates(page, "2026-09-01", "2026-09-30");
     await selectColumnOptions(page, "SKU", ["ALPHA-001", "ALPHA-002"]);
     await selectColumnOptions(page, "Source", ["Finances"]);
-    const filters = page.getByLabel("Applied table filters", { exact: true });
+    const filters = page
+      .locator(".table-status-row")
+      .getByLabel("Applied table filters", { exact: true });
     await expect(filters).toContainText("3 filters applied");
     await expect(filters).toContainText("SKU: 2 selected");
     await expect(filters).toContainText("Source: Finances");
@@ -33,7 +35,13 @@ for (const role of ["administrator", "member"]) {
       animations: "disabled",
     });
 
-    await filters.getByRole("button", { name: /^SKU: / }).click();
+    const summary = page.getByRole("region", { name: "Current totals", exact: true });
+    const summaryFilters = summary.getByRole("group", { name: "Applied summary filters" });
+    await expect(summaryFilters).toHaveText(await filters.innerText(), { useInnerText: true });
+    await summaryFilters.getByRole("button", { name: /^SKU: / }).click();
+    await expect(summaryFilters).toContainText("2 filters applied");
+    await summary.getByRole("button", { name: "Search & filters" }).click();
+    await expect(page.getByLabel("Search", { exact: true })).toBeFocused();
     await expect(filters).toContainText("2 filters applied");
     await expect(
       page.getByRole("table", { name: "Financial records" }).locator("tbody tr"),
@@ -45,6 +53,7 @@ for (const role of ["administrator", "member"]) {
     await page.getByRole("button", { name: "Reset search and filters", exact: true }).click();
     await expect(page.getByLabel("Search", { exact: true })).toHaveValue("");
     await expect(filters).toHaveCount(0);
+    await expect(summaryFilters).toHaveCount(0);
     await expect(
       page.getByRole("table", { name: "Financial records" }).locator("tbody tr"),
     ).toHaveCount(40);
@@ -67,7 +76,7 @@ test("wide financial columns remain reachable at the top without reloading rows"
   const right = page.getByRole("button", { name: "Scroll table right", exact: true });
   const left = page.getByRole("button", { name: "Scroll table left", exact: true });
   await expect(right).toHaveCount(0);
-  await page.setViewportSize({ width: 1180, height: 1000 });
+  await page.setViewportSize({ width: 720, height: 1000 });
   await expect(left).toBeDisabled();
   await page.getByRole("group", { name: "Record controls", exact: true }).evaluate((element) => {
     element.scrollIntoView({ block: "start" });
@@ -82,7 +91,7 @@ test("wide financial columns remain reachable at the top without reloading rows"
     region.getByRole("columnheader", { name: "Company amount", exact: true }),
   ).toBeInViewport();
   await page.screenshot({
-    path: testInfo.outputPath("financial-columns-right-1180.png"),
+    path: testInfo.outputPath("financial-columns-right-720.png"),
     animations: "disabled",
   });
   await left.click();
@@ -112,7 +121,7 @@ for (const width of [1440, 834, 390]) {
       await expect(
         table.getByRole("columnheader", { name: "Processing version", exact: true }),
       ).toHaveCount(0);
-      await expect(table.getByRole("cell", { name: "0.00 USD", exact: true })).toBeVisible();
+      await expect(table.getByText("0.00 USD", { exact: true })).toBeVisible();
       expect(
         await page.evaluate(
           () => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth,

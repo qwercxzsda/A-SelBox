@@ -96,7 +96,8 @@ for (const width of [1440, 390]) {
       expect(await value.getAttribute("title")).toBe(`${label}\n${group}\n${type}`);
       const style = await typography(value);
       expect(style.primarySize).toBeGreaterThan(style.secondarySize);
-      expect(style.primaryWeight).toBeGreaterThan(style.secondaryWeight);
+      expect(style.primaryWeight).toBe(400);
+      expect(style.secondaryWeight).toBe(400);
       expect(style.primaryColor).not.toBe(style.secondaryColor);
       expect(style.secondaryOpacity).toBe("1");
       expect(style.secondaryTop).toBeGreaterThanOrEqual(style.primaryBottom - 1);

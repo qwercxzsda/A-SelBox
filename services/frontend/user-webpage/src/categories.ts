@@ -19,9 +19,9 @@ const LABELS: Record<string, string> = {
   batch_id: "Processing batch ID",
   key_id: "Assignment key ID",
   amount_number: "Amount number",
-  is_current: "Current version",
+  is_current: "Version",
   transaction_id: "Amazon transaction ID",
-  deferred_transaction_id: "Original transaction ID",
+  deferred_transaction_id: "Deferred transaction ID",
   release_transaction_id: "Release transaction ID",
   transaction_status: "Amazon transaction status",
   account_type: "Account type",
@@ -113,3 +113,7 @@ export const SELBOX_GROUP_LABELS: Record<SelboxGroup, string> = {
   BALANCE_MOVEMENT: "Balance movements",
   TAX_RECLASSIFICATION: "Tax reclassifications",
 };
+
+export function financesVersion(value: string | null) {
+  return value === "true" ? "Current" : value === "false" ? "Earlier" : null;
+}

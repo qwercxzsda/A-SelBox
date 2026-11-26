@@ -66,6 +66,7 @@ class ReferenceFixture(SourceModelFixture):
         when: datetime | None = None,
         marketplace: str = "Amazon.com",
         status: str = "PAID_IN_FULL",
+        attributes: Mapping[str, object] | None = None,
     ) -> object:
         """Store one reference unit; campaign, promotion and invoice records name marketplace.
 
@@ -109,7 +110,7 @@ class ReferenceFixture(SourceModelFixture):
         )
         with self.connection.cursor() as cursor:
             if is_record:
-                record: dict[str, object] = {"attributes": {}}
+                record: dict[str, object] = {"attributes": attributes or {}}
                 if source != "SHIPMENT":
                     record["marketplace_name"] = marketplace
                 store_reference_record(cursor, request, batch, record, rows)

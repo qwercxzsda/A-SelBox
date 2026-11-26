@@ -63,8 +63,8 @@ for (const user of ["member", "administrator"]) {
     await expect(source.getByText("company-a", { exact: true })).toHaveCount(
       user === "administrator" ? 1 : 0,
     );
-    await expect(source.getByText("2026-09-27", { exact: true })).toBeVisible();
-    await expect(source.getByText("2026-09-28", { exact: true })).toBeVisible();
+    await expect(source.locator('time[datetime="2026-09-27"]')).toBeVisible();
+    await expect(source.locator('time[datetime="2026-09-28"]')).toBeVisible();
     await expect(source.getByText("2026-09-28 03:00:00", { exact: true })).toBeVisible();
     await expect(source.getByText("2026-09-28 04:00:00", { exact: true })).toBeVisible();
     await expect(details.getByText("Inbound received", { exact: true })).toBeVisible();
@@ -201,7 +201,7 @@ test("desktop inventory menus search the whole catalog, filter before paging, an
     .click();
   await expect(skus.last()).toHaveText("UNKNOWN");
   await columnTrigger(region, "SKU").click();
-  await page.getByLabel("Search sku", { exact: true }).fill("RESTOCK");
+  await page.getByLabel("Search SKU", { exact: true }).fill("RESTOCK");
   await page.getByRole("checkbox", { name: "RESTOCK", exact: true }).check();
   await page.keyboard.press("Escape");
   await expect(skus).toHaveText(["RESTOCK"]);
@@ -222,10 +222,7 @@ test("desktop inventory menus search the whole catalog, filter before paging, an
   await page.getByRole("checkbox", { name: "Send to FBA", exact: true }).check();
   await page.getByRole("button", { name: "Least urgent first", exact: true }).click();
   await expect(skus).toHaveText(["SEND"]);
-  await expect(region.locator(".inventory-action-label")).toHaveAttribute(
-    "data-tone",
-    "replenishment",
-  );
+  await expect(region.locator(".inventory-action-label")).toHaveAttribute("data-tone", "danger");
   const readsBeforeDetails = inventory.requests.length;
   await region.getByText("Amazon.com", { exact: true }).click();
   const details = page.getByRole("dialog", { name: "Inventory details", exact: true });

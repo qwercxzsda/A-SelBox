@@ -1,3 +1,4 @@
+import { expectDrawerTableFit } from "./drawer-table-layout.mjs";
 import { expect, test } from "@playwright/test";
 import { test as accessibleTest } from "./accessibility-fixture.mjs";
 import { financesRow } from "./api-fixtures.mjs";
@@ -57,7 +58,9 @@ test("Raw data replaces Finances with Amazon's sources, Finances first", async (
   );
   await expect(page).toHaveURL(/tab=raw-data&raw=finances/);
   await expect(rowWithSku(page, "OLD-VERSION")).toContainText("Earlier version");
-  await expect(page.getByRole("button", { name: /^Find by transaction ID/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Find by transaction or order ID/ }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Raw data help", exact: true }).click();
   const help = page.getByRole("dialog", { name: "Raw data help", exact: true });
@@ -109,7 +112,7 @@ test("each report lists Amazon's columns with exact amounts and opens its record
         "'PHX7'",
         "61.97",
         "0.0123 USD",
-        "Tax included: 0.00 USD",
+        "Tax included: 0.00",
       ],
       "Monthly storage fee details",
       "X000000001 · Amazon.com · July 2026",
@@ -120,7 +123,7 @@ test("each report lists Amazon's columns with exact amounts and opens its record
     [
       "Aged storage report",
       [
-        "Snapshot month",
+        "Snapshot month (UTC)",
         "Marketplace",
         "SKU (as printed)",
         "FNSKU",
@@ -136,7 +139,7 @@ test("each report lists Amazon's columns with exact amounts and opens its record
         "X000000101",
         "365+",
         "0.12 AUD",
-        "Tax added: 0.012 AUD",
+        "Tax added: 0.012",
       ],
       "Aged storage fee details",
       "X000000101 · Amazon.com.au · July 2026",
@@ -168,7 +171,7 @@ test("each report lists Amazon's columns with exact amounts and opens its record
         "Sellable",
         "Disposed: 2",
         "55 JPY",
-        "Tax included: 5 JPY",
+        "Tax included: 5",
       ],
       "Removal order details",
       "REMOVAL-1 · X000000201 · Sellable · Japan",
@@ -318,13 +321,15 @@ test("an advertising invoice opens its lines in Amazon's order with exact totals
     "2026-08-01 – 2026-08-31",
     "Paid in full",
     "3.50 USD",
-    "Tax due: 0.35 USD",
+    "Tax due: 0.35",
   ])
     await expect(row).toContainText(value);
   await row.click();
   const drawer = page.getByRole("dialog", { name: "Advertising invoice details", exact: true });
   await expect(drawer.locator(".detail-drawer-context")).toHaveText("INVOICE-1 · Amazon.com");
   const lines = drawer.getByRole("table", { name: "Invoice lines", exact: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectDrawerTableFit(lines);
   await expect(lines.getByRole("row")).toHaveCount(4);
   await expect(lines.getByRole("row").nth(1)).toContainText("Sponsored Products");
   await expect(lines.getByRole("row").nth(2)).toContainText("Account adjustment · Rounding");
@@ -372,7 +377,7 @@ test("removal rows of one order and FNSKU differ by disposition and show what th
   await expect(cells(2, "disposition")).toHaveText("Unsellable");
   await expect(cells(3, "amazon_scope")).toHaveText("North America");
   await expect(cells(3, "requested_quantity")).toHaveText("3Shipped: 4");
-  await expect(cells(3, "fee_amount")).toHaveText("1.04 USDTax included: 0.00 USD");
+  await expect(cells(3, "fee_amount")).toHaveText("1.04 USDTax included: 0.00");
 
   const drawer = page.getByRole("dialog", { name: "Removal order details", exact: true });
   await rows.nth(3).click();
@@ -560,3 +565,45 @@ accessibleTest(
     await expectAccessible("raw-data-invoice-drawer");
   },
 );
+
+test("an empty invoice has no total or missing percentage suffix", async ({ page }) => {
+  await administrator(page, (fixture) => {
+    fixture.rawRows.ad_invoices = [
+      adInvoiceRow(1, {
+        line_count: "0",
+        tax_rate_percent: null,
+        tax_amount_due: null,
+        seller_namespace: "__DEFAULT__",
+      }),
+    ];
+    fixture.adInvoiceLines = [];
+  });
+  await openRawData(page, "Advertising invoice");
+  const row = table(page).getByRole("row").filter({ hasText: "INVOICE-1" });
+  await expect(row.locator(".stacked-cell-secondary")).toHaveCount(0);
+  await row.click();
+  const drawer = page.getByRole("dialog", { name: "Advertising invoice details" });
+  await expect(drawer.getByText("No invoice lines", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("table", { name: "Invoice lines" })).toHaveCount(0);
+  const calculations = drawer.getByRole("region", { name: "Calculated by SelBox" });
+  await expect(calculations).toContainText("Tax rate—");
+  await drawer.getByRole("button", { name: "Additional details" }).click();
+  await expect(drawer.getByRole("row", { name: "Seller account Default" })).toBeVisible();
+});
+
+test("a Finances row opens its invoice from the drawer header", async ({ page }) => {
+  await administrator(page, (fixture) => {
+    fixture.financesRows = [
+      { ...financesRow(1), sku: "INVOICE-SKU", route: "AD_INVOICE", reference_id: "INVOICE-2" },
+    ];
+  });
+  await openRawData(page);
+  await rowWithSku(page, "INVOICE-SKU").click();
+  const drawer = page.getByRole("dialog", { name: "Finances record details", exact: true });
+  await drawer.getByRole("button", { name: "Open invoice", exact: true }).click();
+  await expect(page.getByRole("searchbox", { name: "Search", exact: true })).toHaveValue(
+    "INVOICE-2",
+  );
+  await expect(table(page).locator("tbody tr")).toHaveCount(1);
+  await expect(table(page)).toContainText("INVOICE-2");
+});

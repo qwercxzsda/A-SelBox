@@ -9,7 +9,7 @@ create type private.transaction_filter as (
     date_from date, date_to date, company_ids uuid [], skus text [], marketplaces text [],
     sources text [], amount_types text [], fee_applicable boolean, search_skus text [],
     search_amount_types text [], search_marketplaces text [], search_sources text [],
-    currency text
+    currency text, reference_ids text []
 );
 
 -- Resolve the session's permitted companies once, before opening a read plan.
@@ -54,6 +54,7 @@ begin
     end if;
     perform private.validate_selection(filter.company_ids);
     perform private.validate_selection(filter.skus);
+    perform private.validate_selection(filter.reference_ids);
     perform private.validate_selection(filter.marketplaces);
     perform private.validate_selection(filter.sources);
     perform private.validate_selection(filter.amount_types);
@@ -68,6 +69,7 @@ begin
     -- Filters compare stored facts. Source vocabularies belong to preprocessing and table
     -- constraints; an unmatched value simply selects no rows.
     filter.skus := nullif(filter.skus, '{}');
+    filter.reference_ids := nullif(filter.reference_ids, '{}');
     filter.marketplaces := nullif(filter.marketplaces, '{}');
     filter.sources := nullif(filter.sources, '{}');
     filter.amount_types := nullif(filter.amount_types, '{}');
@@ -85,7 +87,7 @@ $$;
 create function private.matches_transaction(
     p_filter private.transaction_filter, p_posted_at timestamptz, p_company_id uuid, p_sku text,
     p_marketplace_name text, p_source text, p_amount_type text, p_currency text,
-    p_fee_base numeric
+    p_fee_base numeric, p_reference_id text
 ) returns boolean language sql immutable parallel safe as $$
     select (p_filter.company_ids is null or p_company_id = any(p_filter.company_ids))
         and private.within_utc_days(p_posted_at, p_filter.date_from, p_filter.date_to)
@@ -93,6 +95,8 @@ create function private.matches_transaction(
         and (p_filter.marketplaces is null
             or p_marketplace_name collate "C" = any(p_filter.marketplaces))
         and (p_filter.skus is null or p_sku collate "default" = any(p_filter.skus))
+        and (p_filter.reference_ids is null
+            or p_reference_id collate "default" = any(p_filter.reference_ids))
         and (p_filter.sources is null or p_source = any(p_filter.sources))
         and (p_filter.amount_types is null
             or p_amount_type collate "default" = any(p_filter.amount_types))
@@ -155,7 +159,7 @@ returns table (
     where t.is_activity and (a.route = 'SELBOX' or (a.route = 'SKU'
         and owner.company_id is not null))
         and private.matches_transaction(p_filter, t.posted_at, owner.company_id, a.sku,
-            t.marketplace_name, 'FINANCES', a.amount_type, t.currency, a.fee_base);
+            t.marketplace_name, 'FINANCES', a.amount_type, t.currency, a.fee_base, null);
 $$;
 
 create function private.filtered_transaction_measures(p_filter private.transaction_filter)
@@ -174,7 +178,7 @@ returns table (
         d.marketplace, p_filter.amount_types) r
     where r.outcome in ('COMPANY', 'SELBOX') and private.matches_transaction(
         p_filter, r.posted_at, r.company_id, r.sku, r.marketplace_name, r.source, r.amount_type,
-        r.currency, null);
+        r.currency, null, r.reference_id);
 $$;
 
 create function private.transaction_count(p_filter jsonb) returns text
@@ -201,8 +205,8 @@ set plan_cache_mode = 'force_custom_plan' as $$
 $$;
 
 -- A transaction row of the API: the fields of an outcome that the Transactions tab shows,
--- with every number and the instant as exact text. The function inlines, so a page
--- computes only these fields and pays no call per row.
+-- including its scoped Amazon reference, with every number and the instant as exact text.
+-- The function inlines, so a page computes only these fields and pays no call per row.
 create function private.transaction_row(p_outcome private.outcome) returns jsonb
 language sql stable parallel safe
 return jsonb_build_object(
@@ -212,6 +216,9 @@ return jsonb_build_object(
     'unit_id', p_outcome.unit_id,
     'preprocess_version', p_outcome.preprocess_version,
     'seller_namespace', p_outcome.seller_namespace,
+    'amazon_scope', p_outcome.amazon_scope,
+    'route', p_outcome.route,
+    'reference_id', p_outcome.reference_id,
     'marketplace_name', p_outcome.marketplace_name,
     'posted_date', p_outcome.posted_date,
     'posted_at', private.utc_text(p_outcome.posted_at),
@@ -282,7 +289,7 @@ begin
                 d.first_day, d.until_day, d.marketplace, ($1).amount_types
             ) c
             where private.matches_transaction($1, c.posted_at, c.company_id, c.sku,
-                c.marketplace_name, c.source, c.amount_type, c.currency, c.fee_base)
+                c.marketplace_name, c.source, c.amount_type, c.currency, c.fee_base, c.reference_id)
             %5$s
         ),
         page as (select * from facts order by %1$I %2$s, source %3$s,

@@ -4,7 +4,6 @@ import { DeleteCompanyControl } from "./DeleteCompanyControl.tsx";
 import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
 import { DetailSection } from "./DetailSection.tsx";
 import { AdditionalDetails } from "./AdditionalDetails.tsx";
-import { formatRecordDate } from "./date-display.ts";
 
 export function CompanyDetails({
   company,
@@ -56,9 +55,8 @@ export function CompanyDetails({
           { field: "Company ID", value: company.id },
           {
             field: "Created (UTC)",
-            value: company.created_at
-              ? formatRecordDate(company.created_at, { includeTimeZone: false })
-              : null,
+            kind: "instant",
+            value: company.created_at,
           },
         ]}
       />

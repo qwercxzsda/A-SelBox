@@ -1,4 +1,12 @@
-import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
+import "./RowDetail.css";
+import type { TransactionReferenceDetail } from "./use-transaction-assignment.ts";
+import { Button } from "@mantine/core";
+import {
+  RecordNavigation,
+  reportDestination,
+  transactionDestinations,
+} from "./record-navigation.ts";
+import { use, useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
 import type { CanonicalRow, RawReportKey, TableDatasetKey } from "./api/types.ts";
 import { sourceCodeLabel } from "./categories.ts";
 import { formatRecordDay, formatRecordMonth } from "./date-display.ts";
@@ -37,6 +45,7 @@ function rowContext(dataset: RecordDataset, row: CanonicalRow, companies: Map<st
 }
 
 export function RowDetail({
+  reference,
   companies,
   dataset,
   row,
@@ -44,12 +53,14 @@ export function RowDetail({
   isAdministrator,
   accessToken,
   reportNavigation,
+  headerActions,
   stackId,
   onExitTransitionEnd,
   onShowTransactions,
   fallbackContent = null,
   requestFeedback,
 }: {
+  reference?: TransactionReferenceDetail;
   companies: Map<string, string>;
   dataset: RecordDataset;
   row: CanonicalRow | null;
@@ -57,12 +68,21 @@ export function RowDetail({
   isAdministrator: boolean;
   accessToken: string;
   reportNavigation?: ReactNode;
+  headerActions?: ReactNode;
   stackId?: string;
   onExitTransitionEnd?: () => void;
   onShowTransactions?: (sku: string) => void;
   fallbackContent?: ReactElement | null;
   requestFeedback?: ReactNode;
 }) {
+  const navigate = use(RecordNavigation);
+  const target = dataset === "finances" && row && isAdministrator ? reportDestination(row) : null;
+  const targets =
+    dataset === "live" && row
+      ? transactionDestinations(row, reference?.matched ? reference.nativeId : undefined)
+      : target
+        ? [target]
+        : [];
   const titleRef = useRef<HTMLSpanElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const lastFocused = useRef<HTMLElement | null>(null);
@@ -86,7 +106,30 @@ export function RowDetail({
     <DetailDrawer
       stackId={stackId}
       onExitTransitionEnd={onExitTransitionEnd}
-      id="selected-row-details"
+      id={stackId ?? "selected-row-details"}
+      headerActions={
+        targets.length > 0 && navigate ? (
+          <>
+            {targets.map((target) => (
+              <Button
+                key={target.dataset}
+                className={dataset === "live" ? "transaction-detail-action" : undefined}
+                variant="light"
+                size="xs"
+                onClick={() => {
+                  onClose();
+                  navigate(target.dataset, target.search);
+                }}
+              >
+                {target.label}
+              </Button>
+            ))}
+            {headerActions}
+          </>
+        ) : (
+          headerActions
+        )
+      }
       opened={row !== null || fallbackContent !== null}
       onClose={onClose}
       width={dataset === "payouts" ? "full" : "record"}
@@ -105,6 +148,7 @@ export function RowDetail({
         {requestFeedback}
         {row ? (
           <RowDetailContent
+            reference={reference}
             companies={companies}
             dataset={dataset}
             row={row}

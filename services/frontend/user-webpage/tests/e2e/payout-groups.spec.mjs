@@ -174,11 +174,11 @@ test("column filters and historical selection survive F5 without returning to th
   await payoutHistoryRows(page, scope).press("Enter");
   let drawer = page.getByRole("dialog", { name: "Payout report details", exact: true });
   await expect(payoutHistoryRows(page, scope)).toHaveAttribute("aria-selected", "true");
-  await expect(drawer).toContainText("Created 2026-09-20 12:30:00 UTC");
+  await expect(drawer).toContainText("Saved (UTC) 2026-09-20 12:30:00");
   await page.reload();
   drawer = page.getByRole("dialog", { name: "Payout report details", exact: true });
   await expect(drawer).toBeVisible();
-  await expect(drawer).toContainText("Created 2026-09-20 12:30:00 UTC");
+  await expect(drawer).toContainText("Saved (UTC) 2026-09-20 12:30:00");
   await drawer.getByRole("button", { name: "Close payout report details", exact: true }).click();
   await expect(payoutHistoryRows(page, scope)).toBeVisible();
   await expect(page.getByRole("group", { name: "Applied table filters" })).toContainText(
@@ -186,7 +186,7 @@ test("column filters and historical selection survive F5 without returning to th
   );
   await expect(page.getByRole("heading", { name: "May 2026", exact: true })).toHaveCount(0);
   await payoutLatestRow(page, scope).press("Space");
-  await expect(drawer).toContainText("Created 2026-09-27 00:00:00 UTC");
+  await expect(drawer).toContainText("Saved (UTC) 2026-09-27 00:00:00");
   expect(
     historyReads(fixture).every(({ params }) => params.get("company_id") === `eq.${COMPANY}`),
   ).toBe(true);
@@ -351,11 +351,11 @@ test("version pagination reads only the requested scope and restores an older pa
   ).toBeVisible();
   await expect(history.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
   expect(historyReads(fixture).at(-1).params.get("offset")).toBe("50");
-  await payoutHistoryRows(page, scope).click();
+  await payoutHistoryRows(page, scope).locator('[data-column="created_at"]').click();
   const drawer = page.getByRole("dialog", { name: "Payout report details", exact: true });
-  await expect(drawer).toContainText("Created 2026-09-27 00:00:01 UTC");
+  await expect(drawer).toContainText("Saved (UTC) 2026-09-27 00:00:01");
   await page.reload();
-  await expect(drawer).toContainText("Created 2026-09-27 00:00:01 UTC");
+  await expect(drawer).toContainText("Saved (UTC) 2026-09-27 00:00:01");
   await drawer.getByRole("button", { name: "Close payout report details", exact: true }).click();
   await expect(history.getByRole("form", { name: "Page 2 of 2", exact: true })).toBeVisible();
   await history.getByRole("button", { name: "Previous", exact: true }).click();
@@ -394,11 +394,11 @@ test("currency-free zero reports load only currency-free history", async ({ page
   await expect(versions.getByRole("cell", { name: "0.00", exact: true })).toHaveCount(3);
   await expect(versions).not.toContainText("USD");
   expect(historyReads(fixture).at(-1).params.get("currency")).toBe("is.null");
-  await versions.click();
+  await versions.locator('[data-column="created_at"]').click();
   const drawer = page.getByRole("dialog", { name: "Payout report details", exact: true });
-  await expect(drawer).toContainText("Created 2026-09-20 12:30:00 UTC");
+  await expect(drawer).toContainText("Saved (UTC) 2026-09-20 12:30:00");
   await page.reload();
-  await expect(drawer).toContainText("Created 2026-09-20 12:30:00 UTC");
+  await expect(drawer).toContainText("Saved (UTC) 2026-09-20 12:30:00");
   expect(historyReads(fixture).every(({ params }) => params.get("currency") === "is.null")).toBe(
     true,
   );
@@ -421,9 +421,12 @@ test("an inspected version stays open when publication shifts it beyond the hist
   await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
   await page.getByRole("button", { name: `Show versions for ${scope}`, exact: true }).click();
   const history = payoutHistoryControls(page, scope);
-  await payoutHistoryRows(page, scope).filter({ hasText: "2026-09-27 00:00:01" }).click();
+  await payoutHistoryRows(page, scope)
+    .filter({ hasText: "2026-09-27 00:00:01" })
+    .locator('[data-column="created_at"]')
+    .click();
   const drawer = page.getByRole("dialog", { name: "Payout report details", exact: true });
-  await expect(drawer).toContainText("Created 2026-09-27 00:00:01 UTC");
+  await expect(drawer).toContainText("Saved (UTC) 2026-09-27 00:00:01");
   const completedPolls = () => fixture.revisionRequests.filter(({ completed }) => completed).length;
   const pollsBefore = completedPolls();
   fixture.payoutRows.push(report(51, { created_at: "2026-10-01T00:00:00Z" }));
@@ -432,10 +435,10 @@ test("an inspected version stays open when publication shifts it beyond the hist
   await expect.poll(completedPolls).toBeGreaterThan(pollsBefore);
   await expect(history.getByRole("button", { name: "Next", exact: true })).toBeAttached();
   await expect(drawer).toBeVisible();
-  await expect(drawer).toContainText("Created 2026-09-27 00:00:01 UTC");
+  await expect(drawer).toContainText("Saved (UTC) 2026-09-27 00:00:01");
   await page.reload();
   await expect(drawer).toBeVisible();
-  await expect(drawer).toContainText("Created 2026-09-27 00:00:01 UTC");
+  await expect(drawer).toContainText("Saved (UTC) 2026-09-27 00:00:01");
   await expect
     .poll(() =>
       historyReads(fixture).some(

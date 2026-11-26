@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  feeDetails,
   feeRow,
   COMPANY,
   setup,
@@ -55,6 +56,13 @@ test("explicitly discarding an unfinished edit retains its earlier staged versio
   await openEditor(page);
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("7");
   await editor(page).getByRole("button", { name: "Discard edits", exact: true }).click();
+  await expect(editor(page).getByText("Discard edits for S1?", { exact: true })).toBeVisible();
+  const keep = editor(page).getByRole("button", { name: "Keep editing", exact: true });
+  await expect(keep).toBeFocused();
+  await keep.press("Enter");
+  await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("7");
+  await editor(page).getByRole("button", { name: "Discard edits", exact: true }).click();
+  await editor(page).getByRole("button", { name: "Discard", exact: true }).click();
   await openEditor(page);
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("6");
 });
@@ -148,4 +156,15 @@ test("Review changes remains reachable after editing a SKU lower in a long page"
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Review changes/ })).toBeInViewport();
   await expect(feeRow(page, "Z-19")).toBeFocused();
+});
+
+test("a link to another SKU keeps the outgoing editor's unfinished changes", async ({ page }) => {
+  await setup(page, "administrator", [item("S1"), item("S2")]);
+  await openEditor(page, "S1");
+  await editor(page).getByLabel("Fee rate 1 (%)", { exact: true }).fill("8.25");
+  await page.goto("/?tab=fees&row=S2");
+  await expect(feeDetails(page).locator(".detail-drawer-context")).toContainText("S2 ·");
+  await feeDetails(page).getByRole("button", { name: "Close fee details" }).click();
+  await page.getByRole("button", { name: "Resume unfinished edit" }).click();
+  await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("8.25");
 });

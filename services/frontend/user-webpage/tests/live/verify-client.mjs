@@ -140,12 +140,13 @@ async function verifyPayout(token, version) {
 async function verifyAdminReads(token, rawRows, sku, companyId) {
   assert.ok((await api.fetchSkuOptions(token)).includes(sku));
   for (const row of rawRows) {
-    const source = await api.fetchFinancialSourceRecord(token, {
-      source: "FINANCES",
-      rowId: row.id,
-      versionId: row.version_id,
-    });
+    const selection = { source: "FINANCES", rowId: row.id, versionId: row.version_id };
+    const source = await api.fetchFinancialSourceRecord(token, selection);
     assert.equal(source?.id, row.id);
+    // A SKU or account amount belongs to no invoice, removal order or storage month.
+    const charges = await api.fetchFinancialDocumentCharges(token, selection);
+    if (source.route === "SKU" || source.route === "SELBOX") assert.equal(charges, null);
+    else if (charges) assert.equal(charges.currency, source.currency);
   }
   const raw = rawRows[0];
   // A raw row has one instant, in the UTC text format of the transaction rows.
@@ -413,6 +414,7 @@ const endpoints = {
     "reference_assignments",
     "set_reference_assignment",
     "financial_source_record",
+    "financial_document_charges",
     "financial_source_transaction_lookup",
     "transaction_page",
     "transaction_count",

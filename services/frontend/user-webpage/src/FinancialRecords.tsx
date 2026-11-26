@@ -1,27 +1,32 @@
+import { POSTING_INSTANT_LABEL, POSTING_DAY_LABEL } from "./date-display.ts";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { PageResult } from "./api/types.ts";
 import { DetailData } from "./DetailData.tsx";
 import { DetailTable, type DetailColumn } from "./DetailTable.tsx";
 import { FINANCIAL_AMOUNTS } from "./financial-amounts.ts";
-import { TransactionTime } from "./TransactionTime.tsx";
 
 function financialAmountColumns(currency: string): DetailColumn[] {
   return FINANCIAL_AMOUNTS.map(([, label, recordField]) => ({
     key: recordField,
     label: currency ? `${label} (${currency})` : label,
-    kind: "amount",
+    kind: "money",
   }));
 }
 
 const RECORD_COLUMNS: DetailColumn[] = [
-  { key: "posted_date", label: "Date", kind: "date" },
-  { key: "sku", label: "SKU" },
-  { key: "marketplace_name", label: "Marketplace", empty: "Not specified", nowrap: true },
+  { key: "posted_date", label: POSTING_DAY_LABEL, kind: "day" },
+  { key: "sku", kind: "sku", label: "SKU" },
+  {
+    key: "marketplace_name",
+    kind: "marketplace",
+    label: "Marketplace",
+    empty: "Not specified",
+  },
   { key: "source", label: "Source", kind: "source" },
   { key: "amount_type", label: "Type", kind: "type" },
-  { key: "quantity", label: "Quantity", kind: "number" },
-  { key: "base_amount", label: "Base amount", kind: "amount" },
-  { key: "tax_amount", label: "Tax amount", kind: "amount" },
+  { key: "quantity", label: "Quantity", kind: "quantity" },
+  { key: "base_amount", label: "Base amount", kind: "money" },
+  { key: "tax_amount", label: "Tax amount", kind: "money" },
 ];
 
 export function FinancialRecords({
@@ -54,19 +59,18 @@ export function FinancialRecords({
           columns={[
             ...RECORD_COLUMNS.map((column) =>
               transactionTimeline && column.key === "posted_date"
-                ? { ...column, key: "posted_at", label: "Date (UTC)" }
+                ? {
+                    ...column,
+                    key: "posted_at",
+                    label: POSTING_INSTANT_LABEL,
+                    kind: "instant" as const,
+                  }
                 : column,
             ),
             ...financialAmountColumns(currency),
           ]}
           rows={rows}
           rowKey={(row) => `${row.source ?? ""}:${row.source_row_id ?? ""}`}
-          renderCell={
-            transactionTimeline
-              ? (row, column) =>
-                  column.key === "posted_at" ? <TransactionTime row={row} /> : undefined
-              : undefined
-          }
         />
       ) : null}
     </DetailData>

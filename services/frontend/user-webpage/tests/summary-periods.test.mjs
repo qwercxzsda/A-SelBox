@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { summaryDateLabel, summaryPeriods, selectedPeriod } from "../src/summary-periods.ts";
+import {
+  summaryDateLabel,
+  summaryDatePresets,
+  summaryPeriods,
+  selectedPeriod,
+} from "../src/summary-periods.ts";
 
 test("last month always precedes the latest transaction's UTC month, including month-end", () => {
   for (const [latest, from, to] of [
@@ -64,4 +69,14 @@ test("summary date labels show both YYYY-MM-DD boundaries and say which side is 
     ["", "", "Choose dates"],
   ])
     assert.equal(summaryDateLabel({ from, to }), expected);
+});
+
+test("summary presets use UTC calendar boundaries and an inclusive 30-day range", () => {
+  assert.equal(summaryDatePresets(null), undefined);
+  assert.deepEqual(summaryDatePresets("2024-02-29"), [
+    { label: "This month", range: { from: "2024-02-01", to: "2024-02-29" } },
+    { label: "Last month", range: { from: "2024-01-01", to: "2024-01-31" } },
+    { label: "Last 30 days", range: { from: "2024-01-30", to: "2024-02-28" } },
+    { label: "This year", range: { from: "2024-01-01", to: "2024-12-31" } },
+  ]);
 });

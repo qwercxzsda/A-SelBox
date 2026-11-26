@@ -7,6 +7,7 @@ import { PayoutReportHistory } from "./PayoutReportHistory.tsx";
 import { PayoutReportRow } from "./PayoutReportRow.tsx";
 import { usePayoutReportHistories } from "./use-payout-report-histories.ts";
 import { MonthGroupCell } from "./MonthGroupCell.tsx";
+import { ListTable } from "./ListTable.tsx";
 import { TableFrame } from "./TableFrame.tsx";
 import { formatRecordMonth } from "./date-display.ts";
 import { displayColumns } from "./table-columns.ts";
@@ -70,9 +71,8 @@ export function PayoutReportsTable({
       appliedFilters={appliedFilters}
       status={status}
     >
-      <Table
+      <ListTable
         className="payout-reports-table grouped-table"
-        data-company-column={identity.account.access_role === "administrator" || undefined}
         aria-label="Financial records"
         highlightOnHover
       >
@@ -83,7 +83,7 @@ export function PayoutReportsTable({
                 key={column.key}
                 data-column={column.key}
                 scope="col"
-                className={column.align === "right" ? "numeric" : undefined}
+                data-kind={column.kind}
                 aria-sort={
                   column.sortable
                     ? sort.direction === "asc"
@@ -134,6 +134,7 @@ export function PayoutReportsTable({
                       scopeKey={scopeKey}
                       label={label}
                       history={{
+                        disabled: isPlaceholderData,
                         expanded: versionPage !== undefined,
                         rowSpan: 1 + (versionPage?.rowCount ?? 0),
                         updating: Boolean(
@@ -175,7 +176,7 @@ export function PayoutReportsTable({
             </Table.Tbody>
           );
         })}
-      </Table>
+      </ListTable>
       {children}
     </TableFrame>
   );

@@ -97,7 +97,7 @@ export function FinancialReviewChart({
           </span>
         </Group>
       </Group>
-      <div className="financial-review-chart-body">
+      <div className="financial-review-chart-body" inert={isPlaceholderData}>
         {chart && review ? (
           <FinancialReviewChartPlot
             chart={chart}

@@ -7,22 +7,19 @@ import { feeRateLabel } from "./fee-rate-summary.ts";
 import type { FeePeriodChange } from "./sku-configuration-changes.ts";
 import { StatusBadge, type StatusTone } from "./StatusBadge.tsx";
 import { FEE_PERIOD_FROM_LABEL, FEE_PERIOD_UNTIL_LABEL, NO_END_DATE } from "./fee-period-labels.ts";
+import { DayValue } from "./column-kinds.tsx";
 import { TableColumnLabel } from "./TableColumnLabel.tsx";
 import "./SkuConfigurationList.css";
 import "./DetailTable.css";
-
-function PeriodDate({ value, empty }: { value: string | null; empty: string }) {
-  return value ? <time dateTime={value}>{value}</time> : empty;
-}
 
 /** The two date headings of every fee period table. */
 function FeePeriodDateHeaders() {
   return (
     <>
-      <Table.Th scope="col">
+      <Table.Th scope="col" data-kind="day">
         <TableColumnLabel label={FEE_PERIOD_FROM_LABEL} />
       </Table.Th>
-      <Table.Th scope="col">
+      <Table.Th scope="col" data-kind="day">
         <TableColumnLabel label={FEE_PERIOD_UNTIL_LABEL} />
       </Table.Th>
     </>
@@ -37,11 +34,11 @@ export function FeePeriodDateCells({
 }) {
   return (
     <>
-      <Table.Td data-column="valid-from">
-        <PeriodDate value={period.valid_from} empty="Not set" />
+      <Table.Td data-kind="day" data-column="valid-from">
+        {period.valid_from ? <DayValue value={period.valid_from} /> : "Not set"}
       </Table.Td>
-      <Table.Td data-column="valid-to">
-        <PeriodDate value={period.valid_to} empty={NO_END_DATE} />
+      <Table.Td data-kind="day" data-column="valid-to">
+        {period.valid_to ? <DayValue value={period.valid_to} /> : NO_END_DATE}
       </Table.Td>
     </>
   );
@@ -74,23 +71,18 @@ function FeePeriodTable({
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Fee periods can be scrolled with the keyboard on narrow screens.
       tabIndex={0}
     >
-      <Table
-        className={`detail-table ${changes ? "fee-change-table" : "fee-period-table"}`}
-        aria-label={label}
-      >
-        {changes ? null : (
-          <colgroup>
-            <col style={{ width: "28%" }} />
-            <col style={{ width: "16%" }} />
-            <col style={{ width: "28%" }} />
-            <col style={{ width: "28%" }} />
-          </colgroup>
-        )}
+      <Table className="detail-table" aria-label={label}>
         <Table.Thead>
           <Table.Tr>
-            {changes ? <Table.Th scope="col">Change</Table.Th> : null}
-            <Table.Th scope="col">Marketplace</Table.Th>
-            <Table.Th scope="col" ta="right">
+            {changes ? (
+              <Table.Th scope="col" data-kind="status">
+                Change
+              </Table.Th>
+            ) : null}
+            <Table.Th scope="col" data-kind="marketplace">
+              Marketplace
+            </Table.Th>
+            <Table.Th scope="col" data-kind="percent">
               Fee rate
             </Table.Th>
             <FeePeriodDateHeaders />
@@ -100,14 +92,16 @@ function FeePeriodTable({
           {rows.map(({ kind, period, previousRate }, index) => (
             <Table.Tr key={index}>
               {kind ? (
-                <Table.Td data-column="change">
+                <Table.Td data-column="change" data-kind="status">
                   <StatusBadge tone={CHANGE_LABELS[kind].tone}>
                     {CHANGE_LABELS[kind].label}
                   </StatusBadge>
                 </Table.Td>
               ) : null}
-              <Table.Td data-column="marketplace">{period.marketplace_name || "Not set"}</Table.Td>
-              <Table.Td data-column="fee-rate" ta="right">
+              <Table.Td data-kind="marketplace" data-column="marketplace">
+                {period.marketplace_name || "Not set"}
+              </Table.Td>
+              <Table.Td data-column="fee-rate" data-kind="percent">
                 {previousRate !== undefined ? `${feeRateLabel(previousRate)} → ` : ""}
                 {feeRateLabel(period.fee_rate_percent)}
               </Table.Td>

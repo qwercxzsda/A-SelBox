@@ -10,6 +10,8 @@ import {
 import { ActionIcon, CloseButton, Popover } from "@mantine/core";
 import "./HelpPopover.css";
 
+const openHelpLayers: string[] = [];
+
 /** Optional guidance works with a pointer, keyboard, or touch without obscuring the page. */
 export function HelpPopover({ label, children }: { label: string; children: ReactNode }) {
   const [mode, setMode] = useState<"closed" | "preview" | "pinned">("closed");
@@ -81,20 +83,22 @@ export function HelpPopover({ label, children }: { label: string; children: Reac
   }
 
   const dismissOnEscape = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || openHelpLayers.at(-1) !== contentId) return;
     event.preventDefault();
-    event.stopPropagation();
+    event.stopImmediatePropagation();
     close(dropdown.current?.contains(document.activeElement) ?? false);
   });
 
   useEffect(() => {
     if (!opened) return;
+    openHelpLayers.push(contentId);
     // Hovered help must also dismiss when focus remains elsewhere on the page.
     document.addEventListener("keydown", dismissOnEscape, true);
     return () => {
+      openHelpLayers.splice(openHelpLayers.indexOf(contentId), 1);
       document.removeEventListener("keydown", dismissOnEscape, true);
     };
-  }, [opened]);
+  }, [opened, contentId]);
 
   return (
     <Popover
@@ -123,7 +127,8 @@ export function HelpPopover({ label, children }: { label: string; children: Reac
           size={28}
           aria-label={label}
           aria-describedby={opened ? contentId : undefined}
-          data-mantine-stop-propagation="true"
+          // While help is open Escape belongs to it; afterwards it reaches an enclosing drawer.
+          data-mantine-stop-propagation={opened || undefined}
           onPointerEnter={(event) => {
             if (event.pointerType !== "mouse") return;
             pointerInside.current = true;

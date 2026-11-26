@@ -1,3 +1,4 @@
+import { useDiscardConfirmation } from "./DiscardConfirmation.tsx";
 import type { Ref } from "react";
 import { Button, Group, Paper, Text } from "@mantine/core";
 import type {
@@ -7,6 +8,7 @@ import type {
 import { companyLabel } from "./view-model.ts";
 import { SkuConfigurationChanges } from "./SkuConfigurationChanges.tsx";
 import { SkuFeePeriods } from "./SkuFeePeriods.tsx";
+import { DESTRUCTIVE_ACTION_COLOR } from "./design-system.ts";
 
 export function SkuConfigurationReviewCard({
   draft,
@@ -25,6 +27,7 @@ export function SkuConfigurationReviewCard({
   onEdit: (sku: string) => void;
   onDiscard: (sku: string) => void;
 }) {
+  const { ask, confirmation } = useDiscardConfirmation();
   return (
     <Paper withBorder p="md" className="sku-configuration-card">
       <Group justify="space-between" align="start">
@@ -51,17 +54,20 @@ export function SkuConfigurationReviewCard({
           </Button>
           <Button
             variant="subtle"
-            color="#9e1834"
+            color={DESTRUCTIVE_ACTION_COLOR}
             disabled={isSaving}
             aria-label={`Discard draft for ${draft.sku}`}
             onClick={() => {
-              onDiscard(draft.sku);
+              ask(`Discard draft for ${draft.sku}?`, "Discard", () => {
+                onDiscard(draft.sku);
+              });
             }}
           >
             Discard draft
           </Button>
         </Group>
       </Group>
+      {!isSaving && confirmation}
       <SkuConfigurationChanges draft={draft} saved={saved} companies={companies} />
       <div className="sku-configuration-proposed-periods">
         <Text fw={600} size="sm" mb="xs">

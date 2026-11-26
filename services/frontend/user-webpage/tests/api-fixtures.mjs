@@ -24,6 +24,31 @@ export function responseJson(body, status = 200) {
 export function datasetRecord(dataset, overrides = {}) {
   return Object.assign(
     Object.fromEntries(DATASET_CONFIG[dataset].selectColumns.map((column) => [column, column])),
+    dataset === "finances"
+      ? {
+          transaction_id: "TX-1",
+          transaction_type: "Shipment",
+          transaction_status: "RELEASED",
+          customer_order_id: "ORDER-1",
+          marketplace_id: "ATVPDKIKX0DER",
+          marketplace_name: "Amazon.com",
+          sku: "SKU-1",
+          asin: "B0TESTASIN",
+          fnsku: "X000000001",
+          breakdown_path: '["AmazonFees","Commission","Base"]',
+          amount: "-0.012",
+          currency: "USD",
+          quantity: "1",
+          amount_number: "1",
+          account_type: "STANDARD_ORDERS",
+          deferred_transaction_id: null,
+          release_transaction_id: null,
+          covered_month: null,
+          ledger_first_month: null,
+          ledger_last_month: null,
+        }
+      : {},
+    dataset === "live" ? { route: "SKU", reference_id: null, amazon_scope: "NA" } : {},
     dataset === "payouts" ? { marketplace_name: "Amazon.com" } : {},
     // A SelBox group is one of SelBox's codes or null; a SKU-routed record has none.
     ["live", "finances"].includes(dataset)
@@ -57,6 +82,7 @@ export function datasetFilters(overrides = {}) {
     companyIds: [],
     dateFrom: "",
     dateTo: "",
+    referenceIds: [],
     skus: [],
     marketplaces: [],
     sources: [],
@@ -77,6 +103,7 @@ export function latestDateRequest(overrides = {}) {
 export function periodTotalsRequest(overrides = {}) {
   return {
     ...latestDateRequest(),
+    referenceIds: [],
     companyIds: [],
     skus: [],
     marketplaces: [],

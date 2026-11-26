@@ -26,18 +26,18 @@ function AmountRow({
   const label = sourceCodeLabel(total.type);
   return (
     <Table.Tr aria-label={`${label} amounts`}>
-      <Table.Th scope="row">
-        <Text inherit fw={500} title={total.type}>
+      <Table.Th scope="row" data-kind="name">
+        <Text inherit title={total.type}>
           {label}
         </Text>
         <MissingFeeRateNote count={total.missingFeeCount} mt={2} />
       </Table.Th>
       {FINANCIAL_AMOUNTS.map(([field, , recordField]) => (
-        <Table.Td key={field} data-column={recordField} ta="right">
+        <Table.Td key={field} data-column={recordField} data-kind="money">
           {formatMoney(total[field], total.currency)}
         </Table.Td>
       ))}
-      <Table.Td ta="right">
+      <Table.Td data-kind="quantity">
         <Button
           className="ui-text-action"
           size="compact-xs"
@@ -97,22 +97,15 @@ function OriginalTypes({
     <>
       <div className="detail-table-scroll type-breakdown-desktop">
         <Table className="detail-table type-breakdown-table" aria-label="Transaction type amounts">
-          <colgroup>
-            <col style={{ width: "24%" }} />
-            <col style={{ width: "22%" }} />
-            <col style={{ width: "20%" }} />
-            <col style={{ width: "22%" }} />
-            <col style={{ width: "12%" }} />
-          </colgroup>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Type</Table.Th>
+              <Table.Th data-kind="name">Type</Table.Th>
               {FINANCIAL_AMOUNTS.map(([field, label]) => (
-                <Table.Th key={field} ta="right">
+                <Table.Th key={field} data-kind="money">
                   {label}
                 </Table.Th>
               ))}
-              <Table.Th ta="right">Records</Table.Th>
+              <Table.Th data-kind="quantity">Records</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -190,6 +183,7 @@ export function TypeBreakdownRows({
         classNames={{
           control: "type-breakdown-control",
           label: "type-breakdown-control-label",
+          content: "type-breakdown-content",
           chevron: "type-breakdown-chevron",
         }}
       >
@@ -217,14 +211,14 @@ export function TypeBreakdownRows({
                 className="type-breakdown-group-summary"
                 aria-label={`${group.label} subtotal`}
               >
-                <Text size="xs" c="dimmed">
-                  {countLabel(group.totals.rowCount, "records")} across{" "}
-                  {countLabel(group.types.length, "types")}
-                </Text>
-                <FinancialAmounts total={group.totals} />
-                <MissingFeeRateNote count={group.totals.missingFeeCount} mt={2} />
+                <div>
+                  <Text size="xs" c="dimmed">
+                    {countLabel(group.totals.rowCount, "records")} across{" "}
+                    {countLabel(group.types.length, "types")}
+                  </Text>
+                  <MissingFeeRateNote count={group.totals.missingFeeCount} mt={2} />
+                </div>
                 <Button
-                  mt="sm"
                   size="xs"
                   variant="light"
                   onClick={() => {
