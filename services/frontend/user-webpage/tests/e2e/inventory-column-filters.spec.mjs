@@ -5,7 +5,7 @@ import { columnHeader, columnTrigger, openColumn, selectColumnOptions } from "./
 
 const ALPHA = "10000000-0000-0000-0000-000000000001";
 const BETA = "10000000-0000-0000-0000-000000000002";
-const records = (page) => page.getByRole("table", { name: "Inventory records", exact: true });
+const records = (page) => page.getByRole("table", { name: "Inventory items", exact: true });
 const pagination = (page) =>
   page.getByRole("navigation", { name: "Inventory pagination, top", exact: true });
 const filters = (page) =>
@@ -139,7 +139,7 @@ test("phone column filters support unassigned inventory and keyboard recovery fr
   await page.keyboard.press("Escape");
   await expect(company).toBeFocused();
   await selectColumnOptions(page, "Marketplace", ["Amazon.com"]);
-  await expect(page.getByText("No matching inventory", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matching inventory items", { exact: true })).toBeVisible();
   await expect(pagination(page)).toContainText(/(^|\D)0 inventory items/);
   const marketplaceMenu = await openColumn(page, "Marketplace");
   await expect(

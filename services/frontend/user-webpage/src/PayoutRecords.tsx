@@ -26,6 +26,7 @@ export function PayoutRecords({
   });
   return (
     <FinancialRecords
+      pageKey={pageKey}
       query={query}
       pageIndex={pageIndex}
       onPageChange={setPageIndex}

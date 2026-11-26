@@ -126,6 +126,7 @@ test("record responses reject foreign sources, numeric rounding, duplicate ident
   for (const patch of [
     { source: "OTHER" },
     { source_row_id: "" },
+    { source_version_id: null },
     { source_amount: Number.MAX_SAFE_INTEGER + 1 },
     { fee_base: "NaN" },
     { posted_date: "2026-02-30" },

@@ -309,7 +309,10 @@ test("a monthly storage row with both rate forms fails the page instead of showi
 test("an advertising invoice opens its lines in Amazon's order with exact totals", async ({
   page,
 }) => {
-  const fixture = await administrator(page);
+  const fixture = await administrator(page, (state) => {
+    state.adInvoiceLines[1].adjustment_kind = "OVER_DELIVERY_CLICK_CREDITS";
+    state.adInvoiceLines[0].campaign_name = "A long campaign name ".repeat(25).trim();
+  });
   await openRawData(page, "Advertising invoice");
   await expect(headers(page)).toHaveText([
     /^Invoice date/,
@@ -333,11 +336,18 @@ test("an advertising invoice opens its lines in Amazon's order with exact totals
   const drawer = page.getByRole("dialog", { name: "Advertising invoice details", exact: true });
   await expect(drawer.locator(".detail-drawer-context")).toHaveText("INVOICE-1 · Amazon.com");
   const lines = drawer.getByRole("table", { name: "Invoice lines", exact: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expectDrawerTableFit(lines);
+  const kind = lines.getByRole("row").nth(2).locator('[data-column="line_kind"]');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expectDrawerTableFit(lines);
+    await expect(kind.locator(".stacked-cell-value > span")).toHaveText([
+      "Account adjustment",
+      "Over delivery click credits",
+    ]);
+    await expect(kind.locator(".stacked-cell-secondary")).toHaveCSS("white-space", "nowrap");
+  }
   await expect(lines.getByRole("row")).toHaveCount(4);
   await expect(lines.getByRole("row").nth(1)).toContainText("Sponsored Products");
-  await expect(lines.getByRole("row").nth(2)).toContainText("Account adjustment · Rounding");
   await expect(lines.getByRole("row").last()).toHaveText(/^Total.*3\.50.*0\.35$/);
   await expect(lines.getByRole("columnheader").last()).toHaveText("Tax, calculated (USD)");
   const calculations = drawer.getByRole("region", { name: "Calculated by SelBox", exact: true });
@@ -597,7 +607,9 @@ test("an empty invoice has no total or missing percentage suffix", async ({ page
 });
 
 test("a Finances row opens its invoice from the drawer header", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await administrator(page, (fixture) => {
+    fixture.rawRows.ad_invoices.push(adInvoiceRow(3, { invoice_id: "INVOICE-20" }));
     fixture.financesRows = [
       { ...financesRow(1), sku: "INVOICE-SKU", route: "AD_INVOICE", reference_id: "INVOICE-2" },
     ];
@@ -606,11 +618,19 @@ test("a Finances row opens its invoice from the drawer header", async ({ page })
   await rowWithSku(page, "INVOICE-SKU").click();
   const drawer = page.getByRole("dialog", { name: "Finances record details", exact: true });
   await drawer.getByRole("button", { name: "Open invoice", exact: true }).click();
+  const invoice = page.getByRole("dialog", { name: "Advertising invoice details" });
+  await expect(invoice.locator(".detail-drawer-context")).toHaveText(/^INVOICE-2 ·/);
+  await page.keyboard.press("Escape");
+  await expect(
+    table(page)
+      .getByRole("row")
+      .filter({ has: page.getByRole("cell", { name: "INVOICE-2", exact: true }) }),
+  ).toBeFocused();
   await expect(page.getByRole("searchbox", { name: "Search", exact: true })).toHaveValue(
     "INVOICE-2",
   );
-  await expect(table(page).locator("tbody tr")).toHaveCount(1);
-  await expect(table(page)).toContainText("INVOICE-2");
+  await expect(table(page).locator("tbody tr")).toHaveCount(2);
+  await expect(table(page)).toContainText("INVOICE-20");
 });
 
 test("Finances searches exact IDs across retained versions in the list", async ({ page }) => {

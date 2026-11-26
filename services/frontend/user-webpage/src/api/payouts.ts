@@ -4,7 +4,7 @@ import { readAllRpcPages, DETAIL_PAGE_SIZE, validatePagination } from "./paginat
 import { isJsonObject, requireCurrency, requireUuid, parseExactCount } from "./validation.ts";
 import type { ApiTransport } from "./transport.ts";
 import type { CanonicalRow, PageResult } from "./types.ts";
-import { TRANSACTION_SOURCES } from "../filter-options.ts";
+import { sourceSelection } from "./financial-source.ts";
 import { sumExactDecimals } from "../decimal.ts";
 
 const PAYOUT_RECORD_COLUMNS = [
@@ -47,12 +47,7 @@ function decodePayoutRecords(value: unknown, offset: number, pageSize: number): 
         throw new Error(`Payout records returned invalid ${column}`);
       row[column] = field;
     }
-    if (
-      row.source === null ||
-      !TRANSACTION_SOURCES.some((source) => source === row.source) ||
-      !row.source_row_id
-    )
-      throw new Error("Payout records returned an invalid identity");
+    const source = sourceSelection(row);
     requireCalendarDate(row.posted_date ?? "");
     requireCurrency(row.currency);
     for (const field of [
@@ -64,7 +59,7 @@ function decodePayoutRecords(value: unknown, offset: number, pageSize: number): 
       "company_amount",
     ])
       if (row[field] !== null) sumExactDecimals([row[field]]);
-    const identity = `${row.source}:${row.source_row_id}`;
+    const identity = `${source.source}:${source.rowId}`;
     if (identities.has(identity)) throw new Error("Payout records repeated a source identity");
     identities.add(identity);
     return row;

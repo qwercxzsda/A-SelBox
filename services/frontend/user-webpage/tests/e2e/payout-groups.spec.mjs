@@ -113,6 +113,12 @@ for (const [role, width] of [
     const scopeRows = payoutScopeRows(page, scope);
     const marketplace = latest.locator('[data-column="marketplace_name"]');
     await expect(marketplace).toHaveAttribute("rowspan", "2");
+    const shared = table.locator('tbody [rowspan]:not([rowspan="1"])');
+    for (const cell of await shared.all()) {
+      await expect(cell).toHaveCSS("cursor", "default");
+      await cell.click({ position: { x: 3, y: 3 } });
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    }
     await expect(scopeRows.locator('[data-column="marketplace_name"]')).toHaveCount(1);
     await expect(
       marketplace.getByRole("button", { name: `Hide versions for ${scope}`, exact: true }),

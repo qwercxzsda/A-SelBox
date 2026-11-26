@@ -4,6 +4,7 @@ export interface DocumentLink {
   dataset: RawDatasetKey | "live";
   label: string;
   search?: string;
+  invoiceId?: string;
   filters?: Partial<DatasetFilters>;
 }
 
@@ -30,6 +31,7 @@ export function documentLinks(dataset: RawDatasetKey, row: CanonicalRow): Docume
         dataset: invoice ? "ad_invoices" : "removal_orders",
         label: invoice ? "Open invoice" : "Report rows",
         search: id,
+        ...(invoice ? { invoiceId: id } : {}),
       });
   }
   if (source === "STORAGE" || source === "AGED_STORAGE") {

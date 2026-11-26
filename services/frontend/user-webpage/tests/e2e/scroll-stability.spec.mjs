@@ -120,7 +120,7 @@ const TABS = [
   },
   {
     tab: "Inventory",
-    table: "Inventory records",
+    table: "Inventory items",
     setup: async (fixture, page) => {
       await mockInventory(
         page,

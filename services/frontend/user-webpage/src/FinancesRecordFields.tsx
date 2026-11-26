@@ -1,4 +1,4 @@
-import { Group, Text } from "@mantine/core";
+import { Group } from "@mantine/core";
 import type { CanonicalRow } from "./api/types.ts";
 import { AdditionalDetails } from "./AdditionalDetails.tsx";
 import { humanizeCode } from "./categories.ts";
@@ -89,7 +89,24 @@ function amazonFields({ row, onShowTransactions }: FinancesRecordProps) {
 function classificationFields(row: CanonicalRow) {
   const field = recordField(row);
   const classification = [
-    field("is_activity", "Activity", "text", row.is_activity === "true" ? "Included" : "Excluded"),
+    {
+      key: "is_activity",
+      label: "Activity",
+      value:
+        row.is_activity === "true" ? (
+          "Included"
+        ) : (
+          <Group component="span" gap={6}>
+            Excluded
+            {row.is_activity === "false" ? (
+              <HelpPopover label="Activity help">
+                Linked releases and bank transfers move funds already counted. A released status
+                alone does not exclude a directly posted fee.
+              </HelpPopover>
+            ) : null}
+          </Group>
+        ),
+    },
     field("route", "Route", "text", row.route && humanizeCode(row.route)),
     field("amount_type", "Type", "type"),
     field("amount_part", "Amount part", "text", recordFieldValue(row, "amount_part")),
@@ -118,17 +135,6 @@ export function FinancesRecordFields(props: FinancesRecordProps) {
   const { row } = props;
   return (
     <>
-      {row.is_activity === "false" && (
-        <Group gap={6} wrap="nowrap" mb="lg">
-          <Text size="sm" c="dimmed">
-            Not counted as activity.
-          </Text>
-          <HelpPopover label="Activity help">
-            Linked releases and bank transfers move funds already counted. A released status alone
-            does not exclude a directly posted fee.
-          </HelpPopover>
-        </Group>
-      )}
       <DetailFields fields={amazonFields(props)} />
       <DetailSection title="Classification">
         <DetailFields fields={classificationFields(row)} />

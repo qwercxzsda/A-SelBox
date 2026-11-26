@@ -7,6 +7,7 @@ import { humanizeCode, sourceCodeLabel } from "./categories.ts";
 import { activeFilterCount, normalizeDatasetFilters } from "./dataset-filters.ts";
 import { formatRecordMonth } from "./date-display.ts";
 import { companyLabel } from "./view-model.ts";
+import { selectionChips } from "./selection-filters.ts";
 import { feeStatusLabels } from "./filter-options.ts";
 import { AppliedFilterChips } from "./AppliedFilterChips.tsx";
 
@@ -21,16 +22,9 @@ const REFERENCE_LABELS: Readonly<Record<string, string | undefined>> = {
   AGED_STORAGE: STORAGE_MONTH,
 };
 
-function referenceLabel(ids: string[], rows: CanonicalRow[] = []): string {
-  const row = ids.length === 1 ? rows.find((item) => item.reference_id === ids[0]) : undefined;
+function referenceLabel(id: string, rows: CanonicalRow[] = []): string {
+  const row = rows.find((item) => item.reference_id === id);
   return REFERENCE_LABELS[row?.route ?? ""] ?? REFERENCE_LABELS[row?.source ?? ""] ?? "Reference";
-}
-
-interface AppliedFilter {
-  label: string;
-  values: string[];
-  summary?: string;
-  clear: Partial<DatasetFilters>;
 }
 
 export function AppliedTableFilters({
@@ -39,7 +33,6 @@ export function AppliedTableFilters({
   dataset,
   filters,
   companies,
-  typeLabels,
   onChange,
   focusTarget,
   label = "Applied table filters",
@@ -50,7 +43,6 @@ export function AppliedTableFilters({
   dataset: TableDatasetKey;
   filters: DatasetFilters;
   companies: Map<string, string>;
-  typeLabels?: string[];
   onChange: (filters: Partial<DatasetFilters>) => void;
   focusTarget: RefObject<HTMLElement | null>;
   /** Names the chip group; the summary shows the same chips under its own name. */
@@ -66,58 +58,49 @@ export function AppliedTableFilters({
           ? `${filters.dateFrom} – ${filters.dateTo}`
           : `From ${filters.dateFrom}`
         : `Through ${filters.dateTo}`;
-  const referenceKind = referenceLabel(filters.referenceIds, rows);
   const referenceValue = (id: string) => {
-    if (referenceKind === STORAGE_MONTH) return formatRecordMonth(id);
+    if (referenceLabel(id, rows) === STORAGE_MONTH) return formatRecordMonth(id);
     const matches = assignments?.filter((item) => item.nativeId === id);
     return (matches?.length === 1 ? matches[0].name : null) ?? id;
   };
-  const applied: AppliedFilter[] = [
-    {
-      label: "Company",
-      values: filters.companyIds.map((id) => companyLabel(id, companies)),
-      clear: { companyIds: [] },
-    },
-    {
-      label: dataset === "payouts" ? "Month" : (dateFilter?.label ?? "Date"),
-      values: filters.dateFrom || filters.dateTo ? [dateLabel] : [],
-      clear: { dateFrom: "", dateTo: "" },
-    },
-    {
-      label: referenceKind,
-      values: filters.referenceIds.map(referenceValue),
-      clear: { referenceIds: [] },
-    },
-    { label: "SKU", values: filters.skus, clear: { skus: [] } },
-    { label: "Marketplace", values: filters.marketplaces, clear: { marketplaces: [] } },
-    { label: "Source", values: filters.sources.map(humanizeCode), clear: { sources: [] } },
-    {
-      label: "Type",
-      values: typeLabels ?? filters.amountTypes.map(sourceCodeLabel),
-      summary: typeLabels?.length
-        ? `${typeLabels[0]}${typeLabels.length > 1 ? ` +${String(typeLabels.length - 1)}` : ""}`
-        : undefined,
-      clear: { amountTypes: [] },
-    },
-    {
-      label: "Service fee",
-      values: feeStatusLabels(filters.feeStatuses),
-      clear: { feeStatuses: [] },
-    },
-  ];
-
-  const chips = applied
-    .filter(({ values }) => values.length > 0)
-    .map(({ label, values, summary, clear }) => {
-      const visibleLabel = `${label}: ${summary ?? (values.length === 1 ? values[0] : `${String(values.length)} selected`)}`;
-      return {
-        key: visibleLabel,
-        label: visibleLabel,
-        ariaLabel: `${visibleLabel}. Clear filter.`,
-        description: `${label}: ${values.join(", ")}`,
-        clear,
-      };
-    });
+  const dateFilterLabel = dataset === "payouts" ? "Month" : (dateFilter?.label ?? "Date");
+  const chips = [
+    ...selectionChips(
+      "Company",
+      filters.companyIds,
+      (id) => companyLabel(id, companies),
+      (companyIds) => ({ companyIds }),
+    ),
+    ...(filters.dateFrom || filters.dateTo
+      ? [
+          {
+            key: "date",
+            label: `${dateFilterLabel}: ${dateLabel}`,
+            clear: { dateFrom: "", dateTo: "" },
+          },
+        ]
+      : []),
+    ...selectionChips(
+      (id) => referenceLabel(id, rows),
+      filters.referenceIds,
+      referenceValue,
+      (referenceIds) => ({ referenceIds }),
+    ),
+    ...selectionChips("SKU", filters.skus, String, (skus) => ({ skus })),
+    ...selectionChips("Marketplace", filters.marketplaces, String, (marketplaces) => ({
+      marketplaces,
+    })),
+    ...selectionChips("Source", filters.sources, humanizeCode, (sources) => ({ sources })),
+    ...selectionChips("Type", filters.amountTypes, sourceCodeLabel, (amountTypes) => ({
+      amountTypes,
+    })),
+    ...selectionChips(
+      "Service fee",
+      filters.feeStatuses,
+      (value) => feeStatusLabels([value])[0] ?? value,
+      (feeStatuses) => ({ feeStatuses }),
+    ),
+  ].map((chip) => ({ ...chip, ariaLabel: `${chip.label}. Clear filter.` }));
   return (
     <AppliedFilterChips
       label={label}

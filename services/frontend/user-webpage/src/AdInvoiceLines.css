@@ -1,0 +1,3 @@
+.invoice-lines [data-column="line_kind"] .stacked-cell-value {
+  white-space: nowrap;
+}

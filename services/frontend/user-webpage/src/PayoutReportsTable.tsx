@@ -19,6 +19,8 @@ import { payoutMarketplaceLabel, payoutScopeKey } from "./payout-report-scope.ts
 export function PayoutReportsTable({
   identity,
   rows,
+  canPrevious,
+  canNext,
   companies,
   filters,
   onFiltersChange,
@@ -39,6 +41,8 @@ export function PayoutReportsTable({
 }: {
   identity: Identity;
   rows: CanonicalRow[];
+  canPrevious: boolean;
+  canNext: boolean;
   companies: Map<string, string>;
   filters: DatasetFilters;
   onFiltersChange: (patch: Partial<DatasetFilters>) => void;
@@ -106,7 +110,8 @@ export function PayoutReportsTable({
             ))}
           </Table.Tr>
         </Table.Thead>
-        {groupPayoutReports(rows).map(({ month, reports }) => {
+        {groupPayoutReports(rows).map(({ month, reports }, index, groups) => {
+          const partial = (index === 0 && canPrevious) || (index === groups.length - 1 && canNext);
           const monthLabel = formatRecordMonth(month);
           const rowSpan =
             reports.length +
@@ -149,10 +154,11 @@ export function PayoutReportsTable({
                         <MonthGroupCell
                           month={month}
                           rowSpan={rowSpan}
-                          description={countLabel(
-                            reports.length,
-                            DATASET_PRESENTATION.payouts.items,
-                          )}
+                          description={
+                            partial
+                              ? `${String(reports.length)} on this page`
+                              : countLabel(reports.length, DATASET_PRESENTATION.payouts.items)
+                          }
                         />
                       ) : null}
                     </PayoutReportRow>

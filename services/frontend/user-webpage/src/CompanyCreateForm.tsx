@@ -68,7 +68,7 @@ export function CompanyCreateForm({ onCreated }: { onCreated: (company: Company)
     <section ref={sectionRef} aria-label="Add company">
       <Stack gap="sm">
         <form
-          aria-label="Create company"
+          aria-label="Add company"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
@@ -92,7 +92,7 @@ export function CompanyCreateForm({ onCreated }: { onCreated: (company: Company)
               }}
             />
             <Button type="submit" loading={isCreating} disabled={isMutating || !name.trim()}>
-              Create company
+              Add company
             </Button>
           </Group>
         </form>

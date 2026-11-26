@@ -175,13 +175,14 @@ for (const [role, width] of [
     });
 
     await selectColumnOptions(page, "SKU", [OTHER_SKU]);
-    const multipleSkus = appliedFilters(page).getByRole("button", {
-      name: /^SKU: /,
+    const otherSku = appliedFilters(page).getByRole("button", {
+      name: `SKU: ${OTHER_SKU}. Clear filter.`,
+      exact: true,
     });
-    await expect(multipleSkus).toContainText("SKU: 2 selected");
-    await expectCenteredChip(multipleSkus);
-    await multipleSkus.click();
-    await expect(multipleSkus).toHaveCount(0);
+    await expectCenteredChip(otherSku);
+    await skuChip.click();
+    await expect(skuChip).toHaveCount(0);
+    await expect(otherSku).toBeVisible();
     await expect(
       appliedFilters(page).getByRole("button", {
         name: "Marketplace: Amazon.com. Clear filter.",
@@ -190,9 +191,9 @@ for (const [role, width] of [
     ).toBeVisible();
     await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Amazon");
     await page.reload();
-    await expect(appliedFilters(page).getByRole("button", { name: /^SKU: / })).toHaveCount(0);
+    await expect(otherSku).toBeVisible();
     await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Amazon");
-    await expect.poll(() => fixture.requests.at(-1).args.p_filter.skus).toBeUndefined();
+    await expect.poll(() => fixture.requests.at(-1).args.p_filter.skus).toEqual([OTHER_SKU]);
     expect(fixture.requests.at(-1).args.p_filter.marketplaces).toEqual(["Amazon.com"]);
     expect(fixture.requests.at(-1).args.p_filter.company_ids).toEqual(
       role === "administrator" ? [COMPANY] : undefined,

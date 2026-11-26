@@ -54,7 +54,18 @@ test("F5 restores the selected payout, marketplace, type, and record page", asyn
   await expect(drawer.getByRole("region", { name: "Amount records", exact: true })).toContainText(
     "Page 2",
   );
+  const recordRow = drawer
+    .getByRole("table", { name: "Amount records", exact: true })
+    .locator("tbody tr")
+    .first();
+  await recordRow.press("Space");
+  const transaction = page.getByRole("dialog", { name: "Transaction details", exact: true });
+  await expect(transaction).toBeVisible();
   await page.reload();
+  await expect(transaction).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(transaction).toBeHidden();
+  await expect(recordRow).toBeFocused();
   drawer = page.getByRole("dialog", { name: "Payout report details", exact: true });
   await expect(drawer).toBeVisible();
   await expect(page.getByRole("tab", { name: "Payout reports", exact: true })).toHaveAttribute(
@@ -103,7 +114,18 @@ test("F5 restores an summary drilldown and fetches current values for its saved 
     "Page 2",
   );
   fixture.breakdownRows = [typeBucket("PRODUCT_SALES", "77", { rowCount: 55 })];
+  const recordRow = drawer
+    .getByRole("table", { name: "Amount records", exact: true })
+    .locator("tbody tr")
+    .first();
+  await recordRow.press("Space");
+  const transaction = page.getByRole("dialog", { name: "Transaction details", exact: true });
+  await expect(transaction).toBeVisible();
   await page.reload();
+  await expect(transaction).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(transaction).toBeHidden();
+  await expect(recordRow).toBeFocused();
   drawer = page.getByRole("dialog", { name: "Transaction totals", exact: true });
   await expect(drawer).toBeVisible();
   await expect(

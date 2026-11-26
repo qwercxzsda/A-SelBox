@@ -266,7 +266,10 @@ test("workspace controls share hover feedback across every administrator tab", a
   await hoverChangesShade(page, button(companyDrawer(page), "View members"));
   await closeCompanyDetails(page);
   await button(page, "Add company").click();
-  const create = button(page, "Create company");
+  const create = button(
+    page.getByRole("dialog", { name: "Add company", exact: true }),
+    "Add company",
+  );
   await expect(create).toBeDisabled();
   const disabled = await appearance(create);
   await create.hover();
@@ -277,9 +280,7 @@ test("workspace controls share hover feedback across every administrator tab", a
   await expectKeyboardFocus(page, create);
 });
 
-test("SKU links share underlined accent styling in fees, inventory and companies", async ({
-  page,
-}) => {
+test("Fee details and SKU links support pointer and keyboard navigation", async ({ page }) => {
   await setup(page);
   const amountAction = summaryDetails(page);
   await expect(amountAction).toBeVisible();
@@ -288,15 +289,20 @@ test("SKU links share underlined accent styling in fees, inventory and companies
     await page.getByRole("tab", { name, exact: true }).click();
     if (name === "Companies") await companyRow(page, "Workspace Company").press("Enter");
     if (name === "Current fees") await feeRow(page, "S1").press("Enter");
-    const sku = button(page, "Show transactions for S1");
-    await expect(sku).toHaveCSS("color", accentColor);
-    await hoverEmphasizesText(page, sku);
-    await expectKeyboardFocus(page, sku);
     if (name === "Current fees") {
+      const transactions = button(feeDetails(page), "Transactions");
+      await hoverChangesShade(page, transactions);
+      await expectKeyboardFocus(page, transactions);
       await feeDetails(page)
         .getByRole("button", { name: "Close fee details", exact: true })
         .click();
       await hoverChangesShade(page, feeRow(page, "S1"));
+    }
+    if (name !== "Current fees") {
+      const sku = button(page, "Show transactions for S1");
+      await expect(sku).toHaveCSS("color", accentColor);
+      await hoverEmphasizesText(page, sku);
+      await expectKeyboardFocus(page, sku);
     }
     if (name === "Inventory")
       await hoverChangesShade(page, page.locator(".inventory-table tbody tr").first());
@@ -427,7 +433,10 @@ test.describe("mouse input on a touch-configured browser", () => {
     await page.getByRole("tab", { name: "Companies", exact: true }).click();
     await hoverChangesShade(page, companyRow(page, "Workspace Company"));
     await button(page, "Add company").click();
-    const create = button(page, "Create company");
+    const create = button(
+      page.getByRole("dialog", { name: "Add company", exact: true }),
+      "Add company",
+    );
     await expect(create).toBeDisabled();
     const disabled = await appearance(create);
     await create.hover();
@@ -459,6 +468,11 @@ test.describe("touch interaction", () => {
     await waitForAnimations(panel(page, "Transaction totals"));
     await button(page, "Close transaction totals").tap();
     await expect.poll(() => appearance(open)).toEqual(idleAction);
+    const row = summaryRow(page);
+    await row.getByRole("rowheader").tap();
+    await expect(panel(page, "Transaction totals")).toBeVisible();
+    await button(page, "Close transaction totals").tap();
+    await expect(row).toBeFocused();
     // Compact disclosures keep the 24px minimum touch target on coarse pointers.
     await page.getByRole("tab", { name: "Current fees", exact: true }).tap();
     const disclosure = button(page, "Show fee periods for S1");

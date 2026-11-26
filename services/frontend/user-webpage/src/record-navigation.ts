@@ -1,10 +1,20 @@
+import { assignmentKey } from "./api/assignment-types.ts";
 import { createContext } from "react";
 import type { CanonicalRow, DatasetFilters, RawDatasetKey } from "./api/types.ts";
 
 export type RecordDestination = "live" | "assignments" | "fees" | RawDatasetKey;
-/** Opens a list on its search, or on `filters` alone when they are given. */
+export interface ExactRecordTarget {
+  key: string;
+  index?: number;
+}
+/** Opens a filtered list and optionally selects an exact row within the results. */
 export const RecordNavigation = createContext<
-  | ((destination: RecordDestination, search: string, filters?: Partial<DatasetFilters>) => void)
+  | ((
+      destination: RecordDestination,
+      search: string,
+      filters?: Partial<DatasetFilters>,
+      exact?: ExactRecordTarget,
+    ) => void)
   | null
 >(null);
 
@@ -30,10 +40,27 @@ export function transactionReference(row: CanonicalRow | null, kind = row?.route
   } as const;
 }
 
-export function transactionDestinations(row: CanonicalRow, nativeId?: string) {
-  const targets: { dataset: RecordDestination; search: string; label: string }[] = [];
+export function transactionDestinations(row: CanonicalRow, matched = false) {
+  const targets: {
+    dataset: RecordDestination;
+    search: string;
+    label: string;
+    exact: ExactRecordTarget;
+  }[] = [];
   if (row.sku && (row.fee_status === "APPLIED" || row.fee_status === "MISSING_FEE"))
-    targets.push({ dataset: "fees", search: row.sku, label: "Fee periods" });
-  if (nativeId) targets.push({ dataset: "assignments", search: nativeId, label: "Assignment" });
+    targets.push({
+      dataset: "fees",
+      search: row.sku,
+      label: "Fee periods",
+      exact: { key: row.sku },
+    });
+  const reference = matched && transactionReference(row);
+  if (reference)
+    targets.push({
+      dataset: "assignments",
+      search: reference.nativeId,
+      label: "Assignment",
+      exact: { key: assignmentKey(reference) },
+    });
   return targets;
 }

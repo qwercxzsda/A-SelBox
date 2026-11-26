@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { Button, Group } from "@mantine/core";
+import { Button, Group, Text } from "@mantine/core";
 import { DESTRUCTIVE_ACTION_COLOR } from "./design-system.ts";
 
 /**
@@ -24,7 +24,6 @@ export function SkuEditorActions({
   onAddPeriod: () => void;
   onDiscard: () => void;
 }) {
-  const title = rateChangeOpen ? "Apply or cancel the rate change first." : undefined;
   return (
     <Group justify="space-between" className="editing-drawer-actions sku-editor-actions">
       <Button ref={addPeriodRef} variant="light" onClick={onAddPeriod} disabled={addDisabled}>
@@ -34,10 +33,15 @@ export function SkuEditorActions({
         <Button variant="subtle" color={DESTRUCTIVE_ACTION_COLOR} onClick={onDiscard}>
           Discard edits
         </Button>
-        <Button type="submit" variant="default" disabled={stagingBlocked} title={title}>
+        {rateChangeOpen ? (
+          <Text size="sm" c="dimmed">
+            Apply or cancel the rate change first.
+          </Text>
+        ) : null}
+        <Button type="submit" variant="default" disabled={stagingBlocked}>
           Keep draft
         </Button>
-        <Button ref={reviewRef} type="submit" disabled={stagingBlocked} title={title}>
+        <Button ref={reviewRef} type="submit" disabled={stagingBlocked}>
           Review and save
         </Button>
       </Group>

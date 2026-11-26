@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { Button, Text, Tooltip } from "@mantine/core";
+import { Button, Text } from "@mantine/core";
 import "./AppliedFilterChips.css";
 
 interface FilterChip<Change> {
@@ -7,7 +7,6 @@ interface FilterChip<Change> {
   label: string;
   clear: Change;
   ariaLabel?: string;
-  description?: string;
 }
 
 /**
@@ -40,29 +39,20 @@ export function AppliedFilterChips<Change>({
       </Text>
       <div className="applied-filters-chips">
         {chips.map((chip) => (
-          <Tooltip
+          <Button
             key={chip.key}
-            label={chip.description}
-            disabled={!chip.description}
-            multiline
-            maw="min(420px, calc(100vw - 24px))"
-            withArrow
-            events={{ hover: true, focus: true, touch: false }}
+            className="applied-filter-chip"
+            variant="light"
+            size="compact-xs"
+            aria-label={chip.ariaLabel ?? `Remove ${chip.label}`}
+            rightSection={<span aria-hidden="true">×</span>}
+            onClick={(event) => {
+              restoreKeyboardFocus(event.detail);
+              onChange(chip.clear);
+            }}
           >
-            <Button
-              className="applied-filter-chip"
-              variant="light"
-              size="compact-xs"
-              aria-label={chip.ariaLabel ?? `Remove ${chip.label}`}
-              rightSection={<span aria-hidden="true">×</span>}
-              onClick={(event) => {
-                restoreKeyboardFocus(event.detail);
-                onChange(chip.clear);
-              }}
-            >
-              <span className="applied-filter-text">{chip.label}</span>
-            </Button>
-          </Tooltip>
+            <span className="applied-filter-text">{chip.label}</span>
+          </Button>
         ))}
       </div>
       <Button

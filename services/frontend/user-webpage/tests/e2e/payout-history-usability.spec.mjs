@@ -175,3 +175,33 @@ test("previous payout rows disable version disclosure during sorting", async ({ 
   }
   await expect(opener).toBeEnabled();
 });
+
+test("a dimmed version pager ignores keyboard activation until sorting finishes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { fixture, history } = await openHistory(page);
+  const response = deferred();
+  await page.route("**/rest/v1/latest_company_payout_reports?**", async (route) => {
+    await response.promise;
+    await route.fallback();
+  });
+  try {
+    await sortBy(page, "Month", "Oldest first");
+    await expect(
+      history.locator("xpath=ancestor::div[contains(@class, 'table-card')]"),
+    ).toHaveAttribute("data-placeholder", "true");
+    const next = history.getByRole("button", { name: "Next", exact: true });
+    await next.press("Enter");
+    await expect(next).toBeFocused();
+    await expect(payoutHistoryRows(page, scope)).toHaveCount(49);
+    expect(
+      fixture.requests.filter(
+        ({ endpoint, params }) =>
+          endpoint === "/rest/v1/company_payout_reports" && params.get("offset") === "50",
+      ),
+    ).toHaveLength(0);
+  } finally {
+    response.resolve();
+  }
+});

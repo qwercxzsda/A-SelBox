@@ -1,11 +1,18 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useState, type CSSProperties, type RefObject } from "react";
 import { Portal } from "@mantine/core";
 
 interface HeaderSnapshot {
   left: number;
   width: number;
   height: number;
-  cells: { label: string; left: number; width: number; align: string }[];
+  cells: {
+    label: string;
+    left: number;
+    width: number;
+    align: CSSProperties["textAlign"];
+    lineHeight: string;
+    paddingInline: string;
+  }[];
 }
 
 /** Visual column context while the document scrolls; the real table retains its semantics. */
@@ -28,11 +35,14 @@ export function FloatingTableHeader({ target }: { target: RefObject<HTMLDivEleme
               height: header.height,
               cells: [...head.querySelectorAll("th")].map((cell) => {
                 const rect = cell.getBoundingClientRect();
+                const style = getComputedStyle(cell);
                 return {
                   label: cell.textContent.replace(/\s+/g, " ").trim(),
                   left: rect.left - bounds.left,
                   width: rect.width,
-                  align: getComputedStyle(cell).textAlign,
+                  align: style.textAlign as CSSProperties["textAlign"],
+                  lineHeight: style.lineHeight,
+                  paddingInline: style.paddingInline,
                 };
               }),
             }
@@ -73,7 +83,9 @@ export function FloatingTableHeader({ target }: { target: RefObject<HTMLDivEleme
             style={{
               left: cell.left,
               width: cell.width,
-              justifyContent: cell.align === "right" ? "flex-end" : "flex-start",
+              textAlign: cell.align,
+              lineHeight: cell.lineHeight,
+              paddingInline: cell.paddingInline,
             }}
           >
             {cell.label}

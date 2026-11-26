@@ -82,7 +82,7 @@ export function AssignmentEditor({
   const dirty = assignmentHasEdits(draft);
   const { ask, confirmation } = useDiscardConfirmation();
   function requestClose(close: () => void) {
-    if (dirty) ask(`Discard edits for ${assignmentLabel(row)}?`, "Discard", close);
+    if (changed) ask(`Discard edits for ${assignmentLabel(row)}?`, "Discard", close);
     else close();
   }
   useImperativeHandle(closeEditor, () => () => {

@@ -112,7 +112,10 @@ for (const width of [1440, 390]) {
         await feeRow(page, "S1").press("Enter");
         await expect(feeDetails(page)).toBeVisible();
       }
-      const sku = page.getByRole("button", { name: "Show transactions for S1", exact: true });
+      const sku =
+        name === "Current fees"
+          ? feeDetails(page).getByRole("button", { name: "Transactions", exact: true })
+          : page.getByRole("button", { name: "Show transactions for S1", exact: true });
       await expect(sku).toBeVisible();
       expect(await contrast(sku)).toBeGreaterThanOrEqual(4.5);
       await sku.hover();

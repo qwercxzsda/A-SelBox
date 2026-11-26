@@ -1,11 +1,7 @@
 import { expect, test } from "@playwright/test";
-import {
-  assignmentDrawer,
-  assignmentRow,
-  referenceAssignment,
-  setupAssignments,
-} from "./assignment-fixtures.mjs";
+import { assignmentDrawer, referenceAssignment, setupAssignments } from "./assignment-fixtures.mjs";
 import { selectColumnOptions } from "./table-actions.mjs";
+import { COMPANY, item as feeItem, feeDetails, feeRow } from "./sku-configuration-fixtures.mjs";
 import { liveRow } from "./api-fixtures.mjs";
 import { deferred, mockSupabase, rowWithSku, signIn } from "./fixtures.mjs";
 
@@ -46,11 +42,21 @@ for (const [role, kind, label] of [
   test(`${role} sees the ${label} and opens Assignments at its Amazon ID`, async ({ page }) => {
     const fixture = await mockSupabase(page);
     const item = referenceAssignment("AMZ-123", { kind, name: "Fall launch" });
-    setupAssignments(fixture, role, [item]);
+    const sameId =
+      kind === "CAMPAIGN"
+        ? [
+            referenceAssignment(item.native_id, {
+              kind,
+              name: "Another campaign",
+              amazon_scope: "EU",
+            }),
+          ]
+        : [];
+    setupAssignments(fixture, role, [...sameId, item]);
     fixture.liveRows = [referenceRow(item)];
     const loading = deferred();
     fixture.beforeReferenceAssignments = () => loading.promise;
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: role === "member" ? 390 : 1440, height: 844 });
     await signIn(page);
     const row = page.getByRole("table", { name: "Transactions" }).locator("tbody tr").first();
     await row.waitFor();
@@ -83,17 +89,22 @@ for (const [role, kind, label] of [
         await expect(metadata.getByText(label, { exact: true })).toHaveCount(0);
     }
     await action.click();
+    await expect(assignmentDrawer(page)).toContainText("Fall launch");
+    await page.keyboard.press("Escape");
+    const selected = page
+      .getByRole("row")
+      .filter({ has: page.getByRole("rowheader", { name: "Fall launch", exact: true }) });
+    await expect(selected).toBeFocused();
     await expect(page.getByRole("searchbox", { name: "Search assignments" })).toHaveValue(
       "AMZ-123",
     );
-    await expect(page.getByRole("rowheader", { name: "Fall launch", exact: true })).toBeVisible();
+    await selected.press("Enter");
     expect(fixture.referenceAssignmentRequests).toHaveLength(1);
-    await assignmentRow(page, item.native_id).click();
     await assignmentDrawer(page).getByRole("button", { name: "Transactions", exact: true }).click();
     for (const group of ["Applied summary filters", "Applied table filters"])
       await expect(
         page.getByRole("group", { name: group }).getByRole("button", {
-          name: `${label}: Fall launch. Clear filter.`,
+          name: `${label}: ${sameId.length ? item.native_id : item.name}. Clear filter.`,
         }),
       ).toBeVisible();
     expect(fixture.requests.at(-1).args.p_filter).toEqual({ reference_ids: [item.native_id] });
@@ -107,14 +118,20 @@ for (const role of ["member", "administrator"]) {
     }) => {
       const fixture = await mockSupabase(page);
       fixture.roles["member-a"] = role;
+      await page.setViewportSize({ width: role === "member" ? 390 : 1440, height: 900 });
+      fixture.companyIds["member-a"] = COMPANY;
+      fixture.companyNames[COMPANY] = "Alpha Company";
       const transaction = {
-        ...liveRow("SALE", 1),
+        ...liveRow("SALE", 1, COMPANY),
         fee_status: missing ? "MISSING_FEE" : "APPLIED",
         fee_rate_percent: missing ? null : "0",
         fee_amount: missing ? null : "0",
         key_id: "sku-key",
       };
       fixture.liveRows = [transaction];
+      fixture.skuConfigurationItems = missing
+        ? [feeItem(transaction.sku + "-OTHER")]
+        : [feeItem(transaction.sku)];
       await signIn(page);
       await rowWithSku(page, transaction.sku).click();
       const drawer = details(page);
@@ -129,6 +146,14 @@ for (const role of ["member", "administrator"]) {
           await expect(metadata.getByText(label, { exact: true })).toBeVisible();
       }
       await drawer.getByRole("button", { name: "Fee periods" }).click();
+      if (missing) {
+        await expect(feeRow(page, transaction.sku + "-OTHER")).toBeVisible();
+        await expect(feeDetails(page)).toHaveCount(0);
+      } else {
+        await expect(feeDetails(page)).toContainText(transaction.sku);
+        await page.keyboard.press("Escape");
+        await expect(feeRow(page, transaction.sku)).toBeFocused();
+      }
       await expect(page.getByLabel("Search SKUs", { exact: true })).toHaveValue(transaction.sku);
     });
 }
@@ -184,16 +209,19 @@ test("member sees only the ID when the same promotion belongs to a different sco
   await expect(drawer.getByRole("button", { name: "Assignment", exact: true })).toHaveCount(0);
 });
 
-test("the multi-reference chip names known assignments in its tooltip", async ({ page }) => {
+test("each reference chip shows its name or ID", async ({ page }) => {
   const fixture = await mockSupabase(page);
   const item = referenceAssignment("AMZ-123", { kind: "PROMOTION", name: "Fall launch" });
   setupAssignments(fixture, "member", [item]);
   fixture.liveRows = [referenceRow(item)];
   await signIn(page);
   await page.goto("/?tab=live&reference=AMZ-123&reference=UNKNOWN");
-  const chip = page
-    .getByRole("group", { name: "Applied table filters" })
-    .getByRole("button", { name: "Reference: 2 selected. Clear filter." });
-  await chip.hover();
-  await expect(page.getByRole("tooltip")).toHaveText("Reference: Fall launch, UNKNOWN");
+  const chips = page.getByRole("group", { name: "Applied table filters" });
+  await expect(
+    chips.getByRole("button", { name: "Promotion: Fall launch. Clear filter." }),
+  ).toBeVisible();
+  await chips.getByRole("button", { name: "Reference: UNKNOWN. Clear filter." }).click();
+  await expect(
+    chips.getByRole("button", { name: "Promotion: Fall launch. Clear filter." }),
+  ).toBeVisible();
 });

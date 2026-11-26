@@ -18,7 +18,7 @@ function populateReports(fixture, month = "2026-06", currency) {
   });
 }
 
-for (const width of [390, 1280]) {
+for (const width of [390, 1440]) {
   test(`long payout lists can be paged from the last report at ${width}px`, async ({
     page,
   }, testInfo) => {
@@ -31,6 +31,7 @@ for (const width of [390, 1280]) {
     const table = page.getByRole("table", { name: "Payout reports", exact: true });
     const rows = table.locator("tbody tr[tabindex='0']");
     await expect(rows).toHaveCount(25);
+    await expect(table.getByText("25 on this page")).toBeVisible();
     await rows.last().scrollIntoViewIfNeeded();
     const bottom = page.getByRole("navigation", {
       name: "Payout report navigation at bottom",
@@ -47,6 +48,10 @@ for (const width of [390, 1280]) {
     await expect(
       page.getByRole("group", { name: "Payout report controls", exact: true }),
     ).toBeFocused();
+    await bottom.getByRole("button", { name: "Next reports", exact: true }).click();
+    await expect(table.getByText("5 on this page")).toBeVisible();
+    await bottom.getByRole("button", { name: "Previous reports", exact: true }).click();
+    await expect(table.getByText("25 on this page")).toBeVisible();
     await bottom.getByRole("button", { name: "Previous reports", exact: true }).click();
     await expect(table.getByRole("cell", { name: "QA Company 01", exact: true })).toBeInViewport();
     await expect(page.getByLabel("Rows", { exact: true })).toHaveValue("25");

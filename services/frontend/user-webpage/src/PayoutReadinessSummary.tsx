@@ -1,3 +1,4 @@
+import { datasetQueryOptions } from "./dataset-queries.ts";
 import { Button, Skeleton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import type { Identity } from "./auth-session.ts";
@@ -11,7 +12,7 @@ import { payoutReadinessQuery } from "./payout-readiness-query.ts";
 import {
   READINESS_STATUS,
   payoutReadinessState,
-  readinessNote,
+  readinessDetail,
   readinessSummary,
 } from "./payout-readiness.ts";
 import { decodeReadinessDrawer, payoutCycle } from "./payout-report-view.ts";
@@ -27,12 +28,11 @@ const NO_REPORT = { label: "No report", tone: "neutral" } as const;
 export function PayoutReadinessSummary({
   identity,
   today,
-  reportMonths,
+  onShowReports,
 }: {
   identity: Identity;
   today: Date;
-  /** YYYY-MM of the listed reports: the months the administrator's drawer steps through. */
-  reportMonths: string[];
+  onShowReports: (companyId: string, month: string) => void;
 }) {
   const admin = identity.account.access_role === "administrator";
   const { newest, next, nextFrom } = payoutCycle(today);
@@ -41,11 +41,25 @@ export function PayoutReadinessSummary({
     () => null,
     decodeReadinessDrawer,
   );
-  const month = drawer && drawer.month <= newest ? drawer.month : newest;
-  const months = [...new Set([newest, month, ...reportMonths.filter((value) => value <= newest)])]
-    .filter(Boolean)
-    .sort();
-  const position = months.indexOf(month);
+  const oldestReport = useQuery({
+    ...datasetQueryOptions(identity, {
+      dataset: "payouts",
+      search: "",
+      sort: { column: "month", direction: "asc" },
+      pageIndex: 0,
+      pageSize: 1,
+    }),
+    enabled: admin && drawer !== null,
+    select: (page) => page.rows[0]?.month?.slice(0, 7),
+  });
+  const earliest = oldestReport.isSuccess ? oldestReport.data : undefined;
+  const requested = drawer && drawer.month <= newest ? drawer.month : newest;
+  const month = earliest && earliest <= newest && requested < earliest ? earliest : requested;
+  const adjacent = (offset: number) => {
+    const date = new Date(`${month}-01T00:00:00Z`);
+    date.setUTCMonth(date.getUTCMonth() + offset);
+    return date.toISOString().slice(0, 7);
+  };
   const query = useQuery(payoutReadinessQuery(identity, newest));
   const own = query.data?.at(0);
   const state = own && payoutReadinessState(own);
@@ -54,7 +68,7 @@ export function PayoutReadinessSummary({
     ? readinessSummary(query.data ?? [])
     : {
         headline: state ? READINESS_STATUS[state.status] : NO_REPORT,
-        note: state ? readinessNote(state) : null,
+        note: state ? readinessDetail(state) : null,
       };
   return (
     <>
@@ -128,15 +142,25 @@ export function PayoutReadinessSummary({
           headerActions={
             <MonthNavigation
               label="Months with payout reports"
-              previous={months[position - 1]}
-              next={months[position + 1]}
+              previous={earliest && month > earliest ? adjacent(-1) : undefined}
+              next={month < newest ? adjacent(1) : undefined}
               onStep={(value) => {
                 setDrawer({ month: value });
               }}
             />
           }
         >
-          {drawer && <PayoutReadiness key={month} identity={identity} month={month} />}
+          {drawer && (
+            <PayoutReadiness
+              key={month}
+              identity={identity}
+              month={month}
+              onSelectCompany={(companyId) => {
+                setDrawer(null);
+                onShowReports(companyId, month);
+              }}
+            />
+          )}
         </DetailDrawer>
       )}
     </>

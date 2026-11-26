@@ -26,6 +26,7 @@ export function AmountBreakdown({
   currency,
   totals,
   savedTotal,
+  administrator = false,
   loading,
   error,
   onRetry,
@@ -37,6 +38,7 @@ export function AmountBreakdown({
   currency: string;
   totals: TransactionTypeTotal[] | undefined;
   savedTotal?: CurrencyTotal;
+  administrator?: boolean;
   loading: boolean;
   /** The short cause of a failed read (`loadErrorDetail`). */
   error: string | null;
@@ -88,7 +90,9 @@ export function AmountBreakdown({
                 Company amount is reported amount plus service fee. Amounts show 2 decimals. Totals
                 use full precision, so rows may not add up exactly.
                 {total.missingFeeCount > 0
-                  ? " Company amount leaves out records without a fee rate; add the rates in Current fees."
+                  ? administrator
+                    ? " Company amount leaves out records without a fee rate; add the rates in Current fees."
+                    : " Company amount leaves out records without a fee rate. Ask an administrator to add the rates in Current fees."
                   : null}
               </HelpPopover>
             </Group>
@@ -130,10 +134,12 @@ export function AmountBreakdown({
               groups={groups}
               onSelectRecords={selectRecords}
             />
-            <section className="type-breakdown-footer" aria-label="Amounts by type total">
-              <span className="type-breakdown-group-name">Total</span>
-              <TypeBreakdownAmounts total={typeTotal} />
-            </section>
+            {savedTotal ? (
+              <section className="type-breakdown-footer" aria-label="Amounts by type total">
+                <span className="type-breakdown-group-name">Total</span>
+                <TypeBreakdownAmounts total={typeTotal} />
+              </section>
+            ) : null}
           </>
         ) : !error ? (
           <Text c="dimmed">No amounts for this period{currency ? ` in ${currency}` : ""}.</Text>

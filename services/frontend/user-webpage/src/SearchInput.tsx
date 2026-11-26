@@ -1,6 +1,8 @@
 import type { RefObject } from "react";
 import { CloseButton, TextInput, type CloseButtonProps, type TextInputProps } from "@mantine/core";
 
+import "./SearchInput.css";
+
 interface SearchInputProps extends Omit<
   TextInputProps,
   | "value"
@@ -41,6 +43,7 @@ export function SearchInput({
       rightSection={
         value ? (
           <CloseButton
+            className="search-clear"
             aria-label={clearLabel}
             size={clearButtonSize}
             disabled={Boolean(props.disabled) || Boolean(props.readOnly)}

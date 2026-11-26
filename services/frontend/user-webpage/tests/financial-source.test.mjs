@@ -109,7 +109,10 @@ test("record links use the assignment ID before the SKU and require the matching
   const filters = { referenceIds: ["ABC"] };
   const charges = { dataset: "finances", label: "Charges", filters };
   for (const [route, links] of [
-    ["AD_INVOICE", [charges, { dataset: "ad_invoices", label: "Open invoice", search: "ABC" }]],
+    [
+      "AD_INVOICE",
+      [charges, { dataset: "ad_invoices", label: "Open invoice", search: "ABC", invoiceId: "ABC" }],
+    ],
     [
       "REMOVAL_ORDER",
       [
@@ -152,8 +155,13 @@ test("transaction reference uses the outcome source, route and scoped Amazon ID"
       transactionReference({ ...row, source: source === "FINANCES" ? "AD_INVOICE" : "FINANCES" }),
       null,
     );
-    assert.deepEqual(transactionDestinations({ ...row, sku: null }, row.reference_id), [
-      { dataset: "assignments", search: "REF-1", label: "Assignment" },
+    assert.deepEqual(transactionDestinations({ ...row, sku: null }, true), [
+      {
+        dataset: "assignments",
+        search: "REF-1",
+        label: "Assignment",
+        exact: { key: JSON.stringify([route, "seller", "NA", "REF-1"]) },
+      },
     ]);
   }
 });
@@ -161,7 +169,7 @@ test("transaction reference uses the outcome source, route and scoped Amazon ID"
 test("transaction fee action requires an applicable rate and SKU", () => {
   const row = { sku: "SKU-1", fee_status: "APPLIED", fee_rate_percent: "0" };
   assert.deepEqual(transactionDestinations(row), [
-    { dataset: "fees", search: row.sku, label: "Fee periods" },
+    { dataset: "fees", search: row.sku, label: "Fee periods", exact: { key: row.sku } },
   ]);
   assert.deepEqual(
     transactionDestinations({ ...row, fee_status: "MISSING_FEE", fee_rate_percent: null }),

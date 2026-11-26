@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { companyNames } from "./view-model.ts";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@mantine/core";
+import { AmountRecordContext } from "./amount-record-context.ts";
+import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
+import { Drawer, Button } from "@mantine/core";
 import type { DatasetFilters } from "./api/types.ts";
 import { apiClient } from "./api/client.ts";
 import { selectedPeriod, type DateRange, type PeriodDefinition } from "./summary-periods.ts";
@@ -93,6 +95,8 @@ export function TransactionSummaries({
     decodeSummaryBreakdown,
   );
   const stateKey = summaryBreakdownKey(breakdown);
+  // The drawer stacks with its records' details, so it returns focus to its opener itself.
+  const focus = useDrawerFocusReturn({ opened: breakdown !== null });
   function openBreakdown(
     period: PeriodDefinition,
     title: string,
@@ -100,6 +104,7 @@ export function TransactionSummaries({
     marketplace: string,
     focusedGroup?: TypeGroupId,
   ) {
+    focus.rememberOpener();
     setBreakdown({
       period,
       title,
@@ -143,6 +148,9 @@ export function TransactionSummaries({
   const breakdownFilters = breakdown
     ? transactionSummaryFilters(breakdown.scope, companies, account.access_role)
     : [];
+  function closeAmountDrawer() {
+    setBreakdown(null);
+  }
   return (
     <>
       {view === "totals" ? (
@@ -184,54 +192,58 @@ export function TransactionSummaries({
           onShowFilters={onShowFilters}
         />
       )}
-      <TypeBreakdown
-        stateKey={stateKey}
-        focusedGroup={breakdown?.focusedGroup}
-        opened={breakdown !== null}
-        onClose={() => {
-          setBreakdown(null);
-        }}
-        title={breakdown?.title ?? ""}
-        appliedFilters={breakdownFilters}
-        headerActions={
-          breakdown ? (
-            <TransactionTotalsExport
-              key={stateKey}
-              identity={identity}
-              breakdown={breakdown}
-              filters={breakdownFilters}
-              companies={companies}
-              recordCount={
-                breakdownQuery.data
-                  ? totalTransactionTypes(breakdownQuery.data, breakdown.currency).rowCount
-                  : null
-              }
-              loadTotals={() => queryClient.query(breakdownTotals)}
-            />
-          ) : null
-        }
-        periodLabel={breakdown?.period.label ?? ""}
-        currency={breakdown?.currency ?? ""}
-        totals={breakdownQuery.data}
-        loading={breakdownQuery.isFetching}
-        error={breakdownQuery.error ? loadErrorDetail(breakdownQuery.error) : null}
-        onRetry={() => {
-          void breakdownQuery.refetch();
-        }}
-        renderRecords={(selection) =>
-          breakdown ? (
-            <SummaryRecords
-              key={`${stateKey}:${String(selection.revision ?? 0)}:${JSON.stringify(selection.types)}`}
-              stateKey={`${stateKey}:selection:${String(selection.revision ?? 0)}`}
-              identity={identity}
-              range={breakdown.period.range}
-              scope={breakdown.scope}
-              currency={breakdown.currency}
-              types={selection.types}
-            />
-          ) : null
-        }
-      />
+      <Drawer.Stack>
+        <AmountRecordContext value={{ identity, close: closeAmountDrawer }}>
+          <TypeBreakdown
+            administrator={account.access_role === "administrator"}
+            stateKey={stateKey}
+            focusedGroup={breakdown?.focusedGroup}
+            opened={breakdown !== null}
+            onClose={closeAmountDrawer}
+            onClosed={focus.restoreFocus}
+            title={breakdown?.title ?? ""}
+            appliedFilters={breakdownFilters}
+            headerActions={
+              breakdown ? (
+                <TransactionTotalsExport
+                  key={stateKey}
+                  identity={identity}
+                  breakdown={breakdown}
+                  filters={breakdownFilters}
+                  companies={companies}
+                  recordCount={
+                    breakdownQuery.data
+                      ? totalTransactionTypes(breakdownQuery.data, breakdown.currency).rowCount
+                      : null
+                  }
+                  loadTotals={() => queryClient.query(breakdownTotals)}
+                />
+              ) : null
+            }
+            periodLabel={breakdown?.period.label ?? ""}
+            currency={breakdown?.currency ?? ""}
+            totals={breakdownQuery.data}
+            loading={breakdownQuery.isFetching}
+            error={breakdownQuery.error ? loadErrorDetail(breakdownQuery.error) : null}
+            onRetry={() => {
+              void breakdownQuery.refetch();
+            }}
+            renderRecords={(selection) =>
+              breakdown ? (
+                <SummaryRecords
+                  key={`${stateKey}:${String(selection.revision ?? 0)}:${JSON.stringify(selection.types)}`}
+                  stateKey={`${stateKey}:selection:${String(selection.revision ?? 0)}`}
+                  identity={identity}
+                  range={breakdown.period.range}
+                  scope={breakdown.scope}
+                  currency={breakdown.currency}
+                  types={selection.types}
+                />
+              ) : null
+            }
+          />
+        </AmountRecordContext>
+      </Drawer.Stack>
     </>
   );
 }

@@ -77,6 +77,11 @@
 }
 
 @media (pointer: coarse) {
+  .help-popover-close {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
   .help-trigger {
     min-width: 44px;
     min-height: 44px;

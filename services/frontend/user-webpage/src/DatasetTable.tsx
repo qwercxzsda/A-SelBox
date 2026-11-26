@@ -9,11 +9,9 @@ import { TableCellValue } from "./Cell.tsx";
 import { DatasetCountStatus } from "./DatasetCountStatus.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { FinanceColumnHeader } from "./FinanceColumnHeader.tsx";
-import { filterOptions, transactionTypeValues } from "./filter-options.ts";
 import { inspectableRowProps } from "./inspectable-row.ts";
 import { ListTable } from "./ListTable.tsx";
 import { TableFrame } from "./TableFrame.tsx";
-import { transactionTypeSelectionLabels } from "./transaction-type-groups.ts";
 import type { useFinanceTable } from "./use-finance-table.ts";
 import { useBrowserOnline } from "./use-browser-online.ts";
 import { displayColumns } from "./table-columns.ts";
@@ -56,10 +54,6 @@ export function DatasetTable({
           dataset={dataset}
           filters={filters}
           companies={companies}
-          typeLabels={transactionTypeSelectionLabels(
-            filterOptions("amount_type", transactionTypeValues(dataset, role), filters.amountTypes),
-            filters.amountTypes,
-          )}
           onChange={changeFilters}
         />
       }

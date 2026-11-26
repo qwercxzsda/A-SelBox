@@ -4,6 +4,7 @@ import { Table, Text } from "@mantine/core";
 import type { Identity } from "./auth-session.ts";
 import type { PayoutReadinessFacts } from "./api/payout-readiness.ts";
 import { formatRecordMonth } from "./date-display.ts";
+import { inspectableRowProps } from "./inspectable-row.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { loadErrorDetail } from "./load-error.ts";
 import { PayoutSetupBlockers } from "./PayoutSetupBlockers.tsx";
@@ -48,6 +49,7 @@ function CompanyReadiness({
   showRetry,
   expanded,
   onToggle,
+  onSelect,
 }: {
   identity: Identity;
   row: PayoutReadinessFacts;
@@ -56,6 +58,7 @@ function CompanyReadiness({
   showRetry: boolean;
   expanded: boolean;
   onToggle: () => void;
+  onSelect?: () => void;
 }) {
   const setupId = useId();
   const state = payoutReadinessState(row);
@@ -64,7 +67,7 @@ function CompanyReadiness({
   const setup = state.status === "BLOCKED" && state.reason === "SETUP_REQUIRED";
   return (
     <>
-      <Table.Tr>
+      <Table.Tr {...(onSelect && inspectableRowProps(false, onSelect, false))}>
         <Table.Th scope="row" data-kind="name">
           {row.company_name}
         </Table.Th>
@@ -104,7 +107,15 @@ function CompanyReadiness({
  * Each company's payout report state for one month, across all marketplaces: the counts by
  * status, then the companies with the most urgent first.
  */
-export function PayoutReadiness({ identity, month }: { identity: Identity; month: string }) {
+export function PayoutReadiness({
+  identity,
+  month,
+  onSelectCompany,
+}: {
+  identity: Identity;
+  month: string;
+  onSelectCompany?: (companyId: string) => void;
+}) {
   const [expanded, setExpanded] = useWorkspacePreference(
     `payout-readiness:${month}:expanded`,
     () => [] as string[],
@@ -172,6 +183,12 @@ export function PayoutReadiness({ identity, month }: { identity: Identity; month
                     month={month}
                     showRetry={showRetry}
                     expanded={expanded.includes(row.company_id)}
+                    onSelect={
+                      onSelectCompany &&
+                      (() => {
+                        onSelectCompany(row.company_id);
+                      })
+                    }
                     onToggle={() => {
                       setExpanded((current) =>
                         current.includes(row.company_id)

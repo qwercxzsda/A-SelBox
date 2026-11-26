@@ -19,7 +19,8 @@ import {
 
 const pendingUser = "0198b50b-701a-7000-8000-000000000701";
 const nameInput = (page) => page.getByLabel("Company name", { exact: true });
-const createButton = (page) => page.getByRole("button", { name: "Create company", exact: true });
+const createButton = (page) =>
+  companyCreation(page).getByRole("button", { name: "Add company", exact: true });
 const membership = (page) => page.getByRole("dialog", { name: "User access details", exact: true });
 const accountRow = (page, email) =>
   page.getByRole("row").filter({ has: page.getByText(email, { exact: true }) });

@@ -101,7 +101,7 @@ test("inventory browser paging, exact punctuation filters and tab state stay ind
   expect(fixture.requests).toHaveLength(1);
   expect(fixture.requests.every((request) => !request.has("and"))).toBe(true);
   await selectColumnOptions(page, "Marketplace", ["Amazon.com"]);
-  await expect(page.getByText("No matching inventory", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matching inventory items", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Transactions", exact: true }).click();
   await expect(page.getByLabel("Search", { exact: true })).toHaveValue("");
   await page.getByRole("tab", { name: "Inventory", exact: true }).click();
@@ -244,7 +244,7 @@ test("desktop inventory menus search the whole catalog, filter before paging, an
   await page.getByLabel("Search", { exact: true }).fill("send to fba");
   await expect(skus).toHaveText(["SEND"]);
   await page.getByLabel("Search", { exact: true }).fill("not-present");
-  await expect(page.getByText("No matching inventory", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matching inventory items", { exact: true })).toBeVisible();
   await expect(columnTrigger(region, "Recommendation")).toBeVisible();
 });
 
@@ -409,7 +409,7 @@ test("an inventory revision refreshes local search while unchanged checks read n
   await signIn(page);
   await page.getByRole("tab", { name: "Inventory", exact: true }).click();
   await page.getByLabel("Search", { exact: true }).fill("NEW");
-  await expect(page.getByText("No matching inventory", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matching inventory items", { exact: true })).toBeVisible();
   const reads = inventory.requests.length;
   await poll(page, workspace);
   expect(inventory.requests).toHaveLength(reads);

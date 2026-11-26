@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { SkuConfigurationItem } from "./api/sku-configuration-types.ts";
 import { SkuConfigurationGroup } from "./SkuConfigurationGroup.tsx";
 import { ListToolbar } from "./ListToolbar.tsx";
@@ -48,6 +48,14 @@ export function SkuConfigurationList({
     administrator ? viewState : { ...viewState, statuses: [] },
     { administrator, companies, issuesBySku },
   );
+  const selectedPage =
+    selectedSku === search
+      ? Math.floor(filtered.findIndex((item) => item.sku === selectedSku) / pageSize)
+      : -1;
+  useEffect(() => {
+    if (selectedPage >= 0 && selectedPage !== viewState.pageIndex)
+      onViewStateChange((current) => ({ ...current, pageIndex: selectedPage }));
+  }, [selectedPage, viewState.pageIndex, onViewStateChange]);
   const pagination = paginateLocalList(filtered, viewState.pageIndex, pageSize);
   const canPrevious = loaded && pagination.pageIndex > 0;
   const canNext = loaded && pagination.pageIndex < pagination.pageCount - 1;

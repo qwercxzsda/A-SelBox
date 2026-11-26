@@ -229,7 +229,8 @@ test("Company combines SelBox and companies and restores both on reload", async 
   await expect(tableFor(page).locator("tbody tr")).toHaveCount(2);
   await page.reload();
   await expect(
-    chips.getByRole("button", { name: "Company: 2 selected. Clear filter." }),
+    chips.getByRole("button", { name: "Company: Company A. Clear filter." }),
   ).toBeVisible();
+  await expect(chips.getByRole("button", { name: "Company: SelBox. Clear filter." })).toBeVisible();
   await expect(tableFor(page).locator("tbody tr")).toHaveCount(2);
 });

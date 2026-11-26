@@ -32,7 +32,7 @@ test("company creation returns keyboard focus to failure and success feedback", 
   );
   await expect(form.getByLabel("Company name", { exact: true })).toHaveValue("Recovery Company");
   fixture.companyCreationStatus = 200;
-  await form.getByRole("button", { name: "Create company", exact: true }).click();
+  await form.getByRole("button", { name: "Add company", exact: true }).click();
   await expect(form.getByRole("status")).toContainText("Company added: Recovery Company");
   await expect(form.getByRole("status")).toBeFocused();
   expect(fixture.companyCreationRequests).toHaveLength(2);
@@ -53,7 +53,7 @@ test("pending company creation cannot dismiss its modal or lose its result feedb
   const close = dialog.getByRole("button", { name: "Close company creation", exact: true });
   try {
     await creation(page).getByLabel("Company name", { exact: true }).fill("Background Company");
-    await creation(page).getByRole("button", { name: "Create company", exact: true }).click();
+    await creation(page).getByRole("button", { name: "Add company", exact: true }).click();
     await started.promise;
     await expect(close).toBeDisabled();
     await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeDisabled();

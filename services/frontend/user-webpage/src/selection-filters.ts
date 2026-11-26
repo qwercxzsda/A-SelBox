@@ -2,9 +2,6 @@ import marketplaces from "./generated/marketplaces.json" with { type: "json" };
 import type { FilterOption } from "./filter-options.ts";
 import { companyLabel } from "./view-model.ts";
 
-// Column-menu selections and applied chips shared by the lists loaded once (Current fees and
-// Assignments). Known values are constants; only data such as companies comes from the account.
-
 /** A column menu's selection filter, without its kind. */
 export interface SelectionMenu {
   value: string[];
@@ -61,14 +58,17 @@ export function marketplaceMenu(
 
 /** One removable "<Filter>: <value>" chip per selected value. */
 export function selectionChips<Value, Change>(
-  filter: string,
+  filter: string | ((value: Value) => string),
   selected: readonly Value[],
   label: (value: Value) => string,
   clear: (remaining: Value[]) => Change,
 ) {
-  return selected.map((value) => ({
-    key: `${filter}:${JSON.stringify(value)}`,
-    label: `${filter}: ${label(value)}`,
-    clear: clear(selected.filter((other) => other !== value)),
-  }));
+  return selected.map((value) => {
+    const name = typeof filter === "string" ? filter : filter(value);
+    return {
+      key: `${name}:${JSON.stringify(value)}`,
+      label: `${name}: ${label(value)}`,
+      clear: clear(selected.filter((other) => other !== value)),
+    };
+  });
 }

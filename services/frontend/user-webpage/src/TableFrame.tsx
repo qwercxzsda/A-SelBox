@@ -47,6 +47,17 @@ export function TableFrame({
         className={["table-card", className].filter(Boolean).join(" ")}
         data-dataset={dataset}
         data-placeholder={isPlaceholderData || undefined}
+        onClickCapture={(event) => {
+          if (
+            isPlaceholderData &&
+            event.target instanceof Element &&
+            event.currentTarget.contains(event.target) &&
+            event.target.closest("tbody, .empty-state")
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
         aria-busy={isBusy || isPlaceholderData}
       >
         <div

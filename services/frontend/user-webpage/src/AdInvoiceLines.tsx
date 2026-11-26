@@ -15,6 +15,8 @@ import { loadErrorDetail } from "./load-error.ts";
 import { RecordNavigation } from "./record-navigation.ts";
 import { TransactionLink } from "./SkuTransactionLink.tsx";
 
+import "./AdInvoiceLines.css";
+
 function lineCell(row: CanonicalRow, column: DetailColumn, currency: string) {
   if (column.kind === "money")
     return (
@@ -26,8 +28,18 @@ function lineCell(row: CanonicalRow, column: DetailColumn, currency: string) {
         value={row[column.key] ?? null}
       />
     );
-  if (column.key === "line_kind")
-    return invoiceLineKindLabel(row.line_kind ?? "", row.adjustment_kind ?? null);
+  if (column.key === "line_kind") {
+    const [kind, adjustment] = invoiceLineKindLabel(
+      row.line_kind ?? "",
+      row.adjustment_kind ?? null,
+    );
+    return (
+      <div className="stacked-cell-value">
+        <span>{kind}</span>
+        {adjustment && <span className="stacked-cell-secondary">{adjustment}</span>}
+      </div>
+    );
+  }
   if (column.key === "ad_program" && row.ad_program) return adProgramLabel(row.ad_program);
   return undefined;
 }
@@ -141,6 +153,7 @@ export function AdInvoiceLines({
     <div ref={linesRef}>
       <DetailTable
         label="Invoice lines"
+        className="invoice-lines"
         columns={lineColumns(currency)}
         rows={[...query.data, total]}
         rowKey={(row) => row.id ?? "total"}

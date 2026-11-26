@@ -132,7 +132,6 @@ export function AssignmentList({
           labels={{
             navigation: "Assignment navigation at bottom",
             items: "assignments",
-            back: "Back to assignment controls",
           }}
           pageIndex={page.pageIndex}
           pageCount={pageCount}

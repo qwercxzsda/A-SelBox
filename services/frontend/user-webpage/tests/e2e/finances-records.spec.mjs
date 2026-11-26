@@ -60,7 +60,12 @@ test("Finances distinguishes activity from releases and retains transaction-vers
 
   await rowWithSku(page, "FINANCES-RELEASE").click();
   let drawer = page.getByRole("dialog", { name: "Finances record details", exact: true });
-  await expect(drawer).toContainText("Not counted as activity.");
+  await expect(drawer).not.toContainText("Not counted as activity.");
+  await expect(
+    drawer
+      .locator(".detail-field")
+      .filter({ has: page.getByRole("button", { name: "Activity help" }) }),
+  ).toHaveText("ActivityExcluded");
   await expect(drawer.locator(".detail-field").first()).toHaveText(`Transaction ID${releaseId}`);
   await expect(drawer.locator(".detail-grid").first().locator(".field-label")).toHaveText([
     "Transaction ID",

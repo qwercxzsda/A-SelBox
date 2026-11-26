@@ -208,11 +208,13 @@ test("fee details and review wrap company names without hiding actions on a phon
     state.companyNames[OTHER_COMPANY] = next;
   });
   await feeRow(page, "S1").press("Enter");
-  const company = feeDetails(page).locator(".field-value").getByText(previous, { exact: true });
-  await expectContained(page, feeDetails(page).locator(".detail-drawer-context"));
-  await company.scrollIntoViewIfNeeded();
-  await expectFullyInViewport(company);
-  await expectContained(page, company);
+  // The company is said once, in the heading.
+  const context = feeDetails(page).locator(".detail-drawer-context");
+  await expect(context).toContainText(previous);
+  await expectContained(page, context);
+  await expectActionFits(
+    feeDetails(page).getByRole("button", { name: "Transactions", exact: true }),
+  );
   await expectActionFits(page.getByRole("button", { name: "Edit S1", exact: true }));
   await page.screenshot({
     path: testInfo.outputPath("fee-details-company-name.png"),

@@ -86,7 +86,7 @@ export function PayoutSetupBlockers({
                     size="compact-xs"
                     variant="subtle"
                     onClick={() => {
-                      navigate("fees", sku);
+                      navigate("fees", sku, undefined, { key: sku });
                     }}
                   >
                     Fee periods

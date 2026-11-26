@@ -61,7 +61,7 @@ export function DetailTable<Row extends CanonicalRow>({
         className={["detail-table", className].filter(Boolean).join(" ")}
         stickyHeader={fits}
         stickyHeaderOffset="var(--ui-drawer-content-header-height, var(--ui-drawer-header-height))"
-        highlightOnHover={selectedRowKey !== undefined || onSelectRow !== undefined}
+        highlightOnHover={onSelectRow !== undefined}
       >
         <Table.Thead>
           <Table.Tr>

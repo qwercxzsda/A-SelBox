@@ -2,8 +2,6 @@ import { CompanyGrant } from "./company-grant-context.ts";
 import { useQuery } from "@tanstack/react-query";
 import { assignmentsQuery } from "./assignments-query.ts";
 import { AppliedTableFilters } from "./AppliedTableFilters.tsx";
-import { filterOptions, transactionTypeValues } from "./filter-options.ts";
-import { transactionTypeSelectionLabels } from "./transaction-type-groups.ts";
 import "./FinanceDataset.css";
 import { Alert, Button, Group, Text } from "@mantine/core";
 import type { TableDatasetKey } from "./api/types.ts";
@@ -126,14 +124,6 @@ function StandardFinanceDataset({
                   dataset={dataset}
                   filters={list.filters}
                   companies={list.companies}
-                  typeLabels={transactionTypeSelectionLabels(
-                    filterOptions(
-                      "amount_type",
-                      transactionTypeValues(dataset, identity.account.access_role),
-                      list.filters.amountTypes,
-                    ),
-                    list.filters.amountTypes,
-                  )}
                   focusTarget={summariesRef}
                   onChange={list.changeFilters}
                 />

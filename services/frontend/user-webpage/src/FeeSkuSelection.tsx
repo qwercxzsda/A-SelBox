@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Button, Checkbox, Table, Text } from "@mantine/core";
+import { Box, Button, Checkbox, Table, Text } from "@mantine/core";
 
 /** The header checkbox: every SKU on the page, indeterminate when only some are checked. */
 export function PageCheckbox({
@@ -11,18 +11,28 @@ export function PageCheckbox({
   checkedSkus: ReadonlySet<string>;
   onChange: (skus: readonly string[], checked: boolean) => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   const checkedCount = skus.filter((sku) => checkedSkus.has(sku)).length;
   const all = skus.length > 0 && checkedCount === skus.length;
   return (
-    <Checkbox
-      aria-label="Select all SKUs on this page"
-      checked={all}
-      indeterminate={checkedCount > 0 && !all}
-      disabled={skus.length === 0}
-      onChange={() => {
-        onChange(skus, !all);
-      }}
-    />
+    <>
+      {/* Covers the header cell, so the whole cell toggles the page as a row's cell does. */}
+      <Box
+        className="fee-page-check-target"
+        aria-hidden="true"
+        onClick={() => input.current?.click()}
+      />
+      <Checkbox
+        ref={input}
+        aria-label="Select all SKUs on this page"
+        checked={all}
+        indeterminate={checkedCount > 0 && !all}
+        disabled={skus.length === 0}
+        onChange={() => {
+          onChange(skus, !all);
+        }}
+      />
+    </>
   );
 }
 

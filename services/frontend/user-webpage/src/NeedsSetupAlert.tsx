@@ -16,6 +16,7 @@ export function NeedsSetupAlert({
       <Group justify="space-between" gap="xs">
         <Text size="sm" fw={500}>
           {count} {count === 1 ? `${noun[0]} needs` : `${noun[1]} need`} setup
+          {action ? "" : ". Ask an administrator to set them up."}
         </Text>
         {action ? (
           <Button

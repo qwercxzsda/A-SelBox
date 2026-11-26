@@ -11,6 +11,7 @@ import {
   type PeriodDefinition,
   type TotalsPeriod,
 } from "./summary-periods.ts";
+import { inspectableRowProps } from "./inspectable-row.ts";
 
 function Amount({ value, currency }: { value: string | null; currency: string }) {
   return (
@@ -47,8 +48,15 @@ function TotalRow({
   total: MarketplaceCurrencyTotal;
   onOpenBreakdown: OpenSummaryBreakdown;
 }) {
+  function open() {
+    onOpenBreakdown(definition, title, total.currency, marketplace);
+  }
   return (
-    <tr aria-label={`${marketplace} ${total.currency} totals`} data-currency={total.currency}>
+    <tr
+      {...inspectableRowProps(false, open)}
+      aria-label={`${marketplace} ${total.currency} totals`}
+      data-currency={total.currency}
+    >
       <th scope="row" data-kind="name">
         <div className="stacked-cell-value">
           {showName && <span>{marketplace}</span>}
@@ -74,8 +82,9 @@ function TotalRow({
           className="totals-company-action ui-text-action"
           aria-label={`View ${title} for ${marketplace} in ${total.currency} by type: ${formatMoney(total.companyAmount, total.currency)}`}
           aria-haspopup="dialog"
-          onClick={() => {
-            onOpenBreakdown(definition, title, total.currency, marketplace);
+          onClick={(event) => {
+            event.currentTarget.focus();
+            open();
           }}
         >
           <span data-amount-field="companyAmount">

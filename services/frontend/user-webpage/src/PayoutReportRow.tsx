@@ -39,9 +39,15 @@ export function PayoutReportRow({
   };
 }) {
   const latest = history !== undefined;
+  const props = inspectableRowProps(selected, onSelect);
   return (
     <Table.Tr
-      {...inspectableRowProps(selected, onSelect)}
+      {...props}
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest('[rowspan]:not([rowspan="1"])'))
+          return;
+        props.onClick?.(event);
+      }}
       className={`inspectable-row ${latest ? "payout-latest-row" : "payout-version-row"}`}
       data-version={latest ? "latest" : "previous"}
       data-scope={scopeKey}

@@ -142,6 +142,10 @@
     justify-self: start;
   }
 
+  .sku-editor-primary-actions > p {
+    grid-column: 1 / -1;
+  }
+
   .sku-editor-primary-actions > :first-child {
     justify-self: end;
   }

@@ -283,6 +283,9 @@ test("an administrator opens a transaction's advertising invoice with its line m
     .getByRole("table", { name: "Invoice lines", exact: true })
     .locator('tbody tr[aria-selected="true"]');
   await expect(marked.locator('[data-column="line_number"]')).toHaveText("1");
+  await expect(
+    detail.getByRole("table", { name: "Invoice lines" }).locator("tbody tr[data-hover]"),
+  ).toHaveCount(0);
   await detail.getByRole("button", { name: "Close advertising invoice details" }).click();
   await expect(detail).toBeHidden();
   await expect(action).toBeFocused();

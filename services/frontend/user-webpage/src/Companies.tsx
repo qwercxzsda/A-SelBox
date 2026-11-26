@@ -207,7 +207,6 @@ export function Companies({
           labels={{
             navigation: "Company list navigation at bottom",
             items: "companies",
-            back: "Back to company controls",
           }}
           pageIndex={pageIndex}
           pageCount={pageCount}

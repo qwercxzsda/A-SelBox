@@ -182,9 +182,6 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-.marketplace-totals-table tr[data-currency]:hover {
-  background: var(--ui-hover-surface);
-}
 @media (max-width: 1199px) {
   .totals-cards-grid {
     display: flex;
@@ -233,5 +230,12 @@
   }
   .totals-card-heading {
     padding-inline: 10px;
+  }
+}
+
+@media (pointer: coarse) {
+  .totals-company-action {
+    min-width: 40px;
+    min-height: 40px;
   }
 }

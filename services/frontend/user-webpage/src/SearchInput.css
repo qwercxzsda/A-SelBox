@@ -1,0 +1,14 @@
+@media (pointer: coarse) {
+  .mantine-Input-section:has(> .search-clear) {
+    width: 40px;
+  }
+
+  .mantine-Input-wrapper:has(.search-clear) input {
+    padding-inline-end: 40px;
+  }
+
+  .search-clear {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}

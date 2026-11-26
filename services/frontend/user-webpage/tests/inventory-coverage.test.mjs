@@ -109,5 +109,5 @@ test("inventory empty states distinguish missing coverage, empty captures, compa
     inventoryEmptyMessage({ ...scope, member: true }),
     "No inventory for your company's SKUs",
   );
-  assert.equal(inventoryEmptyMessage({ ...scope, hasItems: true }), "No matching inventory");
+  assert.equal(inventoryEmptyMessage({ ...scope, hasItems: true }), "No matching inventory items");
 });

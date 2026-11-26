@@ -56,13 +56,16 @@ export const invoiceStatusLabel = (code: string) =>
 
 export const adProgramLabel = (code: string) => knownLabel(AD_PROGRAMS, code, "ad program");
 
-/** "Campaign", or the adjustment with its kind: "Account adjustment · Rounding". */
-export function invoiceLineKindLabel(lineKind: string, adjustmentKind: string | null): string {
+/** ["Campaign"], or the adjustment and its kind: ["Account adjustment", "Rounding"]. */
+export function invoiceLineKindLabel(
+  lineKind: string,
+  adjustmentKind: string | null,
+): [string, string?] {
   const kind = knownLabel(INVOICE_LINE_KINDS, lineKind, "invoice line kind");
   if (lineKind === "CAMPAIGN") {
     if (adjustmentKind !== null) throw new Error("A campaign line has no adjustment kind");
-    return kind;
+    return [kind];
   }
   if (adjustmentKind === null) throw new Error(`An invoice ${kind.toLowerCase()} has no kind`);
-  return `${kind} · ${knownLabel(INVOICE_ADJUSTMENT_KINDS, adjustmentKind, "invoice adjustment")}`;
+  return [kind, knownLabel(INVOICE_ADJUSTMENT_KINDS, adjustmentKind, "invoice adjustment")];
 }

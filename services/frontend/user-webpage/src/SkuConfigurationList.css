@@ -49,6 +49,23 @@
   width: 1%;
 }
 
+.fee-configurations-table th[data-column="check"] {
+  position: relative;
+}
+
+.fee-page-check-target {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .fee-configurations-table th[data-column="check"] {
+    min-width: 40px;
+    height: 40px;
+  }
+}
+
 .fee-check-cell {
   cursor: pointer;
   vertical-align: top;

@@ -78,7 +78,7 @@ export function inventoryEmptyMessage({
       : marketplaces.length
         ? "No inventory snapshots for these marketplaces yet"
         : "No inventory snapshots yet";
-  if (hasItems) return "No matching inventory";
+  if (hasItems) return "No matching inventory items";
   return member
     ? "No inventory for your company's SKUs"
     : "The latest snapshots have no items here";

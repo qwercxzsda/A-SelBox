@@ -1,4 +1,6 @@
 import {
+  setup,
+  item,
   feeRow as configurationRow,
   feeDetails,
   feeGroup,
@@ -33,7 +35,7 @@ for (const role of ["member", "administrator"]) {
     page,
   }, testInfo) => {
     const mobile = role === "member";
-    await page.setViewportSize({ width: mobile ? 390 : 1280, height: 1000 });
+    await page.setViewportSize({ width: mobile ? 390 : 1440, height: 1000 });
     const fixture = await feeFixture(page, role);
     const pending = deferred();
     fixture.beforeConfiguration = () => pending.promise;
@@ -64,7 +66,7 @@ for (const role of ["member", "administrator"]) {
     const help = page.getByRole("dialog", { name: "Current fees help", exact: true });
     await expect(help).toContainText("each SKU's company");
     await expect(help).toContainText("Select a row to open Fee details.");
-    await expect(help).toContainText("Use the SKU link there to view transactions.");
+    await expect(help).toContainText("Select Transactions there to view this SKU’s transactions.");
     await expect(help).not.toContainText(/assignment/i);
     await page.keyboard.press("Escape");
     await expect(help).toHaveCount(0);
@@ -165,3 +167,17 @@ test("a failed configuration load does not invent empty settings and can be retr
   await skuRecord(page).press("Enter");
   await expect(feeTable(page).getByRole("row")).toHaveCount(6);
 });
+
+for (const role of ["member", "administrator"]) {
+  test(`${role} sees the next step for a missing rate`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await setup(page, role, [item("S1", { periods: [] })]);
+    const alert = page.getByRole("alert").filter({ hasText: "1 SKU needs setup" });
+    if (role === "administrator") {
+      await expect(alert.getByRole("button", { name: "Complete next SKU" })).toBeEnabled();
+    } else {
+      await expect(alert).toContainText("Ask an administrator to set them up.");
+      await expect(alert.getByRole("button")).toHaveCount(0);
+    }
+  });
+}

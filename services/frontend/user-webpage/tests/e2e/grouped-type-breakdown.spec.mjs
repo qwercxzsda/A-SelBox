@@ -52,13 +52,14 @@ async function seedGroupedBreakdown(page) {
   return fixture;
 }
 
-for (const width of [1280, 320, 390]) {
+for (const width of [1440, 320, 390]) {
   test(`collapsed type groups at ${width}px use fixed order and preserve totals when expanded`, async ({
     page,
   }, testInfo) => {
     const mobile = width < 720;
     await page.setViewportSize({ width, height: 1000 });
     const fixture = await seedGroupedBreakdown(page);
+    fixture.roles["member-a"] = mobile ? "member" : "administrator";
     await signIn(page);
 
     await page
@@ -87,7 +88,9 @@ for (const width of [1280, 320, 390]) {
     await expect(missing).toHaveCSS("color", "rgb(138, 59, 12)");
     await total.getByRole("button", { name: "Total help", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Total help", exact: true })).toContainText(
-      "Company amount leaves out records without a fee rate; add the rates in Current fees.",
+      mobile
+        ? "Company amount leaves out records without a fee rate. Ask an administrator to add the rates in Current fees."
+        : "Company amount leaves out records without a fee rate; add the rates in Current fees.",
     );
     await page.keyboard.press("Escape");
     await expect(dialog).toBeVisible();

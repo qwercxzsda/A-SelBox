@@ -1,10 +1,8 @@
-import { useTransactionAssignment } from "./use-transaction-assignment.ts";
+import { TransactionRecordDrawer } from "./TransactionRecordDrawer.tsx";
 import { documentLinks } from "./document-links.ts";
 import { DocumentActions } from "./DocumentActions.tsx";
-import { useState } from "react";
-import { Button, Drawer } from "@mantine/core";
-import { sourceSelection, type FinancialSourceSelection } from "./api/financial-source.ts";
-import { FinancialSourceRecord } from "./FinancialSourceRecord.tsx";
+import { useRef } from "react";
+import { Drawer } from "@mantine/core";
 import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
 import type { CanonicalRow, TableDatasetKey } from "./api/types.ts";
 import type { Identity } from "./auth-session.ts";
@@ -33,9 +31,16 @@ export function DatasetRecordDrawer({
   onAddCompany?: () => void;
   onShowTransactions: (sku: string) => void;
 }) {
-  const [selectedSource, setSelectedSource] = useState<FinancialSourceSelection | null>(null);
-  const focus = useDrawerFocusReturn({ opened: selectedSource !== null });
-  const reference = useTransactionAssignment(identity, dataset === "live" ? row : null);
+  // A drawer in a stack, or one a handoff opened, has no opener for Mantine to return focus to:
+  // focus goes back to the list row it belongs to.
+  const selectedRow = useRef<HTMLElement | null>(null);
+  const focus = useDrawerFocusReturn({ opened: row !== null, fallbackRef: selectedRow });
+  function close() {
+    selectedRow.current = document.querySelector<HTMLElement>(
+      `.table-card[data-dataset="${dataset}"] tbody tr[aria-selected="true"]`,
+    );
+    onClose();
+  }
   const accessToken = identity.session.access_token;
   if (dataset === "accounts")
     return (
@@ -54,34 +59,30 @@ export function DatasetRecordDrawer({
         identity={identity}
         dataset={dataset}
         row={row}
-        onClose={onClose}
+        onClose={close}
+        onExitTransitionEnd={focus.restoreFocus}
         onShowTransactions={onShowTransactions}
       />
     );
-  const administrator = identity.account.access_role === "administrator";
-  const stack = administrator && dataset === "live";
-  // Every transaction names the record it comes from.
-  const source = stack && row ? sourceSelection(row) : null;
-  const detail = (
+  if (dataset === "live")
+    return (
+      <Drawer.Stack>
+        <TransactionRecordDrawer
+          identity={identity}
+          row={row}
+          companies={companies}
+          onClose={close}
+          onExitTransitionEnd={focus.restoreFocus}
+          onShowTransactions={onShowTransactions}
+        />
+      </Drawer.Stack>
+    );
+  return (
     <RowDetail
-      reference={reference}
-      accessToken={accessToken}
-      isAdministrator={administrator}
-      stackId={stack ? "transaction-details" : undefined}
+      {...{ dataset, row, companies, onClose, onShowTransactions, accessToken }}
+      isAdministrator={identity.account.access_role === "administrator"}
       headerActions={
-        source ? (
-          <Button
-            size="xs"
-            variant="light"
-            aria-haspopup="dialog"
-            onClick={() => {
-              focus.rememberOpener();
-              setSelectedSource(source);
-            }}
-          >
-            Source record
-          </Button>
-        ) : dataset === "finances" && row ? (
+        dataset === "finances" && row ? (
           <DocumentActions
             identity={identity}
             links={documentLinks("finances", row)}
@@ -89,27 +90,6 @@ export function DatasetRecordDrawer({
           />
         ) : null
       }
-      companies={companies}
-      dataset={dataset}
-      row={row}
-      onShowTransactions={onShowTransactions}
-      onClose={onClose}
     />
-  );
-  return stack ? (
-    <Drawer.Stack>
-      {detail}
-      <FinancialSourceRecord
-        onShowTransactions={onShowTransactions}
-        identity={identity}
-        selection={selectedSource}
-        onClose={() => {
-          setSelectedSource(null);
-        }}
-        onExitTransitionEnd={focus.restoreFocus}
-      />
-    </Drawer.Stack>
-  ) : (
-    detail
   );
 }

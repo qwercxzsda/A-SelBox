@@ -1,7 +1,8 @@
 import "./PayoutReports.css";
 import { PayoutReadinessSummary } from "./PayoutReadinessSummary.tsx";
 import { useRef } from "react";
-import { Button, Group } from "@mantine/core";
+import { AmountRecordContext } from "./amount-record-context.ts";
+import { Drawer, Button, Group } from "@mantine/core";
 import { StatusBadge } from "./StatusBadge.tsx";
 import type { Identity } from "./auth-session.ts";
 import { AppliedTableFilters } from "./AppliedTableFilters.tsx";
@@ -12,7 +13,11 @@ import { useFinanceTable } from "./use-finance-table.ts";
 import { useWorkspacePreference } from "./use-workspace-preference.ts";
 import { createPayoutHistoryState, decodePayoutHistoryState } from "./payout-report-view.ts";
 import { DATASET_PRESENTATION, companyLabel } from "./view-model.ts";
-import type { CorrectableViewStateProps, DatasetViewState } from "./workspace-view-state.ts";
+import {
+  createDatasetViewState,
+  type CorrectableViewStateProps,
+  type DatasetViewState,
+} from "./workspace-view-state.ts";
 import { usePayoutReportSelection } from "./use-payout-report-selection.ts";
 import { ListPageNavigation } from "./ListPageNavigation.tsx";
 import { revealSection } from "./reveal-section.ts";
@@ -92,11 +97,21 @@ export function PayoutReports({
       ? "Previous version"
       : "Saved version";
 
+  function closeAmountDrawer() {
+    selectReport(null);
+  }
   return (
     <>
       <WorkspaceHeader
         title="Payout reports"
-        help={<DatasetHelp dataset="payouts" />}
+        help={
+          <>
+            <DatasetHelp dataset="payouts" />
+            {identity.account.access_role === "administrator" && (
+              <p>Select a company in By company to see its reports for that month.</p>
+            )}
+          </>
+        }
         status={
           query.isPending
             ? "loading"
@@ -111,7 +126,20 @@ export function PayoutReports({
       <PayoutReadinessSummary
         identity={identity}
         today={today}
-        reportMonths={rows.map((row) => row.month?.slice(0, 7) ?? "")}
+        onShowReports={(companyId, month) => {
+          const defaults = createDatasetViewState("payouts");
+          const monthStart = `${month}-01`;
+          onViewStateChange((current) => ({
+            ...defaults,
+            pagination: { ...defaults.pagination, pageSize: current.pagination.pageSize },
+            filters: {
+              ...defaults.filters,
+              companyIds: [companyId],
+              dateFrom: monthStart,
+              dateTo: monthStart,
+            },
+          }));
+        }}
       />
       {query.error ? (
         <ErrorAlert
@@ -168,6 +196,8 @@ export function PayoutReports({
       <PayoutReportsTable
         identity={identity}
         rows={rows}
+        canPrevious={canPrevious}
+        canNext={canNext}
         companies={companies}
         filters={filters}
         onFiltersChange={changeFilters}
@@ -253,49 +283,51 @@ export function PayoutReports({
           }}
         />
       ) : null}
-      <RowDetail
-        accessToken={identity.session.access_token}
-        isAdministrator={identity.account.access_role === "administrator"}
-        companies={companies}
-        dataset="payouts"
-        row={selected}
-        onClose={() => {
-          selectReport(null);
-        }}
-        headerActions={
-          selected ? (
-            <PayoutReportExport
-              key={selected.id}
-              row={selected}
-              company={companyLabel(selected.company_id ?? null, companies)}
-              version={versionLabel}
-              accessToken={identity.session.access_token}
-            />
-          ) : null
-        }
-        reportNavigation={
-          selectedIsLatest ? (
-            <Group className="payout-version-navigation" mb="lg">
-              <StatusBadge tone="success">{versionLabel}</StatusBadge>
-            </Group>
-          ) : (
-            <Group className="payout-version-navigation" mb="lg" justify="space-between">
-              <StatusBadge tone="neutral">{versionLabel}</StatusBadge>
-              {latestForSelection ? (
-                <Button
-                  size="xs"
-                  variant="light"
-                  onClick={() => {
-                    selectVersion(latestForSelection);
-                  }}
-                >
-                  Open latest version
-                </Button>
-              ) : null}
-            </Group>
-          )
-        }
-      />
+      <Drawer.Stack>
+        <AmountRecordContext value={{ identity, close: closeAmountDrawer }}>
+          <RowDetail
+            accessToken={identity.session.access_token}
+            isAdministrator={identity.account.access_role === "administrator"}
+            companies={companies}
+            dataset="payouts"
+            row={selected}
+            onClose={closeAmountDrawer}
+            headerActions={
+              selected ? (
+                <PayoutReportExport
+                  key={selected.id}
+                  row={selected}
+                  company={companyLabel(selected.company_id ?? null, companies)}
+                  version={versionLabel}
+                  accessToken={identity.session.access_token}
+                />
+              ) : null
+            }
+            reportNavigation={
+              selectedIsLatest ? (
+                <Group className="payout-version-navigation" mb="lg">
+                  <StatusBadge tone="success">{versionLabel}</StatusBadge>
+                </Group>
+              ) : (
+                <Group className="payout-version-navigation" mb="lg" justify="space-between">
+                  <StatusBadge tone="neutral">{versionLabel}</StatusBadge>
+                  {latestForSelection ? (
+                    <Button
+                      size="xs"
+                      variant="light"
+                      onClick={() => {
+                        selectVersion(latestForSelection);
+                      }}
+                    >
+                      Open latest version
+                    </Button>
+                  ) : null}
+                </Group>
+              )
+            }
+          />
+        </AmountRecordContext>
+      </Drawer.Stack>
     </>
   );
 }

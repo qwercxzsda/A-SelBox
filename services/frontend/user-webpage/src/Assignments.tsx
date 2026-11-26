@@ -91,6 +91,7 @@ export function Assignments({
     change({ selected: assignmentKey(row), editor: editing ? newEditorDraft(row) : null });
   }
   function close() {
+    savedKey.current = state.selected;
     change({ selected: null, editor: null });
   }
 

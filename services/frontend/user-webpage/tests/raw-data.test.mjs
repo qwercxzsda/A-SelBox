@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { invoiceLineKindLabel } from "../src/amazon-codes.ts";
 import { createApiClient } from "../src/api/client.ts";
 import { DATASET_CONFIG } from "../src/api/config.ts";
 import { RAW_DATASETS, decodeRawDataset, isRawReport } from "../src/raw-data-view.ts";
@@ -18,6 +19,14 @@ import {
 import { SETTINGS, csvRecord, datasetFilters, pageRequest } from "./api-fixtures.mjs";
 
 const VERSION_ID = "01900000-0000-7000-8000-000000000001";
+
+test("invoice kinds expose the main label and optional adjustment separately", () => {
+  assert.deepEqual(invoiceLineKindLabel("CAMPAIGN", null), ["Campaign"]);
+  assert.deepEqual(invoiceLineKindLabel("ACCOUNT_ADJUSTMENT", "OVER_DELIVERY_CLICK_CREDITS"), [
+    "Account adjustment",
+    "Over delivery click credits",
+  ]);
+});
 
 function recordingClient(body = "id\n") {
   const calls = [];

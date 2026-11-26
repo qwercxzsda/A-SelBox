@@ -25,11 +25,8 @@ export function SummaryRecords({
   types: string[];
   stateKey: string;
 }) {
-  const [pageIndex, setPageIndex] = useWorkspacePreference(
-    `${stateKey}:records-page:${JSON.stringify(types)}`,
-    () => 0,
-    decodeDetailPage,
-  );
+  const pageKey = `${stateKey}:records-page:${JSON.stringify(types)}`;
+  const [pageIndex, setPageIndex] = useWorkspacePreference(pageKey, () => 0, decodeDetailPage);
   const searchValues = resolveTransactionSearch(
     "live",
     identity.account.access_role,
@@ -79,6 +76,7 @@ export function SummaryRecords({
   });
   return (
     <FinancialRecords
+      pageKey={pageKey}
       query={query}
       pageIndex={pageIndex}
       onPageChange={setPageIndex}

@@ -7,7 +7,9 @@ import type { TypeGroupId } from "./transaction-type-families.ts";
 
 export function TypeBreakdown({
   opened,
+  administrator,
   onClose,
+  onClosed,
   title,
   periodLabel,
   currency,
@@ -22,7 +24,10 @@ export function TypeBreakdown({
   headerActions,
 }: {
   opened: boolean;
+  administrator: boolean;
   onClose: () => void;
+  /** After the exit transition. */
+  onClosed?: () => void;
   title: string;
   periodLabel: string;
   currency: string;
@@ -47,6 +52,7 @@ export function TypeBreakdown({
       }}
       onExitTransitionEnd={() => {
         setEntered(false);
+        onClosed?.();
       }}
       title="Transaction totals"
       context={`${title} · ${periodLabel} · UTC · ${currency}`}
@@ -56,6 +62,7 @@ export function TypeBreakdown({
       <SummaryFilters filters={appliedFilters} />
       <AmountBreakdown
         key={stateKey}
+        administrator={administrator}
         stateKey={stateKey}
         focusedGroup={focusedGroup}
         focusReady={opened && entered}

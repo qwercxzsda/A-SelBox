@@ -11,6 +11,7 @@ import { AdditionalDetails } from "./AdditionalDetails.tsx";
 import { FinancesRecordFields } from "./FinancesRecordFields.tsx";
 import { DetailFields, type DetailField } from "./DetailFields.tsx";
 import { SkuTransactionLink, TransactionLink } from "./SkuTransactionLink.tsx";
+import { POSTING_DAY_LABEL } from "./date-display.ts";
 import { InlineInstant } from "./column-kinds.tsx";
 import { recordMetadata } from "./record-metadata.ts";
 import { TABLE_COLUMNS, recordFieldsForRole, type ColumnDefinition } from "./table-columns.ts";
@@ -65,7 +66,12 @@ export function RowDetailContent({
   const navigate = use(RecordNavigation);
   if (dataset === "finances")
     return <FinancesRecordFields row={row} onShowTransactions={onShowTransactions} />;
-  const columns = recordColumns(dataset, isAdministrator);
+  const columns = recordColumns(dataset, isAdministrator && Object.hasOwn(row, "company_id")).map(
+    (column) =>
+      column.key === "posted_at" && !row.posted_at && row.posted_date
+        ? { ...column, key: "posted_date", label: POSTING_DAY_LABEL, kind: "day" as const }
+        : column,
+  );
   const fields: DetailField[] = columns.map((column) => ({
     key: column.key,
     label: column.label,

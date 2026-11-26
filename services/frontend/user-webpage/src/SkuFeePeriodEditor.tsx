@@ -37,6 +37,7 @@ export function SkuFeePeriodEditor({
   initialFocusField?: keyof SkuConfigurationPeriod;
 }) {
   const period = form.values.periods[index];
+  const incomplete = !period.marketplace_name || !period.valid_from || !period.fee_rate_percent;
   const path = (field: keyof SkuConfigurationPeriod) => `periods.${String(index)}.${field}`;
   const number = String(index + 1);
   const errorFor = (field: keyof SkuConfigurationPeriod) =>
@@ -49,17 +50,16 @@ export function SkuFeePeriodEditor({
             Period {number}
           </Text>
           <Group gap="xs">
+            {incomplete ? (
+              <Text size="sm" c="dimmed">
+                Complete this period first.
+              </Text>
+            ) : null}
             <Button
               type="button"
               size="compact-sm"
               variant="light"
-              disabled={
-                rateChangeOpen ||
-                !period.marketplace_name ||
-                !period.valid_from ||
-                !period.fee_rate_percent
-              }
-              title={rateChangeOpen ? "Apply or cancel the current rate change first." : undefined}
+              disabled={rateChangeOpen || incomplete}
               aria-label={`Change rate from date for period ${number}`}
               onClick={onChangeRate}
             >

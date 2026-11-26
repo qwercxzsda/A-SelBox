@@ -47,7 +47,7 @@ export function InventoryTable({
 }) {
   return (
     <RecordTable
-      label="Inventory records"
+      label="Inventory items"
       frameLabel="Inventory items"
       className="inventory-table"
       columns={inventoryColumns({

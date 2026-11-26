@@ -1,11 +1,19 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { assignmentsQuery } from "./assignments-query.ts";
+import { assignmentKey } from "./api/assignment-types.ts";
+import { companyNames } from "./view-model.ts";
 import { CompanyGrant } from "./company-grant-context.ts";
 import { decodeFinancialReviewView } from "./financial-review-view.ts";
 import { decodeRawDataset } from "./raw-data-view.ts";
-import { decodeAssignmentList } from "./assignments-view.ts";
+import { filterAssignments, decodeAssignmentList } from "./assignments-view.ts";
 import { CLEARED_FEE_FILTERS } from "./fee-filters.ts";
-import { RecordNavigation, type RecordDestination } from "./record-navigation.ts";
+import {
+  RecordNavigation,
+  type ExactRecordTarget,
+  type RecordDestination,
+} from "./record-navigation.ts";
 import { Tabs } from "@mantine/core";
-import { useEffect, type SetStateAction } from "react";
+import { useEffect, useRef, type SetStateAction } from "react";
 import type { DatasetFilters, RawDatasetKey, TableDatasetKey } from "./api/types.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { FinanceDataset } from "./FinanceDataset.tsx";
@@ -40,6 +48,7 @@ interface WorkspaceProps {
 }
 
 export function FinanceWorkspace(props: WorkspaceProps) {
+  const client = useQueryClient();
   const [tab, setTab] = useWorkspacePreference<WorkspaceTab>(
     "tab",
     () => "live",
@@ -56,7 +65,7 @@ export function FinanceWorkspace(props: WorkspaceProps) {
   const [datasetViews, setDatasetViews, correctDatasetViews] = useWorkspacePreference<
     Partial<Record<TableDatasetKey, DatasetViewState>>
   >("datasets", () => ({}), decodeDatasetViews);
-  const [feeViewState, setFeeViewState] = useWorkspacePreference(
+  const [feeViewState, setFeeViewState, correctFees] = useWorkspacePreference(
     "fees",
     createFeeViewState,
     decodeFeeView,
@@ -83,6 +92,15 @@ export function FinanceWorkspace(props: WorkspaceProps) {
     setFeeViewState,
     tab === "fees",
   );
+  const pendingFeeSku = useRef<string | null>(null);
+  const configured = feeConfiguration.configuration.data?.items;
+  useEffect(() => {
+    const sku = pendingFeeSku.current;
+    if (!sku || tab !== "fees" || !configured) return;
+    pendingFeeSku.current = null;
+    if (feeViewState.selectedSku === sku && !configured.some((item) => item.sku === sku))
+      correctFees((current) => ({ ...current, selectedSku: null }));
+  }, [tab, configured, feeViewState.selectedSku, correctFees]);
   const [grantCompany, setGrantCompany] = useWorkspacePreference<string | null>(
     "grant-company",
     () => null,
@@ -118,13 +136,18 @@ export function FinanceWorkspace(props: WorkspaceProps) {
     dataset: "accounts" | "live" | RawDatasetKey,
     filters: Partial<DatasetFilters>,
     search = "",
+    exact?: ExactRecordTarget,
   ) {
     updateDatasetView(dataset, (previous) => ({
       ...previous,
       search,
       filters: { ...normalizeDatasetFilters(), ...filters },
-      pagination: { ...previous.pagination, pageIndex: 0 },
-      selectedRowId: null,
+      pagination: {
+        ...previous.pagination,
+        pageIndex: Math.floor((exact?.index ?? 0) / previous.pagination.pageSize),
+      },
+      sorting: exact ? createDatasetViewState(dataset).sorting : previous.sorting,
+      selectedRowId: exact?.key ?? null,
     }));
     if (dataset !== "accounts" && dataset !== "live") {
       setRaw(dataset);
@@ -136,15 +159,30 @@ export function FinanceWorkspace(props: WorkspaceProps) {
     destination: RecordDestination,
     search: string,
     filters: Partial<DatasetFilters> = {},
+    exact?: ExactRecordTarget,
   ) {
     if (destination === "assignments") {
-      setAssignmentView((current) => ({
-        ...decodeAssignmentList(null),
-        pageSize: current.pageSize,
-        search,
-      }));
+      setAssignmentView((current) => {
+        const state = {
+          ...decodeAssignmentList(null),
+          pageSize: current.pageSize,
+          selected: exact?.key ?? null,
+          search,
+        };
+        if (!exact) return state;
+        const items = client.getQueryData(assignmentsQuery(props.identity).queryKey) ?? [];
+        const companies =
+          props.identity.account.access_role === "administrator"
+            ? companyNames(props.identity.companies)
+            : null;
+        const index = filterAssignments(items, state, companies).findIndex(
+          (row) => assignmentKey(row) === exact.key,
+        );
+        return { ...state, pageIndex: Math.floor(Math.max(0, index) / state.pageSize) };
+      });
       setTab(destination);
     } else if (destination === "fees") {
+      pendingFeeSku.current = exact?.key ?? null;
       setFeeViewState((current) => ({
         ...current,
         editing: null,
@@ -152,11 +190,12 @@ export function FinanceWorkspace(props: WorkspaceProps) {
         ...CLEARED_FEE_FILTERS,
         search,
         pageIndex: 0,
-        selectedSku: null,
+        selectedSku: exact?.key ?? null,
+        rateBatch: exact ? null : current.rateBatch,
         reviewing: false,
       }));
       setTab(destination);
-    } else showFiltered(destination, filters, search);
+    } else showFiltered(destination, filters, search, exact);
   }
 
   function showCompanyMembers(companyId: string) {

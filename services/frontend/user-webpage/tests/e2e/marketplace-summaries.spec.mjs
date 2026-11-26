@@ -56,6 +56,7 @@ for (const width of [390, 1440]) {
     await expect(summaryAmount(us.day, "Reported amount")).toHaveText("100.00 USD");
     await expect(summaryAmount(us.day, "Reported amount", "EUR")).toHaveText("20.00 EUR");
     await expect(japan.day).toContainText("No transactions");
+    await expect(japan.day.getByRole("row")).not.toHaveAttribute("tabindex");
     await expect(japan.day.locator("[data-amount-field]")).toHaveCount(0);
     await expect(
       summaryTable(page, "Last day").getByRole("button", { name: /^Filter transactions to / }),
@@ -87,12 +88,14 @@ for (const width of [390, 1440]) {
       [us, "Amazon.com", "EUR", "20.00 EUR"],
       [nonAmazon, "Non-Amazon US", "USD", "7.00 USD"],
     ]) {
-      await market.selected
-        .getByRole("button", {
-          name: `View Selected dates for ${marketplace} in ${currency} by type`,
-          exact: false,
-        })
-        .click();
+      const row = market.selected.getByRole("row", { name: `${marketplace} ${currency} totals` });
+      const button = row.getByRole("button", {
+        name: `View Selected dates for ${marketplace} in ${currency} by type`,
+      });
+      const opener = currency === "EUR" ? button : row;
+      if (opener === button) await button.click();
+      else if (market === us) await row.getByRole("rowheader").click();
+      else await row.press(width === 390 ? "Space" : "Enter");
       const dialog = page.getByRole("dialog", { name: "Transaction totals", exact: true });
       const total = dialog.getByRole("region", { name: "Breakdown total", exact: true });
       await expect(summaryAmount(total, "Reported amount", currency)).toHaveText(expected);
@@ -105,6 +108,7 @@ for (const width of [390, 1440]) {
         },
       });
       await dialog.getByRole("button", { name: "Close transaction totals", exact: true }).click();
+      await expect(opener).toBeFocused();
     }
     expect(fixture.breakdownRequests).toHaveLength(3);
   });

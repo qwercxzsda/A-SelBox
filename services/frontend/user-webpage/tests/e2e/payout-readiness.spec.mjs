@@ -91,6 +91,7 @@ for (const administrator of [false, true]) {
   }) => {
     const fixture = await mockSupabase(page);
     await page.clock.setFixedTime(new Date("2026-11-26T00:00:00Z"));
+    await page.setViewportSize({ width: 1440, height: 900 });
     setup(fixture, administrator);
     const blocked = fixture.payoutReadinessRows[0];
     blocked.month = "2026-08-01";
@@ -134,6 +135,8 @@ for (const administrator of [false, true]) {
     ]);
     const open = cycle.getByRole("button", { name: "By company", exact: true });
     if (administrator) {
+      await page.getByRole("searchbox", { name: "Search", exact: true }).fill("unmatched market");
+      await expect(page.getByText("No matching payout reports", { exact: true })).toBeVisible();
       await open.press("Enter");
       const drawer = page.getByRole("dialog", { name: "Payout readiness", exact: true });
       await expect(drawer.locator(".detail-drawer-context")).toHaveText("August 2026");
@@ -153,7 +156,14 @@ for (const administrator of [false, true]) {
         "true",
       );
       await months.getByRole("button", { name: "Previous month" }).press("Enter");
-      await expect(drawer.locator(".detail-drawer-context")).toHaveText("April 2026");
+      for (const month of ["July", "June", "May"]) {
+        await expect(drawer.locator(".detail-drawer-context")).toHaveText(month + " 2026");
+        await months.getByRole("button", { name: "Previous month" }).click();
+      }
+      await expect(months.getByRole("button", { name: "Previous month" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
       await expect(page).toHaveURL(/readiness=2026-04/);
       await expect(drawer.getByText("No companies in this scope", { exact: true })).toBeVisible();
       await page.reload();
@@ -245,3 +255,85 @@ test("not scheduled names each way a company qualifies", async ({ page }) => {
     "Requires a current SKU or reference assignment, or a report for this month",
   );
 });
+
+for (const width of [390, 1440]) {
+  test(`member readiness shows the status once at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixture = await mockSupabase(page);
+    await page.clock.setFixedTime(new Date("2026-11-26T00:00:00Z"));
+    setup(fixture, false);
+    Object.assign(fixture.payoutReadinessRows[0], {
+      month: "2026-08-01",
+      refresh_pending: "f",
+      has_report: "t",
+      has_activity: "f",
+    });
+    await signIn(page);
+    await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
+    const tile = page.locator(".payout-cycle-readiness");
+    await expect(tile.getByRole("definition")).toHaveText("No activity");
+    expect((await tile.locator(".ui-tile-note").boundingBox()).height).toBeGreaterThan(0);
+  });
+}
+
+test("an unavailable oldest month disables Previous without interrupting readiness", async ({
+  page,
+}) => {
+  const fixture = await mockSupabase(page);
+  setup(fixture, true);
+  await page.route("**/rest/v1/latest_company_payout_reports?**", async (route) => {
+    if (new URL(route.request().url()).searchParams.get("limit") === "1")
+      await route.fulfill({ status: 403, contentType: "application/json", body: "{}" });
+    else await route.fallback();
+  });
+  await signIn(page);
+  await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
+  const failure = page.waitForResponse(
+    (response) =>
+      response.url().includes("latest_company_payout_reports") && response.status() === 403,
+  );
+  await page.getByRole("button", { name: "By company", exact: true }).click();
+  await failure;
+  await expect(page.getByRole("button", { name: "Previous month", exact: true })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+for (const width of [390, 1440]) {
+  test(`a readiness row opens just that company's reports for its month at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const fixture = await mockSupabase(page);
+    setup(fixture, true);
+    await signIn(page);
+    await page.goto(
+      "/?tab=payouts&readiness=2026-04&search=old&marketplace=Amazon.de&sort=month&order=asc",
+    );
+    const drawer = page.getByRole("dialog", { name: "Payout readiness" });
+    const company = drawer.getByRole("row", { name: /^Payout Company/ });
+    await company.getByRole("button", { name: /Show setup requirements/ }).press("Enter");
+    const setupRow = drawer.locator(".payout-readiness-setup-row");
+    await expect(setupRow).toBeVisible();
+    await expect(setupRow).not.toHaveAttribute("tabindex");
+    await company.getByRole("button", { name: /Hide setup requirements/ }).click();
+    await expect(setupRow).toHaveCount(0);
+    await expect(company).not.toHaveAttribute("aria-haspopup");
+    if (width === 390) await company.getByText("Blocked", { exact: true }).click();
+    else await company.press("Space");
+    await expect(drawer).toBeHidden();
+    await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue("");
+    await expect
+      .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+      .toEqual({
+        tab: "payouts",
+        sort: "month",
+        order: "desc",
+        company: COMPANY,
+        from: "2026-04-01",
+        to: "2026-04-01",
+      });
+  });
+}

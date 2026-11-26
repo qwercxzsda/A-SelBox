@@ -111,7 +111,7 @@ export function readinessSummary(rows: PayoutReadinessFacts[]): {
 
 export const READINESS_STATUS: Record<
   ReadinessState["status"],
-  { label: string; tone: StatusTone; note: string }
+  { label: string; tone: StatusTone; note?: string }
 > = {
   PENDING: { label: "Pending", tone: "info", note: "Waiting for processing" },
   UPDATING: {
@@ -124,8 +124,8 @@ export const READINESS_STATUS: Record<
     tone: "warning",
     note: "Needs attention before the report can finish",
   },
-  COMPLETE: { label: "Complete", tone: "success", note: "Report is up to date" },
-  NO_ACTIVITY: { label: "No activity", tone: "neutral", note: "No activity this month" },
+  COMPLETE: { label: "Complete", tone: "success" },
+  NO_ACTIVITY: { label: "No activity", tone: "neutral" },
   NOT_SCHEDULED: {
     label: "Not scheduled",
     tone: "neutral",
@@ -138,16 +138,9 @@ export const READINESS_STATUS: Record<
   },
 };
 
-export function readinessNote(state: ReadinessState) {
+export function readinessDetail(state: ReadinessState) {
   if (state.status === "BLOCKED" && state.reason === "SETUP_REQUIRED") return "Missing fee rates";
   if (state.status === "BLOCKED" && state.reason === "SOURCE_REQUIRED")
     return "Source data incomplete; retries after next import";
-  return READINESS_STATUS[state.status].note;
-}
-
-/** The note beneath a status in the list, where it says more than the status itself. */
-export function readinessDetail(state: ReadinessState) {
-  return state.status === "COMPLETE" || state.status === "NO_ACTIVITY"
-    ? null
-    : readinessNote(state);
+  return READINESS_STATUS[state.status].note ?? null;
 }

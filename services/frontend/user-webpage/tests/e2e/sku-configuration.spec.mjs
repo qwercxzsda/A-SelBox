@@ -39,6 +39,9 @@ test("administrators stage multiple SKUs and validate each changed SKU before sa
   await review(page).getByRole("button", { name: "Complete S2", exact: true }).click();
   await expect(editor(page).getByLabel("Fee rate 2 (%)", { exact: true })).toHaveValue("");
   await expect(
+    editor(page).getByText("Complete this period first.", { exact: true }),
+  ).toBeVisible();
+  await expect(
     editor(page).getByLabel("Effective from 2 (inclusive)", { exact: true }),
   ).toHaveValue("2026-09-02");
   await editor(page).getByLabel("Company", { exact: true }).fill("Alpha Company");

@@ -171,3 +171,42 @@ test("narrow report tables retain horizontal keyboard scrolling and one drawer s
     animations: "disabled",
   });
 });
+
+for (const [role, width] of [
+  ["administrator", 1440],
+  ["member", 390],
+]) {
+  test(`${role} opens a saved payout line and leaves its drawer stack at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openReport(page, role);
+    const report = page.getByRole("dialog", { name: "Payout report details", exact: true });
+    const line = report
+      .getByRole("table", { name: "Amount records", exact: true })
+      .locator("tbody tr")
+      .nth(1);
+    const sku = await line.locator('[data-column="sku"]').innerText();
+    await line.click();
+    const detail = page.getByRole("dialog", { name: "Transaction details", exact: true });
+    await expect(detail.locator(".detail-drawer-context")).toContainText(sku);
+    const source = detail.getByRole("button", { name: "Source record", exact: true });
+    if (role === "administrator") {
+      await source.click();
+      const finances = page.getByRole("dialog", { name: "Finances record details", exact: true });
+      await expect(finances).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(finances).toBeHidden();
+      await expect(source).toBeFocused();
+    } else await expect(source).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(line).toBeFocused();
+    await line.press("Enter");
+    await detail.getByRole("button", { name: "Show transactions for " + sku, exact: true }).click();
+    await expect(page.getByRole("tab", { name: "Transactions", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+}

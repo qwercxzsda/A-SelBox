@@ -1,4 +1,4 @@
-import { use, useEffect, useEffectEvent, useState, type ReactNode, type Ref } from "react";
+import { use, useId, useEffect, useEffectEvent, useState, type ReactNode, type Ref } from "react";
 import {
   Drawer,
   DrawerStackContext,
@@ -6,6 +6,7 @@ import {
   getDefaultZIndex,
   type DrawerRootProps,
 } from "@mantine/core";
+import { AmountRecordContext } from "./amount-record-context.ts";
 import { DrawerHeading } from "./DrawerHeading.tsx";
 
 /** record: one record; wide: a working view with tables; full: a report. */
@@ -94,7 +95,9 @@ export function DetailDrawer({
       display.children !== children)
   )
     setDisplay({ title, context, closeLabel, headerActions, children });
-  const stack = useDrawerStack(stackId, opened);
+  const generatedId = useId();
+  const amountRecords = use(AmountRecordContext);
+  const stack = useDrawerStack(stackId ?? (amountRecords ? generatedId : undefined), opened);
 
   return (
     <Drawer.Root

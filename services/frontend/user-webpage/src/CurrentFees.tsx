@@ -25,8 +25,8 @@ function CurrentFeesHelp({ administrator }: { administrator: boolean }) {
   return (
     <>
       <p>
-        Review each SKU's company and marketplace fee periods. Select a row to open Fee details. Use
-        the SKU link there to view transactions.
+        Review each SKU's company and marketplace fee periods. Select a row to open Fee details.
+        Select Transactions there to view this SKU’s transactions.
       </p>
       <p>
         {administrator

@@ -83,7 +83,23 @@ export function CurrentFeesDrawer({
             : ""
       }
       width="wide"
-      headerActions={editAction}
+      headerActions={
+        selectedItem && !editing ? (
+          <>
+            <Button
+              size="xs"
+              variant="light"
+              onClick={() => {
+                closeDetails();
+                onShowTransactions(selectedItem.sku);
+              }}
+            >
+              Transactions
+            </Button>
+            {editAction}
+          </>
+        ) : undefined
+      }
       classNames={{
         content: "editing-drawer-content",
         body: "editing-drawer-body",
@@ -113,7 +129,6 @@ export function CurrentFeesDrawer({
           key={selectedItem.sku}
           item={selectedItem}
           savedItem={selectedSavedItem}
-          companyName={companyLabel(selectedItem.company_id, companies)}
           issues={issuesBySku.get(selectedItem.sku) ?? []}
           administrator={administrator}
           editButtonRef={editButton}
@@ -141,10 +156,6 @@ export function CurrentFeesDrawer({
           hasUnfinishedEdit={viewState.editorDrafts.some((draft) => draft.sku === selectedItem.sku)}
           onDiscardDraft={() => {
             feeEditor.discardDraft(selectedItem.sku);
-          }}
-          onShowTransactions={(sku) => {
-            closeDetails();
-            onShowTransactions(sku);
           }}
         />
       ) : null}

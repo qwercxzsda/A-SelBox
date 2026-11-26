@@ -25,6 +25,10 @@ for (const width of [1440, 390]) {
       .click();
     const helper = editor(page).getByRole("region", { name: "Change rate from date", exact: true });
     const date = helper.getByLabel("New rate effective from (inclusive)", { exact: true });
+    await expect(
+      editor(page).getByText("Apply or cancel the rate change first.", { exact: true }),
+    ).toBeVisible();
+    await expect(editor(page).getByRole("button", { name: "Keep draft" })).toBeDisabled();
     await expect(date).toBeFocused();
     await date.fill("2026-09-02");
     await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.5");
@@ -85,7 +89,8 @@ for (const width of [1440, 390]) {
     await expect(feeDetails(page)).toBeHidden();
     const all = page.getByRole("checkbox", { name: "Select all SKUs on this page", exact: true });
     await expect(all).toHaveJSProperty("indeterminate", true);
-    await all.check();
+    await all.locator("xpath=ancestor::th").click({ position: { x: 2, y: 2 } });
+    await expect(all).toBeChecked();
     await expect(page.getByRole("status").filter({ hasText: "4 SKUs selected" })).toBeVisible();
     await checkbox(page, "S2").uncheck();
     await checkbox(page, "S2").check();

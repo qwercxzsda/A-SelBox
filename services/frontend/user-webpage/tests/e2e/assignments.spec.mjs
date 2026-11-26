@@ -485,7 +485,9 @@ test("a link to an ID the list does not hold leaves the URL in place", async ({ 
   await expect(assignmentDrawer(page)).toBeVisible();
 });
 
-test("a reason alone survives each close gesture until discard is confirmed", async ({ page }) => {
+test("a changed company and reason survive each close gesture until discard is confirmed", async ({
+  page,
+}) => {
   const fixture = await mockSupabase(page);
   setupAssignments(fixture, "administrator", [
     unassignedReference("campaign-5", { name: "Autumn campaign" }),
@@ -574,4 +576,41 @@ test("a promotion reference stays whole on one line and exposes its full ID", as
   const facts = assignmentDrawer(page).locator(".detail-field");
   await expect(facts.filter({ hasText: "Reference ID" }).locator(".field-value")).toHaveText(id);
   await expect(facts.filter({ hasText: "Name" }).locator(".muted-value")).toHaveText("—");
+});
+
+for (const action of ["Cancel", "Close assignment editor"]) {
+  test(`a reason alone allows ${action} without a discard prompt`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const fixture = await mockSupabase(page);
+    setupAssignments(fixture, "administrator", [referenceAssignment("campaign")]);
+    await signIn(page);
+    await openAssignments(page);
+    await assignmentRow(page, "campaign").click();
+    await assignmentDrawer(page)
+      .getByRole("button", { name: "Edit campaign", exact: true })
+      .click();
+    const editor = assignmentEditor(page);
+    await editor.getByLabel("Reason (optional)").fill("Just a note");
+    await expect(editor.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    await editor.getByRole("button", { name: action, exact: true }).click();
+    await expect(editor).toBeHidden();
+    expect(fixture.assignmentSaves).toHaveLength(0);
+  });
+}
+
+test("the bottom navigation names its return action Back to filters", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = await mockSupabase(page);
+  setupAssignments(
+    fixture,
+    "administrator",
+    Array.from({ length: 11 }, (_, index) => referenceAssignment(`campaign-${index}`)),
+  );
+  await signIn(page);
+  await openAssignments(page);
+  const bottom = page.getByRole("navigation", { name: "Assignment navigation at bottom" });
+  const back = bottom.getByRole("button", { name: "Back to filters", exact: true });
+  await expect(back).toHaveText("Back to filters");
+  await back.press("Enter");
+  await expect(page.getByRole("group", { name: "Assignment controls", exact: true })).toBeFocused();
 });

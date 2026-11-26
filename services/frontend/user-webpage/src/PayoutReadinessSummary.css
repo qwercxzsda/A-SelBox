@@ -100,3 +100,7 @@
     margin-inline-end: calc(-1 * var(--button-padding-x));
   }
 }
+
+.payout-cycle-readiness .ui-tile-note {
+  min-height: 1lh;
+}

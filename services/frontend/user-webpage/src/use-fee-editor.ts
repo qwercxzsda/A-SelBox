@@ -48,13 +48,18 @@ export function useFeeEditor(
   change: ViewStateProps<FeeViewState>["onViewStateChange"],
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const closedRow = useRef<HTMLElement | null>(null);
   const reviewButtonRef = useRef<HTMLButtonElement>(null);
   // A staged multi-SKU change clears the checked SKUs and with them its opener; focus then
   // returns to Review changes.
   const fallbackRef = useMemo(
     () => ({
       get current(): HTMLElement | null {
-        return reviewButtonRef.current ?? panelRef.current;
+        return (
+          (closedRow.current?.isConnected ? closedRow.current : null) ??
+          reviewButtonRef.current ??
+          panelRef.current
+        );
       },
     }),
     [],
@@ -69,10 +74,13 @@ export function useFeeEditor(
     restoreOnClose: true,
   });
   function selectSku(selectedSku: string) {
+    closedRow.current = null;
     rememberOpener();
     change((current) => ({ ...current, selectedSku, reviewing: false }));
   }
   function closeDetails() {
+    closedRow.current =
+      panelRef.current?.querySelector<HTMLElement>('tbody[data-selected] tr[tabindex="0"]') ?? null;
     change((current) => ({ ...current, selectedSku: null }));
   }
   function openEditor(sku: string, isNew: boolean, ratePeriod?: SkuConfigurationPeriod) {

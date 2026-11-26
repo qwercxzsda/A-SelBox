@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import marketplaces from "../src/generated/marketplaces.json" with { type: "json" };
 import registry from "../src/generated/transaction-types.json" with { type: "json" };
+import { selectionChips } from "../src/selection-filters.ts";
 import { filterOptions, localFilterValues, transactionTypeValues } from "../src/filter-options.ts";
 
 test("source and marketplace menus are complete even without facts or assignments", () => {
@@ -63,4 +64,26 @@ test("options deduplicate exact keys, format labels, and retain selections outsi
   assert.deepEqual(filterOptions("amount_type", [], ["PRODUCT_SALES"]), [
     { value: "PRODUCT_SALES", label: "Product sales", title: "PRODUCT_SALES" },
   ]);
+});
+
+test("reference chips keep distinct IDs when their display names match", () => {
+  const chips = selectionChips(
+    (id) => (id.startsWith("P") ? "Promotion" : "Campaign"),
+    ["P1", "P2", "C1"],
+    () => "Launch",
+    (referenceIds) => ({ referenceIds }),
+  );
+  assert.deepEqual(
+    chips.map((chip) => chip.label),
+    ["Promotion: Launch", "Promotion: Launch", "Campaign: Launch"],
+  );
+  assert.equal(new Set(chips.map((chip) => chip.key)).size, 3);
+  assert.deepEqual(
+    chips.map((chip) => chip.clear.referenceIds),
+    [
+      ["P2", "C1"],
+      ["P1", "C1"],
+      ["P1", "P2"],
+    ],
+  );
 });

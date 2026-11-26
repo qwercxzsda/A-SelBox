@@ -231,7 +231,7 @@ test("long company lists offer bottom paging and a focused return to controls", 
   await expect(controls).toBeInViewport();
   await bottom.getByRole("button", { name: "Previous companies", exact: true }).click();
   await expect(summary(page)).toHaveText("1–25 of 30 companies");
-  await bottom.getByRole("button", { name: "Back to company controls", exact: true }).click();
+  await bottom.getByRole("button", { name: "Back to filters", exact: true }).click();
   await expect(controls).toBeFocused();
   await expect(controls).toBeInViewport();
 });

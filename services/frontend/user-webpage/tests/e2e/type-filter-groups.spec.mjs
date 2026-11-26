@@ -64,7 +64,7 @@ for (const role of ["member", "administrator"]) {
   });
 }
 
-test("a full group has a readable chip, reloads, and becomes partial after an exact type is removed", async ({
+test("a full group has individual type chips, reloads, and becomes partial after an exact type is removed", async ({
   page,
 }) => {
   const fixture = await start(page);
@@ -73,9 +73,9 @@ test("a full group has a readable chip, reloads, and becomes partial after an ex
   await expect.poll(() => typesSent(fixture)).toContain("STORAGE_FEES");
   const fullGroup = [...typesSent(fixture)];
   await menu.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(typeChip(page)).toContainText(`Type: ${STORAGE}`);
+  await expect(typeChip(page).filter({ hasText: "Type: Storage fees" })).toBeVisible();
   await page.reload();
-  await expect(typeChip(page)).toContainText(`Type: ${STORAGE}`);
+  await expect(typeChip(page).filter({ hasText: "Type: Storage fees" })).toBeVisible();
   await expectTypes(fixture, fullGroup);
   menu = await openColumn(page, "Type");
   await expect(checkbox(menu, `${STORAGE} group`)).toBeChecked();
@@ -91,7 +91,7 @@ test("a full group has a readable chip, reloads, and becomes partial after an ex
   await menu.getByRole("button", { name: "Done", exact: true }).click();
   // The previous selection is cached; F5 verifies its persisted exact API keys.
   await page.reload();
-  await expect(typeChip(page)).toContainText(`Type: ${STORAGE}`);
+  await expect(typeChip(page).filter({ hasText: "Type: Storage fees" })).toBeVisible();
   await expectTypes(fixture, fullGroup);
   menu = await openColumn(page, "Type");
   await menu.getByRole("button", { name: "Clear type", exact: true }).click();
@@ -173,7 +173,7 @@ test("an open type filter stays entirely visible while resizing after restored g
   await checkbox(menu, `${STORAGE} group`).check();
   await menu.getByRole("button", { name: "Done", exact: true }).click();
   await page.reload();
-  await expect(typeChip(page)).toContainText(`Type: ${STORAGE}`);
+  await expect(typeChip(page).filter({ hasText: "Type: Storage fees" })).toBeVisible();
   menu = await openColumn(page, "Type");
   await expect(checkbox(menu, "Storage fees")).toBeChecked();
 

@@ -131,7 +131,10 @@ test("a just-created company can be deleted without waiting for a catalog refres
   const fixture = await start(page);
   await button(page, "Add company").click();
   await page.getByLabel("Company name", { exact: true }).fill("Temporary Company");
-  await button(page, "Create company").click();
+  await button(
+    page.getByRole("dialog", { name: "Add company", exact: true }),
+    "Add company",
+  ).click();
   await expect(companyCreation(page).getByRole("status")).toContainText(
     "Company added: Temporary Company",
   );

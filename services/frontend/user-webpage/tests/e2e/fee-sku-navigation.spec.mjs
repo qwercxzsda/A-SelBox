@@ -66,8 +66,14 @@ for (const role of ["administrator", "member"]) {
 
     await page.getByRole("tab", { name: "Current fees", exact: true }).click();
     await record.press("Enter");
+    await expect(
+      feeDetails(page)
+        .locator(".detail-field .field-label")
+        .filter({ hasText: /^(SKU|Company)$/ }),
+    ).toHaveCount(0);
     await feeDetails(page)
-      .getByRole("button", { name: `Show transactions for ${SKU}`, exact: true })
+      .locator("header")
+      .getByRole("button", { name: "Transactions", exact: true })
       .press("Enter");
     await expect(page.getByRole("tab", { name: "Transactions", exact: true })).toHaveAttribute(
       "aria-selected",

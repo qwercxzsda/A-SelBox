@@ -23,12 +23,12 @@ for (const role of ["administrator", "member"]) {
     const filters = page
       .locator(".table-status-row")
       .getByLabel("Applied table filters", { exact: true });
-    await expect(filters).toContainText("3 filters applied");
-    await expect(filters).toContainText("SKU: 2 selected");
+    await expect(filters).toContainText("4 filters applied");
+    await expect(filters).toContainText("SKU: ALPHA-001");
     await expect(filters).toContainText("Source: Finances");
     await expect(filters).toContainText("Date (UTC): 2026-09-01 – 2026-09-30");
     await expect(
-      filters.getByRole("button", { name: /^SKU: 2 selected\. Clear filter\.$/ }),
+      filters.getByRole("button", { name: /^SKU: ALPHA-002\. Clear filter\.$/ }),
     ).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath(`${role}-filters-1440.png`),
@@ -38,7 +38,9 @@ for (const role of ["administrator", "member"]) {
     const summary = page.getByRole("region", { name: "Current totals", exact: true });
     const summaryFilters = summary.getByRole("group", { name: "Applied summary filters" });
     await expect(summaryFilters).toHaveText(await filters.innerText(), { useInnerText: true });
-    await summaryFilters.getByRole("button", { name: /^SKU: / }).click();
+    await summaryFilters.getByRole("button", { name: /^SKU: ALPHA-001/ }).click();
+    await expect(summaryFilters).toContainText("3 filters applied");
+    await summaryFilters.getByRole("button", { name: /^SKU: ALPHA-002/ }).click();
     await expect(summaryFilters).toContainText("2 filters applied");
     await summary.getByRole("button", { name: "Search & filters" }).click();
     await expect(page.getByLabel("Search", { exact: true })).toBeFocused();

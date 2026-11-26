@@ -77,14 +77,17 @@
 
 .floating-table-header > span {
   position: absolute;
-  display: flex;
-  align-items: center;
+  display: grid;
+  align-content: center;
   padding: 10px 12px;
   height: 100%;
   font-size: var(--ui-font-caption);
   color: var(--ui-text-muted);
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  box-sizing: border-box;
   background: var(--ui-surface-header);
 }
 

@@ -11,6 +11,10 @@
   gap: 5px;
 }
 
+.payout-reports-table [rowspan]:not([rowspan="1"]) {
+  cursor: default;
+}
+
 /* Shared context belongs to the report group, not to an individual selected version. */
 .payout-reports-table .payout-scope-cell[rowspan]:not([rowspan="1"]) {
   background: var(--ui-surface);

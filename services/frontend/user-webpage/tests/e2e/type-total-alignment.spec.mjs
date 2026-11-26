@@ -75,8 +75,10 @@ async function openSummary(page, user = "member-a") {
   return page.getByRole("dialog", { name: "Transaction totals", exact: true });
 }
 
-async function assertTotals(drawer, expected, missing = false) {
-  for (const name of ["Breakdown total", "Amounts by type total"]) {
+async function assertTotals(drawer, expected, missing = false, saved = false) {
+  if (!saved)
+    await expect(drawer.getByRole("region", { name: "Amounts by type total" })).toHaveCount(0);
+  for (const name of saved ? ["Breakdown total", "Amounts by type total"] : ["Breakdown total"]) {
     const total = drawer.getByRole("region", { name, exact: true });
     const footer = name === "Amounts by type total";
     await expect(total.locator(footer ? ".type-breakdown-group-value" : "dd")).toHaveText(expected);
@@ -253,7 +255,7 @@ for (const [user, role] of [
       await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
       await page.getByRole("cell", { name: "5.00 USD", exact: true }).last().click();
       const payout = page.getByRole("dialog", { name: "Payout report details", exact: true });
-      await assertTotals(payout, expected);
+      await assertTotals(payout, expected, false, true);
       for (const [name, amounts] of groups) await assertHeaderAmounts(payout, name, amounts);
       await expect(
         payout.getByRole("table", { name: "Amount records", exact: true }).getByRole("row"),

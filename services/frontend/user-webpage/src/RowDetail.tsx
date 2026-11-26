@@ -73,10 +73,7 @@ export function RowDetail({
   requestFeedback?: ReactNode;
 }) {
   const navigate = use(RecordNavigation);
-  const targets =
-    dataset === "live" && row
-      ? transactionDestinations(row, reference?.matched ? reference.nativeId : undefined)
-      : [];
+  const targets = dataset === "live" && row ? transactionDestinations(row, reference?.matched) : [];
   const focus = useRecordFocusRecovery(row !== null, fallbackContent !== null);
   return (
     <DetailDrawer
@@ -94,7 +91,7 @@ export function RowDetail({
                 size="xs"
                 onClick={() => {
                   onClose();
-                  navigate(target.dataset, target.search);
+                  navigate(target.dataset, target.search, undefined, target.exact);
                 }}
               >
                 {target.label}

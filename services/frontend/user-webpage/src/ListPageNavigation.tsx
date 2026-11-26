@@ -16,7 +16,7 @@ export function ListPageNavigation({
   canPrevious: boolean;
   canNext: boolean;
   isBusy?: boolean;
-  labels: { navigation: string; items: string; back: string };
+  labels: { navigation: string; items: string; back?: string };
   onPageChange: (pageIndex: number) => void;
   onBackToFilters: () => void;
 }) {

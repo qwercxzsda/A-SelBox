@@ -3,10 +3,8 @@ import { useEffect, type ReactNode, type RefObject } from "react";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import type { SkuConfigurationItem } from "./api/sku-configuration-types.ts";
 import type { SkuFormIssue } from "./sku-configuration-form.ts";
-import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
 import { SkuConfigurationMetadata } from "./SkuConfigurationMetadata.tsx";
 import { SkuConfigurationIssues } from "./SkuConfigurationIssues.tsx";
-import { DetailFields } from "./DetailFields.tsx";
 import { StatusBadge } from "./StatusBadge.tsx";
 import { FEE_STATUS_LABELS, FEE_STATUS_TONES } from "./fee-status.ts";
 import { DESTRUCTIVE_ACTION_COLOR } from "./design-system.ts";
@@ -14,7 +12,6 @@ import { DESTRUCTIVE_ACTION_COLOR } from "./design-system.ts";
 export function SkuConfigurationDetails({
   item,
   savedItem,
-  companyName,
   issues,
   administrator,
   editButtonRef,
@@ -22,12 +19,10 @@ export function SkuConfigurationDetails({
   hasDraft,
   hasUnfinishedEdit,
   onDiscardDraft,
-  onShowTransactions,
   schedules,
 }: {
   item: SkuConfigurationItem;
   savedItem: SkuConfigurationItem | null;
-  companyName: string;
   issues: readonly SkuFormIssue[];
   administrator: boolean;
   /** Edit sits in the drawer header; focus continues there when this content replaces the editor. */
@@ -36,7 +31,6 @@ export function SkuConfigurationDetails({
   hasDraft: boolean;
   hasUnfinishedEdit: boolean;
   onDiscardDraft: () => void;
-  onShowTransactions: (sku: string) => void;
   schedules: ReactNode;
 }) {
   const { ask, confirmation } = useDiscardConfirmation();
@@ -57,16 +51,6 @@ export function SkuConfigurationDetails({
             </StatusBadge>
           </div>
         ) : null}
-        <DetailFields
-          fields={[
-            {
-              key: "sku",
-              label: "SKU",
-              value: <SkuTransactionLink sku={item.sku} onShowTransactions={onShowTransactions} />,
-            },
-            { key: "company", label: "Company", value: companyName },
-          ]}
-        />
         {hasDraft ? (
           <Alert color="cyan">
             <Group justify="space-between" gap="sm">

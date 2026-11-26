@@ -180,7 +180,8 @@ access-pending screen until an administrator assigns a company.
 - Filtering, ordering or paging never moves the list on screen: the previous rows stay, dimmed and
   inactive, until the next page arrives, and the page keeps its height until scrolled.
 - Clicking a row or pressing Enter/Space opens its drawer; selecting text does not. Closing returns
-  focus to the row. Escape closes the innermost drawer. The page behind a drawer stays where it was.
+  focus to the row or button that opened it. Escape closes the innermost drawer. The page behind a
+  drawer stays where it was.
 - Every drawer has a title naming the record kind, an "identity · scope" line, record actions (Edit,
   View members) beside the close button, and one of three widths (720px, 1000px, min(1440px,
   100vw)). Saved identifiers sit in a collapsed Additional details section.
@@ -204,8 +205,8 @@ access-pending screen until an administrator assigns a company.
   tabular numbers and bold result amounts. Secondary lines use muted 12px text. UTC timestamps show
   the day above the time, with "(UTC)" in the heading. Calendar days use YYYY-MM-DD and months use
   "June 2026". Posting date is the day Amazon posted an amount, in the marketplace's time zone.
-- SKU links (in Transactions, Finances, fee, inventory and company details and in the fee editor)
-  open Transactions filtered to exactly that SKU, clearing other filters and search.
+- SKU links (in Transactions, Finances, inventory and company details and in the fee editor) open
+  Transactions filtered to exactly that SKU, clearing other filters and search.
 - The workspace checks `workspace_revisions` every 60 seconds while visible and online, and on focus
   or reconnection. Only reads depending on a changed revision reload. A failed check shows "Could
   not check for updates" with Retry.
@@ -220,8 +221,8 @@ access-pending screen until an administrator assigns a company.
 
 - In transaction details, the campaign, promotion or inbound shipment links to Transactions with
   only its Amazon reference ID selected. A matching entry in Assignments adds Amazon's name when
-  available and an Assignment action that opens the ID. Fee periods opens Current fees for the SKU
-  for applied and missing rates.
+  available and an Assignment action that opens its Assignment details. For applied and missing
+  rates, Fee periods searches Current fees for the SKU and opens its Fee details when configured.
 - Administrators open a transaction's source record from its header: the Finances record, or the
   report row as Raw data shows it; an advertising invoice line opens its invoice with the line
   marked.
@@ -248,9 +249,10 @@ access-pending screen until an administrator assigns a company.
 - The summary and list share removable filter chips. Search and filters apply to totals, with dates
   filtering only Selected dates. Each card lists one row per marketplace and currency: the currency
   beneath the marketplace, the record count beneath Reported amount. Rows line up across the three
-  desktop cards; on a phone the marketplace takes a line of its own above the amounts. A company
-  amount opens Transaction totals for that period, marketplace and currency, with Amounts by type
-  followed by the matching records.
+  desktop cards; on a phone the marketplace takes a line of its own above the amounts. A row with
+  transactions opens Transaction totals for that period, marketplace and currency, with Amounts by
+  type followed by the matching records. Each record opens Transaction details above the totals. The
+  total appears once above the types.
 - Transaction totals has Export (see Payout reports): the summary states the period in UTC, the
   currency and every applied filter; the CSV holds the scope's transactions, newest first, with
   Company for administrators.
@@ -288,17 +290,21 @@ access-pending screen until an administrator assigns a company.
 
 - Two cards above the list give the payout cycle. One holds the newest eligible month with its
   readiness; the other the next month and the UTC date it becomes eligible.
-- A member's readiness is their company's status and note. An administrator's is a headline (what is
-  blocked, else what is in progress, else that all reports are complete) with the counts of the
-  other statuses. By company opens a drawer (`readiness` in the URL) listing every company, most
-  urgent first, for a month; Previous month and Next month step through the months with reports. A
-  company blocked by missing fee rates lists them, each with Fee periods, which opens Current fees
-  at the SKU.
+- A member's readiness is their company's status and any additional detail. An administrator's is a
+  headline (what is blocked, else what is in progress, else that all reports are complete) with the
+  counts of the other statuses. By company opens a drawer (`readiness` in the URL) listing every
+  company, most urgent first, for a month; Previous month and Next month step through each calendar
+  month from the earliest accessible report through the newest eligible month. Selecting a company
+  shows its reports for that month. A company blocked by missing fee rates lists them, each with Fee
+  periods, which opens Current fees at the SKU.
 - One row per latest report, grouped by month. Show versions appears when the scope has an earlier
-  report. Search matches month, marketplace or currency.
-- A report's drawer shows its amounts by type and records by posting date, earlier saved versions,
-  and the exact report identity in the URL (`report`, `reportCompany`, `reportMonth`,
-  `reportCurrency`, `reportMarketplace`).
+  report. Shared cells span their reports. A month that may continue on another page shows its count
+  on this page. Search matches month, marketplace or currency.
+- A report's drawer shows its saved total, the total of its amounts by type, and records by posting
+  date. Each record opens Transaction details with the saved line’s values. Show versions in the
+  list reveals earlier reports. An earlier report’s drawer offers Open latest version. The URL
+  identifies the open report (`report`, `reportCompany`, `reportMonth`, `reportCurrency`,
+  `reportMarketplace`).
 - Export, in the header of a report's drawer and of Transaction totals, offers Summary (PDF) and
   Details (CSV). The summary is a print-only statement (scope, the three totals, every group and
   type of Amounts by type) that the browser prints, so Save as PDF keeps every script; the document
@@ -317,7 +323,7 @@ access-pending screen until an administrator assigns a company.
   Search matches SKU for everyone and company name for administrators.
 - Every fee period table shows "Effective from (inclusive)" and "Effective until (exclusive)", with
   "No end date" for an open end.
-- Select a row to open Fee details. Its SKU link opens transactions.
+- Select a row to open Fee details. Transactions in its header opens the list filtered to that SKU.
 - Fee details show the schedule, setup issues and, for administrators, saved versions (ten per page,
   newest first). Edit switches the same drawer to the editor; Back to details keeps unfinished
   input. For administrators, each complete period of the schedule in effect offers Change rate
@@ -352,9 +358,9 @@ access-pending screen until an administrator assigns a company.
 - Transactions in the header of an assignment with a company opens the list with only that reference
   ID selected.
 - Administrators get "N assignments need setup" with Assign next. Edit opens the company editor with
-  an optional reason and the product ownership table. Closing with edits asks before discarding
-  them. Saving expects the version the editor started from. If another save came first, "Assignment
-  changed elsewhere" blocks Save until Load latest.
+  an optional reason and the product ownership table. Closing asks before discarding a changed
+  company. Saving expects the version the editor started from. If another save came first,
+  "Assignment changed elsewhere" blocks Save until Load latest.
 
 ### User access and Companies
 
@@ -377,12 +383,12 @@ links to the lists that hold its records, each action shown only when its list h
 order to Transactions and to Charges (Finances with that reference ID), an advertising invoice to
 Charges, a storage row to Transactions for its month, source and marketplace. On an invoice line,
 the ID of a campaign that belongs to a company opens its transactions. A Finances charge of an
-invoice, removal order or storage report has the same actions, plus Open invoice or Report rows,
-wherever its record opens: Raw data, a transaction's source record and Financial review. A report
-row opens the same way as the source record of a transaction or a review record, stacked over it; an
-invoice line's record opens the invoice with that line marked and in view. The chip of a reference
-filter names what the ID is (campaign, promotion, inbound shipment, invoice, removal order or
-storage month) from the loaded rows.
+invoice, removal order or storage report has the same actions, plus Open invoice (the exact invoice
+in its searched list) or Report rows, wherever its record opens: Raw data, a transaction's source
+record and Financial review. A report row opens the same way as the source record of a transaction
+or a review record, stacked over it; an invoice line's record opens the invoice with that line
+marked and in view. The chip of a reference filter names what the ID is (campaign, promotion,
+inbound shipment, invoice, removal order or storage month) from the loaded rows.
 
 - Sub-tabs: Finances (default), Advertising invoice, Monthly storage report, Aged storage report,
   Removal order report; the open one is `raw=` and each keeps its own list state.

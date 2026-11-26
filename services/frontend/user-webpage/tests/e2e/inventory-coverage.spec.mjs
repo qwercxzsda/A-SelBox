@@ -135,7 +135,7 @@ test("active filters show each value, survive F5 and clear individually without 
   ]);
   await filter(page, "Inventory health status", "Out of stock");
   await filter(page, "Recommendation", "Edit listing");
-  await expect(page.getByText("No matching inventory", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matching inventory items", { exact: true })).toBeVisible();
   await expect(chips(page)).toContainText("Inventory health status: Out of stock");
   await expect(chips(page)).toContainText("Recommendation: Edit listing");
   expect(inventory.requests).toHaveLength(1);
