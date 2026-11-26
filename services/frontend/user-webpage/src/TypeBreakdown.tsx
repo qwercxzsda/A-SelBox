@@ -19,6 +19,7 @@ export function TypeBreakdown({
   renderRecords,
   stateKey,
   focusedGroup,
+  headerActions,
 }: {
   opened: boolean;
   onClose: () => void;
@@ -33,6 +34,7 @@ export function TypeBreakdown({
   renderRecords: (selection: RecordSelection) => ReactNode;
   stateKey: string;
   focusedGroup?: TypeGroupId;
+  headerActions?: ReactNode;
 }) {
   // Restored open drawers mount fully entered and do not emit an enter callback.
   const [entered, setEntered] = useState(opened);
@@ -49,6 +51,7 @@ export function TypeBreakdown({
       title="Transaction totals"
       context={`${title} · ${periodLabel} · UTC · ${currency}`}
       width="full"
+      headerActions={headerActions}
     >
       <SummaryFilters filters={appliedFilters} />
       <AmountBreakdown

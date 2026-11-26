@@ -8,6 +8,7 @@ import { useWorkspacePreference } from "./use-workspace-preference.ts";
 import { decodeDetailPage } from "./detail-view-state.ts";
 import { DETAIL_PAGE_SIZE } from "./api/pagination.ts";
 import { resolveTransactionSearch } from "./transaction-search.ts";
+import { SUMMARY_RECORD_SORT, summaryRecordRequest } from "./summary-record-request.ts";
 
 export function SummaryRecords({
   identity,
@@ -55,27 +56,21 @@ export function SummaryRecords({
     ],
     queryFn: async ({ signal }): Promise<PageResult> => {
       if (types.length > 0 && selectedTypes.length === 0) return { rows: [], totalCount: 0 };
-      const membership = {
-        accessToken: identity.session.access_token,
-        signal,
-        dataset: "live",
-        search: scope.search,
-        searchValues,
+      const membership = summaryRecordRequest({
+        identity,
+        range,
+        scope,
         currency,
-        filters: {
-          ...scope,
-          dateFrom: range.from,
-          dateTo: range.to,
-          amountTypes: selectedTypes,
-        },
-      } as const;
+        amountTypes: selectedTypes,
+        signal,
+      });
       // The page RPC returns rows only; the count RPC gives the same records' exact total.
       const [page, totalCount] = await Promise.all([
         apiClient().fetchDatasetPage({
           ...membership,
           pageIndex,
           pageSize: DETAIL_PAGE_SIZE,
-          sort: { column: "posted_at", direction: "desc" },
+          sort: SUMMARY_RECORD_SORT,
         }),
         apiClient().fetchDatasetCount(membership),
       ]);

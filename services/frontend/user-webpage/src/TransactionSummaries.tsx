@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
 import { companyNames } from "./view-model.ts";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@mantine/core";
 import type { DatasetFilters } from "./api/types.ts";
 import { apiClient } from "./api/client.ts";
 import { selectedPeriod, type DateRange, type PeriodDefinition } from "./summary-periods.ts";
 import { CurrentTotals } from "./CurrentTotals.tsx";
 import { TypeBreakdown } from "./TypeBreakdown.tsx";
+import { TransactionTotalsExport } from "./TransactionTotalsExport.tsx";
+import { totalTransactionTypes } from "./type-breakdown-groups.ts";
 import type { Identity } from "./auth-session.ts";
 import { loadErrorDetail } from "./load-error.ts";
 import { useTransactionSummaries } from "./use-transaction-summaries.ts";
@@ -47,6 +49,7 @@ export function TransactionSummaries({
   appliedFilters: ReactNode;
 }) {
   const { session, account } = identity;
+  const queryClient = useQueryClient();
   const [view, setView] = useWorkspacePreference<TransactionSummaryView>(
     "transaction-summary-view",
     () => "totals",
@@ -111,7 +114,7 @@ export function TransactionSummaries({
     identity.skuOptions,
     breakdown?.scope.search ?? "",
   );
-  const breakdownQuery = useQuery({
+  const breakdownTotals = queryOptions({
     queryKey: [
       "company-type-totals",
       session.user.id,
@@ -123,7 +126,6 @@ export function TransactionSummaries({
       breakdown?.period.range.to,
       breakdown?.currency,
     ],
-    enabled: breakdown !== null,
     queryFn: ({ signal }) => {
       if (breakdown === null) throw new Error("Select a period to view its breakdown.");
       return apiClient().fetchTransactionTypeTotals({
@@ -137,6 +139,10 @@ export function TransactionSummaries({
       });
     },
   });
+  const breakdownQuery = useQuery({ ...breakdownTotals, enabled: breakdown !== null });
+  const breakdownFilters = breakdown
+    ? transactionSummaryFilters(breakdown.scope, companies, account.access_role)
+    : [];
   return (
     <>
       {view === "totals" ? (
@@ -186,10 +192,23 @@ export function TransactionSummaries({
           setBreakdown(null);
         }}
         title={breakdown?.title ?? ""}
-        appliedFilters={
-          breakdown
-            ? transactionSummaryFilters(breakdown.scope, companies, account.access_role)
-            : []
+        appliedFilters={breakdownFilters}
+        headerActions={
+          breakdown ? (
+            <TransactionTotalsExport
+              key={stateKey}
+              identity={identity}
+              breakdown={breakdown}
+              filters={breakdownFilters}
+              companies={companies}
+              recordCount={
+                breakdownQuery.data
+                  ? totalTransactionTypes(breakdownQuery.data, breakdown.currency).rowCount
+                  : null
+              }
+              loadTotals={() => queryClient.query(breakdownTotals)}
+            />
+          ) : null
         }
         periodLabel={breakdown?.period.label ?? ""}
         currency={breakdown?.currency ?? ""}

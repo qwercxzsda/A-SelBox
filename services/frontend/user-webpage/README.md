@@ -248,6 +248,9 @@ access-pending screen until an administrator assigns a company.
   desktop cards; on a phone the marketplace takes a line of its own above the amounts. A company
   amount opens Transaction totals for that period, marketplace and currency, with Amounts by type
   followed by the matching records.
+- Transaction totals has Export (see Payout reports): the summary states the period in UTC, the
+  currency and every applied filter; the CSV holds the scope's transactions, newest first, with
+  Company for administrators.
 - Missing fee rates: company amounts are partial sums, marked "N missing fee rates" in the warning
   tone.
 - Trends: one chart per marketplace and currency. Daily covers the 30 days through Last day, weekly
@@ -293,6 +296,15 @@ access-pending screen until an administrator assigns a company.
 - A report's drawer shows its amounts by type and records by posting date, earlier saved versions,
   and the exact report identity in the URL (`report`, `reportCompany`, `reportMonth`,
   `reportCurrency`, `reportMarketplace`).
+- Export, in the header of a report's drawer and of Transaction totals, offers Summary (PDF) and
+  Details (CSV). The summary is a print-only statement (scope, the three totals, every group and
+  type of Amounts by type) that the browser prints, so Save as PDF keeps every script; the document
+  title names the file. Cmd/Ctrl+P still prints the open drawer. The CSV reads the scope in pages of
+  1,000 in the drawer's order: one row per record, ISO dates (instants in UTC), exact amounts with
+  the currency in its own column, RFC 4180 quoting, CRLF, UTF-8 with a byte order mark, and an
+  apostrophe before text starting with `=`, `+`, `-` or `@`. Progress replaces the button with
+  Cancel; a failed page keeps what was read and offers Retry; closing the drawer cancels. An empty
+  scope disables Export, and a scope over 100,000 records refuses the CSV.
 
 ### Current fees
 

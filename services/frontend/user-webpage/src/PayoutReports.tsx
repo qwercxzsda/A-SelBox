@@ -7,10 +7,11 @@ import type { Identity } from "./auth-session.ts";
 import { AppliedTableFilters } from "./AppliedTableFilters.tsx";
 import { PayoutReportsTable } from "./PayoutReportsTable.tsx";
 import { RowDetail } from "./RowDetail.tsx";
+import { PayoutReportExport } from "./PayoutReportExport.tsx";
 import { useFinanceTable } from "./use-finance-table.ts";
 import { useWorkspacePreference } from "./use-workspace-preference.ts";
 import { createPayoutHistoryState, decodePayoutHistoryState } from "./payout-report-view.ts";
-import { DATASET_PRESENTATION } from "./view-model.ts";
+import { DATASET_PRESENTATION, companyLabel } from "./view-model.ts";
 import type { CorrectableViewStateProps, DatasetViewState } from "./workspace-view-state.ts";
 import { usePayoutReportSelection } from "./use-payout-report-selection.ts";
 import { ListPageNavigation } from "./ListPageNavigation.tsx";
@@ -85,6 +86,11 @@ export function PayoutReports({
   });
   const today = new Date();
   const sort = viewState.sorting[0];
+  const versionLabel = selectedIsLatest
+    ? "Latest version"
+    : latestForSelection
+      ? "Previous version"
+      : "Saved version";
 
   return (
     <>
@@ -256,16 +262,25 @@ export function PayoutReports({
         onClose={() => {
           selectReport(null);
         }}
+        headerActions={
+          selected ? (
+            <PayoutReportExport
+              key={selected.id}
+              row={selected}
+              company={companyLabel(selected.company_id ?? null, companies)}
+              version={versionLabel}
+              accessToken={identity.session.access_token}
+            />
+          ) : null
+        }
         reportNavigation={
           selectedIsLatest ? (
             <Group className="payout-version-navigation" mb="lg">
-              <StatusBadge tone="success">Latest version</StatusBadge>
+              <StatusBadge tone="success">{versionLabel}</StatusBadge>
             </Group>
           ) : (
             <Group className="payout-version-navigation" mb="lg" justify="space-between">
-              <StatusBadge tone="neutral">
-                {latestForSelection ? "Previous version" : "Saved version"}
-              </StatusBadge>
+              <StatusBadge tone="neutral">{versionLabel}</StatusBadge>
               {latestForSelection ? (
                 <Button
                   size="xs"

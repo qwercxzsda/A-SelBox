@@ -31,11 +31,11 @@ const PAYOUT_RECORD_COLUMNS = [
   "fee_status",
 ] as const;
 
-function decodePayoutRecords(value: unknown, offset: number): PageResult {
+function decodePayoutRecords(value: unknown, offset: number, pageSize: number): PageResult {
   if (!isJsonObject(value) || !Array.isArray(value.rows))
     throw new Error("Payout records returned invalid rows");
   const totalCount = parseExactCount(value.total_count);
-  if (value.rows.length !== Math.min(DETAIL_PAGE_SIZE, Math.max(0, totalCount - offset)))
+  if (value.rows.length !== Math.min(pageSize, Math.max(0, totalCount - offset)))
     throw new Error("Payout records returned an incomplete page");
   const identities = new Set<string>();
   const rows = value.rows.map((record): CanonicalRow => {
@@ -80,24 +80,25 @@ export function createPayoutApi(transport: ApiTransport) {
       pageIndex: number,
       signal?: AbortSignal,
       amountTypes: string[] = [],
+      pageSize = DETAIL_PAGE_SIZE,
     ) {
       requireUuid(reportId, "report");
-      validatePagination(pageIndex, DETAIL_PAGE_SIZE);
-      const offset = pageIndex * DETAIL_PAGE_SIZE;
+      validatePagination(pageIndex, pageSize);
+      const offset = pageIndex * pageSize;
       const selectedTypes = textSelectionValues("amount_type", amountTypes);
       const value = await transport.postRpc(
         accessToken,
         "payout_report_records",
         {
           p_report_id: reportId,
-          p_limit: DETAIL_PAGE_SIZE,
+          p_limit: pageSize,
           p_offset: offset,
           p_amount_types: selectedTypes.length ? selectedTypes : null,
         },
         "Payout details",
         signal,
       );
-      return decodePayoutRecords(value, offset);
+      return decodePayoutRecords(value, offset, pageSize);
     },
     async fetchPayoutTypeTotals(
       accessToken: string,

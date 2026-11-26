@@ -1,0 +1,99 @@
+.export-menu {
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  color: var(--ui-text);
+}
+
+.export-menu-item {
+  align-items: start;
+  padding: 8px 10px;
+}
+
+.export-menu-item :is(.mantine-Menu-itemLabel) {
+  display: grid;
+  gap: 2px;
+}
+
+.export-menu-item :is(.mantine-Menu-itemSection) {
+  align-self: center;
+}
+
+.export-menu-label {
+  font-size: var(--ui-font-control);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.export-menu-description,
+.export-menu-hint {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-caption);
+  line-height: 1.4;
+}
+
+.export-menu-item[data-failed] .export-menu-description {
+  color: var(--ui-status-danger-text);
+}
+
+.export-menu-retry {
+  color: var(--ui-accent);
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+}
+
+.export-menu-hint {
+  margin: 0;
+  padding: 4px 10px 6px;
+}
+
+.export-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.export-progress-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.export-progress[data-failed] .export-progress-text {
+  color: var(--ui-status-danger-text);
+  font-weight: 500;
+}
+
+.export-progress-detail {
+  display: block;
+  color: var(--ui-text-muted);
+  font-weight: 400;
+}
+
+/* On a phone the progress takes a row of its own beneath the title. */
+@media (max-width: 36em) {
+  .ui-drawer-header:has(.export-progress) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 8px;
+  }
+
+  .ui-drawer-header:has(.export-progress) .detail-drawer-actions {
+    grid-area: 2 / 1 / 3 / -1;
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+  }
+
+  .ui-drawer-header:has(.export-progress) .ui-close-button {
+    grid-area: 1 / 2;
+  }
+
+  .export-progress {
+    flex-wrap: wrap;
+  }
+}
