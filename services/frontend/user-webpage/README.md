@@ -179,7 +179,7 @@ access-pending screen until an administrator assigns a company.
 - Filtering, ordering or paging never moves the list on screen: the previous rows stay, dimmed and
   inactive, until the next page arrives, and the page keeps its height until scrolled.
 - Clicking a row or pressing Enter/Space opens its drawer; selecting text does not. Closing returns
-  focus to the row. Escape closes the innermost drawer.
+  focus to the row. Escape closes the innermost drawer. The page behind a drawer stays where it was.
 - Every drawer has a title naming the record kind, an "identity · scope" line, record actions (Edit,
   View members) beside the close button, and one of three widths (720px, 1000px, min(1440px,
   100vw)). Saved identifiers sit in a collapsed Additional details section.

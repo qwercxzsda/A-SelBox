@@ -8,11 +8,12 @@ export function drawerScrollLockRef(content: HTMLElement | null) {
   mountedDrawers.set(root, drawers);
   if (drawers.size === 0) {
     // The lock releases the reserved scrollbar gutter so overlays reach the window edge;
-    // padding of the width it released keeps the page where it was.
-    const unlockedWidth = root.getBoundingClientRect().width;
-    root.setAttribute("data-drawer-scroll-lock", "");
-    const gutter = Math.max(0, root.getBoundingClientRect().width - unlockedWidth);
+    // padding of that width keeps the page where it was. The padding goes on before the lock:
+    // laid out even once without it, the wider page can get shorter, which pulls a page
+    // scrolled to its end up.
+    const gutter = Math.max(0, window.innerWidth - root.getBoundingClientRect().width);
     root.style.setProperty("--ui-scrollbar-gutter", `${String(gutter)}px`);
+    root.setAttribute("data-drawer-scroll-lock", "");
   }
   drawers.add(content);
 
