@@ -1,4 +1,4 @@
-import type { InventoryRow } from "./api/inventory";
+import type { InventoryRow } from "./api/inventory.ts";
 
 export type InventoryMetricDefinition = readonly [keyof InventoryRow, string];
 

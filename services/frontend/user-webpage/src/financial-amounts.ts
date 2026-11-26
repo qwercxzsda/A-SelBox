@@ -1,9 +1,11 @@
 /** One label and field mapping for totals, type subtotals, and individual records. */
 export const FINANCIAL_AMOUNTS = [
-  ["reportedAmount", "Reported amount", "source_amount"],
-  ["serviceFee", "Service fee", "fee_amount"],
+  ["sourceAmount", "Reported amount", "source_amount"],
+  ["feeAmount", "Service fee", "fee_amount"],
   ["companyAmount", "Company amount", "company_amount"],
 ] as const;
+
+export type FinancialAmountField = (typeof FINANCIAL_AMOUNTS)[number][0];
 
 export function financialAmountLabel(
   [key, label]: (typeof FINANCIAL_AMOUNTS)[number],

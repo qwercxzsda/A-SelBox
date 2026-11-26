@@ -8,19 +8,23 @@ import {
   type SyntheticEvent,
 } from "react";
 import { Alert, Autocomplete, Button, Divider, Group, Stack, Text, Title } from "@mantine/core";
-import type { Company, SkuConfigurationChange, SkuConfigurationItem } from "./api";
-import { SkuFeePeriodEditor } from "./SkuFeePeriodEditor";
-import { createSkuDraft, showsFieldError, validateSkuItem } from "./sku-configuration-form";
-import type { FeeEditorState } from "./workspace-view-state";
+import type { Company } from "./api/types.ts";
+import type {
+  SkuConfigurationChange,
+  SkuConfigurationItem,
+} from "./api/sku-configuration-types.ts";
+import { SkuFeePeriodEditor } from "./SkuFeePeriodEditor.tsx";
+import { createSkuDraft, showsFieldError, validateSkuItem } from "./sku-configuration-form.ts";
+import type { FeeEditorState } from "./workspace-view-state.ts";
 import "./EditingDrawer.css";
 import "./SkuConfigurationDrawer.css";
-import { SkuRateChange } from "./SkuRateChange";
-import { useSkuEditorForm } from "./use-sku-editor-form";
-import { SkuConfigurationMetadata } from "./SkuConfigurationMetadata";
-import { HelpPopover } from "./HelpPopover";
-import { CompanyField } from "./CompanyField";
-import { SkuConfigurationIssues } from "./SkuConfigurationIssues";
-import { FEE_PERIOD_UNTIL } from "./fee-period-labels";
+import { SkuRateChange } from "./SkuRateChange.tsx";
+import { useSkuEditorForm } from "./use-sku-editor-form.ts";
+import { SkuConfigurationMetadata } from "./SkuConfigurationMetadata.tsx";
+import { HelpPopover } from "./HelpPopover.tsx";
+import { CompanyField } from "./CompanyField.tsx";
+import { SkuConfigurationIssues } from "./SkuConfigurationIssues.tsx";
+import { FEE_PERIOD_UNTIL } from "./fee-period-labels.ts";
 
 export function SkuConfigurationEditor({
   item,
@@ -97,7 +101,7 @@ export function SkuConfigurationEditor({
       ? undefined
       : initialIssue?.field;
   const unavailableCompany = values.company_id !== null && !knownCompanyIds.has(values.company_id);
-  const stale = values.expected_current_version_id !== item.terms_version_id;
+  const stale = values.expected_version_id !== item.assignment_version_id;
   const existingSku = isNew && knownSkus.includes(values.sku);
   function stageDraft(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -207,7 +211,7 @@ export function SkuConfigurationEditor({
             <CompanyField
               companies={companies}
               value={unavailableCompany ? "" : (values.company_id ?? "")}
-              emptyLabel={item.terms_version_id ? "Unassigned" : "Choose a company"}
+              emptyLabel={item.assignment_version_id ? "Unassigned" : "Choose a company"}
               initialFocus={initialIssue?.field === "company_id"}
               error={fieldIssues.find((issue) => issue.field === "company_id")?.message}
               onChange={(companyId) => {

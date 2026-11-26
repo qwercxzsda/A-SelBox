@@ -35,7 +35,7 @@ async function seedGroupedBreakdown(page) {
     typeBucket("PRODUCT_SALES", "0.100000000000000002"),
     typeBucket("RESTOCKING", "5", {
       companyAmount: null,
-      serviceFee: null,
+      feeAmount: null,
       rowCount: 2,
       knownCompanyCount: 0,
     }),
@@ -44,7 +44,7 @@ async function seedGroupedBreakdown(page) {
     typeBucket("REFERRAL_FEES", "100"),
     typeBucket("UNKNOWN_TEST_TYPE", "7", {
       companyAmount: null,
-      serviceFee: null,
+      feeAmount: null,
       knownCompanyCount: 0,
     }),
     typeBucket("PRODUCT_SALES", "42", { currency: "EUR" }),

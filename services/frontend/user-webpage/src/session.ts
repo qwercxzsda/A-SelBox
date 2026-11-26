@@ -1,4 +1,4 @@
-import type { Session } from "./api/types";
+import type { Session } from "./api/types.ts";
 
 const REFRESH_MARGIN_MS = 60_000;
 const MAX_TIMER_DELAY_MS = 2_147_483_647;

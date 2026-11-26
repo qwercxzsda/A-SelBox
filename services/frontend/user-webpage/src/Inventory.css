@@ -6,9 +6,6 @@
   white-space: nowrap;
   overflow-wrap: normal;
 }
-.inventory-scroll {
-  max-width: 100%;
-}
 .inventory-table {
   min-width: 1150px;
 }

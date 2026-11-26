@@ -1,6 +1,6 @@
-import type { CanonicalRow } from "./api";
-import { DetailSection } from "./DetailSection";
-import { DetailTable } from "./DetailTable";
+import type { CanonicalRow } from "./api/types.ts";
+import { DetailSection } from "./DetailSection.tsx";
+import { DetailTable } from "./DetailTable.tsx";
 
 /** Shared disclosure and field/value presentation for saved record metadata. */
 export function AdditionalDetails({

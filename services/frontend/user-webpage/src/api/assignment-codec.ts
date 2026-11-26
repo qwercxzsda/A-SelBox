@@ -10,10 +10,8 @@ import {
   type AssignmentReader,
   type AssignmentVersion,
 } from "./assignment-types.ts";
-import { parseExactCount } from "./content-range.ts";
-import { isMarketplace } from "./marketplaces.ts";
+import { parseExactCount, isMarketplace, isJsonObject, isUuid, knownCode } from "./validation.ts";
 import type { CanonicalRow } from "./types.ts";
-import { isJsonObject, isUuid, knownCode } from "./validation.ts";
 
 export const LIST_OPERATION = "Assignments";
 export const HISTORY_OPERATION = "Assignment history";
@@ -21,13 +19,13 @@ const ITEM_FIELDS = [
   "kind",
   "seller_namespace",
   "amazon_scope",
-  "native_key",
+  "native_id",
   "marketplace_names",
   "company_id",
   "key_id",
   "current_version_id",
 ];
-const REVIEW_FIELDS = ["assignment_origin", "warning", "suggested_company_id", "products"];
+const REVIEW_FIELDS = ["origin", "warning", "suggested_company_id", "products"];
 
 function assignmentCode<T extends string>(values: readonly T[], value: unknown, label: string) {
   return knownCode(values, value, `assignment ${label}`);
@@ -92,7 +90,7 @@ function decodeReview(
   companyId: string | null,
   keyId: string | null,
 ): Pick<Assignment, "origin" | "warning" | "suggestedCompanyId" | "products"> {
-  const origin = nullableCode(ASSIGNMENT_ORIGINS, value.assignment_origin, "origin");
+  const origin = nullableCode(ASSIGNMENT_ORIGINS, value.origin, "origin");
   const warning = nullableCode(ASSIGNMENT_WARNINGS, value.warning, "warning");
   if ((companyId === null) !== (warning === "NO_ASSIGNMENT"))
     throw new Error("An assignment returned a status that does not match its company");
@@ -129,7 +127,7 @@ function decodeAssignment(value: unknown, reader: AssignmentReader): Assignment 
     kind: assignmentCode(ASSIGNMENT_KINDS, value.kind, "kind"),
     sellerNamespace: identityText(value, "seller_namespace"),
     amazonScope: knownRegion(identityText(value, "amazon_scope")),
-    nativeKey: identityText(value, "native_key"),
+    nativeId: identityText(value, "native_id"),
     marketplaceNames: decodeMarketplaces(value.marketplace_names),
     companyId,
     keyId,

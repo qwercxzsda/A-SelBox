@@ -1,3 +1,4 @@
+import { recordRestRequest } from "./http.mjs";
 import { DATASET_CONFIG } from "../../../src/api/config.ts";
 import { filterRecordRows, sortRecordRows } from "../record-fixtures.mjs";
 
@@ -5,18 +6,7 @@ export function respondWithWorkspaceLists(fixture, { request, url, user, reply, 
   const dataset = url.pathname === "/rest/v1/rpc/account_directory" ? "accounts" : "payouts";
   if (fixture.roles[user] !== "administrator" && dataset === "accounts")
     return reply({ message: "Administrator required" }, 403);
-  const entry = {
-    user,
-    dataset,
-    params: url.searchParams,
-    transport: "rest",
-    endpoint: url.pathname,
-    completed: false,
-    failure: null,
-  };
-  track(request, entry);
-  const counting = request.method() === "HEAD";
-  (counting ? fixture.countRequests : fixture.requests).push(entry);
+  recordRestRequest(fixture, { request, url, user, track }, dataset);
   let source =
     dataset === "payouts"
       ? fixture.payoutRows
@@ -36,7 +26,7 @@ export function respondWithWorkspaceLists(fixture, { request, url, user, reply, 
           created_at: "2026-09-01T00:00:00Z",
         }));
   if (url.pathname.endsWith("/payout_search_months"))
-    return reply([...new Set(source.map((row) => row.start_date))].sort());
+    return reply([...new Set(source.map((row) => row.month))].sort());
   if (url.pathname.endsWith("/latest_company_payout_reports")) {
     const sorted = sortRecordRows(
       source,
@@ -46,13 +36,7 @@ export function respondWithWorkspaceLists(fixture, { request, url, user, reply, 
       ...new Map(
         sorted
           .map((row) => [
-            JSON.stringify([
-              row.company_id,
-              row.start_date,
-              row.end_date,
-              row.marketplace_name,
-              row.currency,
-            ]),
+            JSON.stringify([row.company_id, row.month, row.marketplace_name, row.currency]),
             row,
           ])
           .reverse(),

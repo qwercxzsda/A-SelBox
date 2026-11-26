@@ -1,5 +1,5 @@
-import { formatExactAmount, formatExactMoney } from "./decimal";
-import type { ReviewTotalKey, ReviewTotals } from "./financial-review-model";
+import { formatExactAmount, formatExactMoney } from "./decimal.ts";
+import type { ReviewTotalKey, ReviewTotals } from "./financial-review-model.ts";
 
 const TOTALS: readonly (readonly [ReviewTotalKey, string])[] = [
   ["finances", "Finances"],

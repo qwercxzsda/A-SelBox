@@ -24,16 +24,14 @@ test("column filters and resolved search share typed page and count arguments", 
     skus: ["SKU_100%", 'quoted"value', "path\\value", "ＳＫＵ－１", "SKU_100%"],
     marketplaces: ["Amazon.com", "Amazon.co.jp"],
     sources: ["FINANCES", "STORAGE"],
-    types: ["PRODUCT_SALES", "FbaStorageFee"],
+    amountTypes: ["PRODUCT_SALES", "FbaStorageFee"],
   });
   const client = createApiClient(SETTINGS, async (url, init) => {
     const args = JSON.parse(init.body);
     requests.push(args);
     assert.equal(new URL(url).search, "");
     assert.equal(new Headers(init.headers).has("Prefer"), false);
-    return responseJson(
-      new URL(url).pathname.endsWith("_count") ? "0" : { rows: [], total_count: "0" },
-    );
+    return responseJson(new URL(url).pathname.endsWith("_count") ? "0" : { rows: [] });
   });
   await client.fetchDatasetPage(
     pageRequest("live", {
@@ -50,27 +48,23 @@ test("column filters and resolved search share typed page and count arguments", 
     search: " SKU ",
     searchValues: searchValues({ skus: ["SKU"] }),
   });
-  const { p_limit, p_offset, p_direction, p_order_by, p_include_count, ...pageFilters } =
-    requests[0];
+  const { p_limit, p_offset, p_direction, p_order_by, ...pageFilters } = requests[0];
   assert.deepEqual(pageFilters, requests[1]);
   assert.deepEqual(pageFilters, {
-    p_date_from: "2024-02-29",
-    p_date_to: "2024-03-01",
-    p_company_ids: [],
-    p_skus: [...new Set(filters.skus)],
-    p_marketplaces: filters.marketplaces,
-    p_sources: filters.sources,
-    p_types: filters.types,
-    p_fee_applicable: null,
-    p_search_skus: ["SKU"],
-    p_search_types: [],
-    p_search_marketplaces: [],
-    p_search_sources: [],
+    p_filter: {
+      date_from: "2024-02-29",
+      date_to: "2024-03-01",
+      skus: [...new Set(filters.skus)],
+      marketplaces: filters.marketplaces,
+      sources: filters.sources,
+      amount_types: filters.amountTypes,
+      search_skus: ["SKU"],
+      search_amount_types: [],
+      search_marketplaces: [],
+      search_sources: [],
+    },
   });
-  assert.deepEqual(
-    [p_limit, p_offset, p_direction, p_order_by, p_include_count],
-    [25, 50, "desc", "date", true],
-  );
+  assert.deepEqual([p_limit, p_offset, p_direction, p_order_by], [25, 50, "desc", "date"]);
   await client.fetchDatasetPage(
     pageRequest("finances", {
       search: "SKU",
@@ -78,15 +72,15 @@ test("column filters and resolved search share typed page and count arguments", 
       filters: datasetFilters({ dateTo: "2026-09-18", skus: ["SKU"] }),
     }),
   );
-  assert.equal(requests[2].p_date_to, "2026-09-18");
-  assert.equal(requests[2].p_dataset, "finances");
+  assert.equal(requests[2].p_filter.date_to, "2026-09-18");
+  assert.equal(Object.hasOwn(requests[2], "p_dataset"), false);
 });
 
 test("empty selections preserve the unfiltered request", async () => {
   const requests = [];
   const client = createApiClient(SETTINGS, async (url, init) => {
     requests.push({ url, body: init.body });
-    return responseJson({ rows: [], total_count: "0" });
+    return responseJson({ rows: [] });
   });
   await client.fetchDatasetPage(pageRequest());
   await client.fetchDatasetPage(pageRequest("live", { filters: datasetFilters() }));
@@ -100,8 +94,7 @@ test("company, SKU, and marketplace selections scope records and totals without 
     const endpoint = new URL(url).pathname;
     const args = JSON.parse(init.body);
     requests.push({ init, args, endpoint });
-    if (endpoint.endsWith("/transaction_page"))
-      return responseJson({ rows: [], total_count: null });
+    if (endpoint.endsWith("/transaction_page")) return responseJson({ rows: [] });
     if (endpoint.endsWith("/transaction_totals")) return responseJson(transactionTotalsResult());
     assert.fail(`Unexpected summary request: ${endpoint}`);
   });
@@ -133,7 +126,7 @@ test("company, SKU, and marketplace selections scope records and totals without 
       signal,
       search: "SKU",
       searchValues: searchValues({ skus: ["SKU"] }),
-      filters: datasetFilters({ ...dates, ...scope, types: ["PRODUCT_SALES"] }),
+      filters: datasetFilters({ ...dates, ...scope, amountTypes: ["PRODUCT_SALES"] }),
     }),
   );
   await client.fetchLatestTransactionDate(latestDateRequest({ ...scope, signal }));
@@ -142,7 +135,7 @@ test("company, SKU, and marketplace selections scope records and totals without 
       ...scope,
       signal,
       sources: ["STORAGE"],
-      types: ["PRODUCT_SALES"],
+      amountTypes: ["PRODUCT_SALES"],
       feeApplicability: ["applicable"],
       search: "SKU",
       searchValues: searchValues({ skus: ["SKU"] }),
@@ -153,7 +146,7 @@ test("company, SKU, and marketplace selections scope records and totals without 
       ...scope,
       signal,
       sources: ["STORAGE"],
-      types: ["PRODUCT_SALES"],
+      amountTypes: ["PRODUCT_SALES"],
       feeApplicability: ["applicable"],
       search: "SKU",
       searchValues: searchValues({ skus: ["SKU"] }),
@@ -161,20 +154,20 @@ test("company, SKU, and marketplace selections scope records and totals without 
   );
   assert.equal(requests.length, 4);
   const table = requests[0];
-  assert.deepEqual(table.args.p_company_ids, [COMPANY_ID, OTHER_COMPANY_ID]);
-  assert.equal(table.args.p_date_from, dates.dateFrom);
-  assert.equal(table.args.p_date_to, dates.dateTo);
-  assert.deepEqual(table.args.p_types, ["PRODUCT_SALES"]);
-  assert.deepEqual(table.args.p_search_skus, ["SKU"]);
+  assert.deepEqual(table.args.p_filter.company_ids, [COMPANY_ID, OTHER_COMPANY_ID]);
+  assert.equal(table.args.p_filter.date_from, dates.dateFrom);
+  assert.equal(table.args.p_filter.date_to, dates.dateTo);
+  assert.deepEqual(table.args.p_filter.amount_types, ["PRODUCT_SALES"]);
+  assert.deepEqual(table.args.p_filter.search_skus, ["SKU"]);
   assert.equal("p_search" in table.args, false);
   assert.equal(new Headers(table.init.headers).has("Prefer"), false);
-  assert.deepEqual(table.args.p_skus, [...new Set(skus)]);
-  assert.deepEqual(table.args.p_marketplaces, [...new Set(marketplaces)]);
+  assert.deepEqual(table.args.p_filter.skus, [...new Set(skus)]);
+  assert.deepEqual(table.args.p_filter.marketplaces, [...new Set(marketplaces)]);
   for (const request of requests) assert.ok(request.init.signal instanceof AbortSignal);
   for (const { args, init } of requests.slice(2)) {
-    assert.deepEqual([...args.p_company_ids].sort(), [...new Set(companyIds)].sort());
-    assert.deepEqual([...args.p_skus].sort(), [...new Set(skus)].sort());
-    assert.deepEqual([...args.p_marketplaces].sort(), [...new Set(marketplaces)].sort());
+    assert.deepEqual([...args.p_filter.company_ids].sort(), [...new Set(companyIds)].sort());
+    assert.deepEqual([...args.p_filter.skus].sort(), [...new Set(skus)].sort());
+    assert.deepEqual([...args.p_filter.marketplaces].sort(), [...new Set(marketplaces)].sort());
     assert.equal(new Headers(init.headers).has("Prefer"), false);
   }
   const latest = requests[1].args;
@@ -183,38 +176,26 @@ test("company, SKU, and marketplace selections scope records and totals without 
     p_offset: 0,
     p_direction: "desc",
     p_order_by: "date",
-    p_include_count: false,
-    p_date_from: null,
-    p_date_to: null,
-    p_company_ids: [],
-    p_skus: [],
-    p_marketplaces: [],
-    p_sources: [],
-    p_types: [],
-    p_fee_applicable: null,
-    p_search_skus: null,
-    p_search_types: null,
-    p_search_marketplaces: null,
-    p_search_sources: null,
+    p_filter: {},
   });
   assert.equal(requests[1].endpoint, "/rest/v1/rpc/transaction_page");
   for (const { args, endpoint } of requests.slice(2)) {
     assert.equal(endpoint, "/rest/v1/rpc/transaction_totals");
-    assert.equal(args.p_date_from, dates.dateFrom);
-    assert.equal(args.p_date_to, dates.dateTo);
+    assert.equal(args.p_filter.date_from, dates.dateFrom);
+    assert.equal(args.p_filter.date_to, dates.dateTo);
     assert.equal(Object.hasOwn(args, "p_limit"), false);
     assert.equal(Object.hasOwn(args, "p_offset"), false);
-    assert.deepEqual(args.p_sources, ["STORAGE"]);
-    assert.deepEqual(args.p_types, ["PRODUCT_SALES"]);
-    assert.equal(args.p_fee_applicable, true);
-    assert.deepEqual(args.p_search_skus, ["SKU"]);
-    assert.deepEqual(args.p_search_types, []);
+    assert.deepEqual(args.p_filter.sources, ["STORAGE"]);
+    assert.deepEqual(args.p_filter.amount_types, ["PRODUCT_SALES"]);
+    assert.equal(args.p_filter.fee_applicable, true);
+    assert.deepEqual(args.p_filter.search_skus, ["SKU"]);
+    assert.deepEqual(args.p_filter.search_amount_types, []);
     assert.equal(Object.hasOwn(args, "search"), false);
   }
   assert.equal(requests[2].args.p_group_by_type, false);
-  assert.equal(requests[2].args.p_currency, null);
+  assert.equal(requests[2].args.p_filter.currency, undefined);
   assert.equal(requests[3].args.p_group_by_type, true);
-  assert.equal(requests[3].args.p_currency, "USD");
+  assert.equal(requests[3].args.p_filter.currency, "USD");
 });
 
 test("empty or omitted summary scopes leave requests unchanged", async () => {
@@ -222,7 +203,7 @@ test("empty or omitted summary scopes leave requests unchanged", async () => {
   const client = createApiClient(SETTINGS, async (url, init) => {
     requests.push({ url, body: init.body });
     if (new URL(url).pathname === "/rest/v1/rpc/transaction_page") {
-      return responseJson({ rows: [], total_count: "0" });
+      return responseJson({ rows: [] });
     }
     return responseJson(transactionTotalsResult());
   });
@@ -280,7 +261,7 @@ test("latest UTC discovery ignores every UI selection, including malformed UI st
   const client = createApiClient(SETTINGS, async (url, init) => {
     assert.equal(new URL(url).pathname, "/rest/v1/rpc/transaction_page");
     requests.push(JSON.parse(init.body));
-    return responseJson({ rows: [], total_count: null });
+    return responseJson({ rows: [] });
   });
   for (const uiState of [
     {},
@@ -290,7 +271,7 @@ test("latest UTC discovery ignores every UI selection, including malformed UI st
       dateFrom: "invalid",
       dateTo: "2020-01-01",
       sources: ["STORAGE"],
-      types: ["PRODUCT_SALES"],
+      amountTypes: ["PRODUCT_SALES"],
       feeApplicability: ["applicable"],
       search: "filtered",
     },
@@ -299,13 +280,12 @@ test("latest UTC discovery ignores every UI selection, including malformed UI st
   }
   assert.equal(requests.length, 4);
   for (const request of requests.slice(1)) assert.deepEqual(request, requests[0]);
-  assert.deepEqual(requests[0].p_company_ids, []);
-  assert.deepEqual(requests[0].p_skus, []);
-  assert.deepEqual(requests[0].p_marketplaces, []);
-  assert.equal(requests[0].p_date_from, null);
-  assert.equal(requests[0].p_date_to, null);
+  assert.equal(requests[0].p_filter.company_ids, undefined);
+  assert.equal(requests[0].p_filter.skus, undefined);
+  assert.equal(requests[0].p_filter.marketplaces, undefined);
+  assert.equal(requests[0].p_filter.date_from, undefined);
+  assert.equal(requests[0].p_filter.date_to, undefined);
   assert.equal(requests[0].p_limit, 1);
-  assert.equal(requests[0].p_include_count, false);
 });
 
 test("invalid company UUIDs and company filters on other datasets fail before HTTP", async () => {
@@ -394,11 +374,11 @@ test("invalid calendar periods and unsupported column filters fail before sendin
 
 test("fee applicability uses the same selection for page RPC, counts, search, and reported amount ordering", async () => {
   for (const [feeApplicability, expected] of [
-    [[], null],
+    [[], undefined],
     [["applicable"], true],
     [["not_applicable"], false],
     [["applicable", "applicable"], true],
-    [["not_applicable", "applicable"], null],
+    [["not_applicable", "applicable"], undefined],
   ]) {
     const requests = [];
     const client = createApiClient(SETTINGS, async (url, init) => {
@@ -406,7 +386,7 @@ test("fee applicability uses the same selection for page RPC, counts, search, an
       requests.push(args);
       if (new URL(url).pathname.endsWith("/transaction_count")) return responseJson("0");
       assert.equal(new URL(url).pathname, "/rest/v1/rpc/transaction_page");
-      return responseJson({ rows: [], total_count: "0" });
+      return responseJson({ rows: [] });
     });
     const filters = datasetFilters({ feeApplicability, skus: ["SKU"], dateFrom: "2026-09-01" });
     await client.fetchDatasetPage(pageRequest("live", { filters }));
@@ -434,9 +414,9 @@ test("fee applicability uses the same selection for page RPC, counts, search, an
       filters,
     });
     for (const args of requests) {
-      assert.equal(args.p_fee_applicable, expected);
-      assert.deepEqual(args.p_skus, ["SKU"]);
-      assert.equal(args.p_date_from, "2026-09-01");
+      assert.equal(args.p_filter.fee_applicable, expected);
+      assert.deepEqual(args.p_filter.skus, ["SKU"]);
+      assert.equal(args.p_filter.date_from, "2026-09-01");
     }
   }
 });

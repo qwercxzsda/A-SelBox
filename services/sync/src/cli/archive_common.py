@@ -9,14 +9,18 @@ from typing import cast
 from urllib.parse import urlsplit
 
 from ..archives.storage import SupabaseArchiveStorage
-from .common import add_database_argument, add_log_and_env_arguments
+from ..database.config import LOCAL_SUPABASE_URL
+from .common import add_log_and_env_arguments
 
 _LOCAL_API = "http://127.0.0.1:54321"
 _DATABASE_DIRECTORY = Path(__file__).resolve().parents[3] / "db"
 
 
 def add_archive_arguments(parser: argparse.ArgumentParser) -> None:
-    add_database_argument(parser)
+    """Add the database, archive storage, logging and dotenv arguments of a workflow command."""
+    parser.add_argument(
+        "--database-url", default=LOCAL_SUPABASE_URL, help="Postgres database connection URL."
+    )
     parser.add_argument(
         "--supabase-url", help="Supabase URL; defaults to SUPABASE_URL or the local stack."
     )

@@ -13,14 +13,13 @@ export async function respondWithTransactionTrends(fixture, { request, url, user
   const params = transactionFilterParams(args);
   const entry = { user, params, args, endpoint: url.pathname };
   fixture.trendRequests.push(entry);
-  await fixture.beforeTrends(entry);
   if (fixture.trendStatus !== 200)
     return reply({ message: "Trend fixture unavailable" }, fixture.trendStatus);
   const rows = filterRecordRows(fixture.aggregateRowsByUser[user] ?? fixture.aggregateRows, params);
   const groups = new Map();
   for (const row of rows) {
-    const start = periodStart(row.activity_at, args.p_granularity);
-    const key = JSON.stringify([start, row.marketplace_name, row.currency, row.component_type]);
+    const start = periodStart(row.posted_at, args.p_granularity);
+    const key = JSON.stringify([start, row.marketplace_name, row.currency, row.amount_type]);
     const group = groups.get(key) ?? [];
     group.push(row);
     groups.set(key, group);
@@ -33,12 +32,9 @@ export async function respondWithTransactionTrends(fixture, { request, url, user
         period_start: start,
         marketplace_name: marketplace,
         currency,
-        component_type: type,
+        amount_type: type,
         ...sumAggregateRows(group),
       };
     });
-  return reply({
-    rows: totals,
-    group_count: String(totals.length),
-  });
+  return reply({ rows: totals });
 }

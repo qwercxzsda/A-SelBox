@@ -193,8 +193,8 @@ test("summary rows, UTC period shortcuts and the date chooser keep distinct keyb
   await expectKeyboardFocus(page, period);
   await period.press("Enter");
   await expect(panel(page, "Transaction totals")).toHaveCount(0);
-  await expect.poll(() => fixture.requests.at(-1)?.args.p_date_from).toBe("2026-09-01");
-  expect(fixture.requests.at(-1).args.p_date_to).toBe("2026-09-01");
+  await expect.poll(() => fixture.requests.at(-1)?.args.p_filter.date_from).toBe("2026-09-01");
+  expect(fixture.requests.at(-1).args.p_filter.date_to).toBe("2026-09-01");
   await open.focus();
   await open.press("Enter");
   const breakdown = panel(page, "Transaction totals");

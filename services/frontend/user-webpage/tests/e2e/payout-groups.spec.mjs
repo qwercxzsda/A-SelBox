@@ -19,8 +19,7 @@ function report(index, overrides = {}) {
   return {
     id: `0198b50b-701a-7000-8001-${String(index).padStart(12, "0")}`,
     company_id: COMPANY,
-    start_date: "2026-06-01",
-    end_date: "2026-06-30",
+    month: "2026-06-01",
     currency: "USD",
     created_at: "2026-09-27T00:00:00Z",
     source_amount: "100",
@@ -41,8 +40,7 @@ async function setup(page, role) {
     report(3, { currency: "EUR", company_amount: "80" }),
     report(4, { company_id: OTHER_COMPANY, company_amount: "999" }),
     report(5, {
-      start_date: "2026-05-01",
-      end_date: "2026-05-31",
+      month: "2026-05-01",
       company_amount: "70",
     }),
   ];
@@ -72,7 +70,7 @@ for (const role of ["administrator", "member"]) {
         .filter((entry) => entry.dataset === "payouts" && entry.params.has("or"))
         .at(-1)
         .params.get("or"),
-    ).toContain('start_date.in.("2026-05-01")');
+    ).toContain('month.in.("2026-05-01")');
   });
 }
 
@@ -146,8 +144,7 @@ for (const [role, width] of [
       .toBe(1);
     const request = historyReads(fixture).find(({ completed }) => completed).params;
     expect(request.get("company_id")).toBe(`eq.${COMPANY}`);
-    expect(request.get("start_date")).toBe("eq.2026-06-01");
-    expect(request.get("end_date")).toBe("eq.2026-06-30");
+    expect(request.get("month")).toBe("eq.2026-06-01");
     expect(request.get("currency")).toBe("eq.USD");
     await expect
       .poll(() =>
@@ -306,10 +303,8 @@ test("older reports pagination keeps month groups and the current page after F5"
   fixture.companyNames[COMPANY] = COMPANY_NAME;
   fixture.payoutRows = Array.from({ length: 26 }, (_, index) => {
     const month = new Date(Date.UTC(2026, 5 - index, 1));
-    const lastDay = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 0));
     return report(index + 1, {
-      start_date: month.toISOString().slice(0, 10),
-      end_date: lastDay.toISOString().slice(0, 10),
+      month: month.toISOString().slice(0, 10),
       company_amount: String(1000 + index),
     });
   });

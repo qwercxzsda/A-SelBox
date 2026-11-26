@@ -18,7 +18,7 @@ def require(condition: bool, message: str) -> None:
 def as_user(
     connection: Connection,
     user: str,
-    query: LiteralString,
+    query: LiteralString | sql.Composed,
     parameters: Sequence[object] = (),
 ) -> list[tuple[Any, ...]]:
     with connection.transaction():

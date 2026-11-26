@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Paper, Stack, Text, Title } from "@mantine/core";
-import { ErrorAlert } from "./ErrorAlert";
-import { StatusBadge } from "./StatusBadge";
-import type { Identity, IdentityRefreshOptions } from "./auth-session";
-import { FinanceWorkspace } from "./FinanceWorkspace";
-import { createQueryClient } from "./query-client";
-import { useWorkspaceRefresh } from "./use-workspace-refresh";
-import { WorkspacePreferences } from "./WorkspacePreferences";
-import { CompanyDirectoryProvider } from "./CompanyDirectoryProvider";
-import { useCompanyDirectory } from "./company-directory-context";
-import { ConnectionStatus } from "./ConnectionStatus";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { StatusBadge } from "./StatusBadge.tsx";
+import type { Identity } from "./auth-session.ts";
+import { FinanceWorkspace } from "./FinanceWorkspace.tsx";
+import { createQueryClient } from "./query-client.ts";
+import { useWorkspaceRefresh } from "./use-workspace-refresh.ts";
+import { WorkspacePreferences } from "./WorkspacePreferences.tsx";
+import { CompanyDirectoryProvider } from "./CompanyDirectoryProvider.tsx";
+import { useCompanyDirectory } from "./company-directory-context.ts";
+import { ConnectionStatus } from "./ConnectionStatus.tsx";
 
 interface AuthenticatedProps {
   identity: Identity;
-  onRefreshIdentity: (options?: IdentityRefreshOptions) => Promise<boolean>;
+  onRefreshIdentity: (forceCatalog: boolean) => Promise<boolean>;
 }
 
 function WorkspaceContent({ identity, onRefreshIdentity }: AuthenticatedProps) {

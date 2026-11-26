@@ -1,10 +1,10 @@
-import { sourceCodeLabel } from "./categories";
-import { transactionTypeGroupLabel } from "./transaction-type-groups";
+import { sourceCodeLabel } from "./categories.ts";
+import { transactionTypeGroup } from "./transaction-type-families.ts";
 import "./TransactionTypeValue.css";
 
 export function TransactionTypeValue({ value }: { value: string }) {
   const label = sourceCodeLabel(value);
-  const group = transactionTypeGroupLabel(value);
+  const group = transactionTypeGroup(value).label;
   return (
     <span
       className={

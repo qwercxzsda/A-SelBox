@@ -3,10 +3,10 @@ import {
   decodeTypeTotals,
   decodeTransactionTrends,
 } from "./aggregates.ts";
-import { transactionFilterArguments } from "./transaction-page.ts";
-import { decodeTransactionTotalResult } from "./transaction-total-results.ts";
+import { transactionFilter } from "./transaction-page.ts";
+import { MAX_TRANSACTION_TOTAL_GROUPS } from "./rpc-errors.ts";
 import { requireAccessToken, type ApiTransport } from "./transport.ts";
-import { requireCurrency } from "./validation.ts";
+import { isJsonObject, requireCurrency } from "./validation.ts";
 import { parseRecordTimestamp } from "../date-display.ts";
 import type {
   MarketplaceCurrencyTotal,
@@ -21,19 +21,42 @@ import type {
   TransactionTrendGranularity,
 } from "./types.ts";
 
-type TotalGrouping =
-  | { p_currency: string | null; p_group_by_type: boolean }
-  | { p_granularity: TransactionTrendGranularity };
+/** All aggregate groups come from one database snapshot; never accept a partial result. */
+function decodeTransactionTotalResult<Row>(
+  value: unknown,
+  decodeRows: (rows: unknown[]) => Row[],
+  rowKey: (row: Row) => string,
+  operation: string,
+): Row[] {
+  if (
+    !isJsonObject(value) ||
+    !Array.isArray(value.rows) ||
+    value.rows.length > MAX_TRANSACTION_TOTAL_GROUPS
+  )
+    throw new Error(`${operation} returned an invalid or incomplete aggregate`);
 
-function buildPeriodArguments(options: FetchTransactionPeriodTotalsOptions) {
+  const rows = decodeRows(value.rows);
+  const groups = new Set<string>();
+  for (const row of rows) {
+    const key = rowKey(row);
+    if (groups.has(key)) throw new Error(`${operation} returned a duplicate group`);
+    groups.add(key);
+  }
+  return rows;
+}
+
+type TotalGrouping = { p_group_by_type: boolean } | { p_granularity: TransactionTrendGranularity };
+
+function periodFilter(options: FetchTransactionPeriodTotalsOptions, currency?: string) {
   const { dateFrom, dateTo } = options;
   if (!dateFrom && !dateTo) throw new Error("At least one date bound is required");
-  return transactionFilterArguments({
+  return transactionFilter({
     accessToken: options.accessToken,
     dataset: "live",
     search: options.search,
     searchValues: options.searchValues,
     filters: options,
+    currency,
   });
 }
 
@@ -47,15 +70,16 @@ export function createSummaryApi(
     decodeRows: (rows: unknown[]) => Row[],
     rowKey: (row: Row) => string,
     operation = "Current totals",
+    currency?: string,
   ): Promise<Row[]> {
     const { accessToken, signal } = options;
     requireAccessToken(accessToken);
-    const args = buildPeriodArguments(options);
+    const filter = periodFilter(options, currency);
     signal?.throwIfAborted();
     const result = await postRpc(
       accessToken,
       "transaction_totals",
-      { ...args, ...grouping },
+      { p_filter: filter, ...grouping },
       operation,
       signal,
     );
@@ -89,12 +113,11 @@ export function createSummaryApi(
         pageIndex: 0,
         pageSize: 1,
         search: "",
-        sort: { column: "activity_at", direction: "desc" },
-        includeCount: false,
+        sort: { column: "posted_at", direction: "desc" },
       });
       if (rows.length === 0) return null;
       if (rows.length !== 1) throw new Error("Latest transaction date returned multiple rows");
-      const value = rows[0].activity_at;
+      const value = rows[0].posted_at;
       const timestamp = typeof value === "string" ? parseRecordTimestamp(value) : null;
       if (timestamp === null)
         throw new Error("Latest transaction date returned an invalid timestamp");
@@ -106,7 +129,7 @@ export function createSummaryApi(
     ): Promise<MarketplaceCurrencyTotal[]> {
       return readTransactionTotals(
         options,
-        { p_currency: null, p_group_by_type: false },
+        { p_group_by_type: false },
         decodeMarketplaceCurrencyTotals,
         (row) => JSON.stringify([row.marketplace, row.currency]),
       );
@@ -119,9 +142,11 @@ export function createSummaryApi(
       requireCurrency(currency);
       return readTransactionTotals(
         options,
-        { p_currency: currency, p_group_by_type: true },
+        { p_group_by_type: true },
         (rows) => decodeTypeTotals(rows, currency),
         (row) => JSON.stringify([row.currency, row.type]),
+        "Current totals",
+        currency,
       );
     },
   };

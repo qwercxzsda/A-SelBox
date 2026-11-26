@@ -108,8 +108,7 @@ for (const tab of ["Transactions", "Payout reports"]) {
       fixture.payoutRows = Array.from({ length: 30 }, (_, index) => ({
         id: `0198b50b-701a-7000-8000-${String(index + 1).padStart(12, "0")}`,
         company_id: `company-${String(index)}`,
-        start_date: "2026-06-01",
-        end_date: "2026-06-30",
+        month: "2026-06-01",
         created_at: "2026-09-27T00:00:00Z",
         currency: "USD",
         source_amount: "100",

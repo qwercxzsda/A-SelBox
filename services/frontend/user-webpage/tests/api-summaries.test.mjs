@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createApiClient } from "../src/api/client.ts";
-import { transactionFilterArguments } from "../src/api/transaction-page.ts";
+import { transactionFilter } from "../src/api/transaction-page.ts";
 import {
   SETTINGS,
   aggregateRow,
@@ -17,32 +17,19 @@ test("one shared UTC anchor uses the latest accessible transaction without any U
   const client = createApiClient(SETTINGS, async (url, init) => {
     const args = assertRpcRequest(assert, url, init, "transaction_page");
     assert.deepEqual(args, {
-      p_date_from: null,
-      p_date_to: null,
-      p_company_ids: [],
-      p_skus: [],
-      p_marketplaces: [],
-      p_sources: [],
-      p_types: [],
-      p_fee_applicable: null,
-      p_search_skus: null,
-      p_search_types: null,
-      p_search_marketplaces: null,
-      p_search_sources: null,
+      p_filter: {},
       p_limit: 1,
       p_offset: 0,
       p_direction: "desc",
       p_order_by: "date",
-      p_include_count: false,
     });
     return responseJson({
       rows: [
         datasetRecord("live", {
-          activity_date: "2026-11-06",
-          activity_at: "2026-11-07T07:59:59.999999Z",
+          posted_date: "2026-11-06",
+          posted_at: "2026-11-07T07:59:59.999999Z",
         }),
       ],
-      total_count: null,
     });
   });
   assert.equal(
@@ -54,7 +41,7 @@ test("one shared UTC anchor uses the latest accessible transaction without any U
         dateFrom: "2020-01-01",
         dateTo: "2020-01-31",
         sources: ["STORAGE"],
-        types: ["PRODUCT_SALES"],
+        amountTypes: ["PRODUCT_SALES"],
         search: "ignored",
         feeApplicability: ["applicable"],
       }),
@@ -68,29 +55,26 @@ test("UTC anchor converts timestamp offsets instead of trusting the source calen
     responseJson({
       rows: [
         datasetRecord("live", {
-          activity_date: "2026-11-07",
-          activity_at: "2026-11-07T00:15:00+09:00",
+          posted_date: "2026-11-07",
+          posted_at: "2026-11-07T00:15:00+09:00",
         }),
       ],
-      total_count: null,
     }),
   );
   assert.equal(await client.fetchLatestTransactionDate(latestDateRequest()), "2026-11-06");
 });
 
 test("latest date distinguishes no accessible transactions from invalid page results", async () => {
-  const empty = createApiClient(SETTINGS, async () =>
-    responseJson({ rows: [], total_count: null }),
-  );
+  const empty = createApiClient(SETTINGS, async () => responseJson({ rows: [] }));
   assert.equal(await empty.fetchLatestTransactionDate(latestDateRequest()), null);
   for (const rows of [
     [null],
-    ...[null, "", "not-a-timestamp", "2026-11-07T00:00:00", undefined].map((activity_at) => [
-      datasetRecord("live", { activity_at }),
+    ...[null, "", "not-a-timestamp", "2026-11-07T00:00:00", undefined].map((posted_at) => [
+      datasetRecord("live", { posted_at }),
     ]),
     [datasetRecord("live"), datasetRecord("live")],
   ]) {
-    const client = createApiClient(SETTINGS, async () => responseJson({ rows, total_count: null }));
+    const client = createApiClient(SETTINGS, async () => responseJson({ rows }));
     await assert.rejects(client.fetchLatestTransactionDate(latestDateRequest()));
   }
 });
@@ -116,14 +100,14 @@ test("one complete totals response preserves exact nullable amounts", async () =
   const rows = [
     aggregateRow({
       currency: "EUR",
-      reported_amount: "50",
-      service_fee: null,
+      source_amount: "50",
+      fee_amount: null,
       company_amount: null,
       known_company_count: "0",
     }),
     aggregateRow({
-      reported_amount: "200.123456789012345678",
-      service_fee: "-10",
+      source_amount: "200.123456789012345678",
+      fee_amount: "-10",
       company_amount: "190.123456789012345678",
       row_count: "4",
       known_company_count: "4",
@@ -134,19 +118,10 @@ test("one complete totals response preserves exact nullable amounts", async () =
     const args = assertRpcRequest(assert, url, init, "transaction_totals");
     requests.push(args);
     assert.deepEqual(args, {
-      p_date_from: "2024-02-01",
-      p_date_to: "2024-02-29",
-      p_company_ids: [],
-      p_skus: [],
-      p_marketplaces: [],
-      p_sources: [],
-      p_types: [],
-      p_fee_applicable: null,
-      p_search_skus: null,
-      p_search_types: null,
-      p_search_marketplaces: null,
-      p_search_sources: null,
-      p_currency: null,
+      p_filter: {
+        date_from: "2024-02-01",
+        date_to: "2024-02-29",
+      },
       p_group_by_type: false,
     });
     assert.ok(init.signal instanceof AbortSignal);
@@ -162,8 +137,8 @@ test("one complete totals response preserves exact nullable amounts", async () =
       {
         marketplace: "Amazon.com",
         currency: "EUR",
-        reportedAmount: "50",
-        serviceFee: null,
+        sourceAmount: "50",
+        feeAmount: null,
         companyAmount: null,
         rowCount: 1,
         missingFeeCount: 1,
@@ -171,8 +146,8 @@ test("one complete totals response preserves exact nullable amounts", async () =
       {
         marketplace: "Amazon.com",
         currency: "USD",
-        reportedAmount: "200.123456789012345678",
-        serviceFee: "-10",
+        sourceAmount: "200.123456789012345678",
+        feeAmount: "-10",
         companyAmount: "190.123456789012345678",
         rowCount: 4,
         missingFeeCount: 0,
@@ -207,10 +182,10 @@ test("period totals validate date bounds before HTTP and support open-ended rang
     await client.fetchTransactionPeriodTotals(periodTotalsRequest({ dateFrom: "" })),
     [],
   );
-  assert.equal(requests[0].p_date_from, "2024-02-01");
-  assert.equal(requests[0].p_date_to, null);
-  assert.equal(requests[1].p_date_from, null);
-  assert.equal(requests[1].p_date_to, "2024-02-29");
+  assert.equal(requests[0].p_filter.date_from, "2024-02-01");
+  assert.equal(requests[0].p_filter.date_to, undefined);
+  assert.equal(requests[1].p_filter.date_from, undefined);
+  assert.equal(requests[1].p_filter.date_to, "2024-02-29");
 });
 
 test("period and type totals use exactly the record filters, including resolved empty searches", async () => {
@@ -220,20 +195,20 @@ test("period and type totals use exactly the record filters, including resolved 
     return responseJson(transactionTotalsResult());
   });
   for (const searchValues of [
-    { skus: ['Exact, "SKU"'], types: ["PRODUCT_SALES"], marketplaces: [], sources: [] },
-    { skus: [], types: [], marketplaces: [], sources: [] },
+    { skus: ['Exact, "SKU"'], amountTypes: ["PRODUCT_SALES"], marketplaces: [], sources: [] },
+    { skus: [], amountTypes: [], marketplaces: [], sources: [] },
   ]) {
     const options = periodTotalsRequest({
       companyIds: ["11111111-1111-4111-8111-111111111111"],
       skus: ['Exact, "SKU"'],
       marketplaces: ["Amazon.com"],
       sources: ["FINANCES"],
-      types: ["PRODUCT_SALES", "PRODUCT_REFUNDS"],
+      amountTypes: ["PRODUCT_SALES", "PRODUCT_REFUNDS"],
       feeApplicability: ["applicable"],
       search: "Exact",
       searchValues,
     });
-    const filters = transactionFilterArguments({ ...options, dataset: "live", filters: options });
+    const filter = transactionFilter({ ...options, dataset: "live", filters: options });
     await client.fetchTransactionPeriodTotals(options);
     await client.fetchTransactionTypeTotals({ ...options, currency: "USD" });
     for (const [request, currency] of [
@@ -241,8 +216,7 @@ test("period and type totals use exactly the record filters, including resolved 
       [requests.at(-1), "USD"],
     ]) {
       assert.deepEqual(request, {
-        ...filters,
-        p_currency: currency,
+        p_filter: currency === null ? filter : { ...filter, currency },
         p_group_by_type: currency !== null,
       });
     }
@@ -252,7 +226,7 @@ test("period and type totals use exactly the record filters, including resolved 
     { search: "unresolved" },
     { feeApplicability: ["invalid"] },
     { sources: [""] },
-    { types: ["\0"] },
+    { amountTypes: ["\0"] },
   ]) {
     await assert.rejects(client.fetchTransactionPeriodTotals(periodTotalsRequest(overrides)));
     await assert.rejects(
@@ -264,8 +238,8 @@ test("period and type totals use exactly the record filters, including resolved 
 
 test("period totals preserve separate marketplaces sharing a currency in one result", async () => {
   const rows = [
-    aggregateRow({ marketplace_name: "Amazon.ca", reported_amount: "12.75" }),
-    aggregateRow({ marketplace_name: "Amazon.com", reported_amount: "85.25" }),
+    aggregateRow({ marketplace_name: "Amazon.ca", source_amount: "12.75" }),
+    aggregateRow({ marketplace_name: "Amazon.com", source_amount: "85.25" }),
   ];
   let requests = 0;
   const client = createApiClient(SETTINGS, async () => {
@@ -275,47 +249,26 @@ test("period totals preserve separate marketplaces sharing a currency in one res
   const totals = await client.fetchTransactionPeriodTotals(periodTotalsRequest());
   assert.equal(requests, 1);
   assert.deepEqual(
-    totals.map(({ marketplace, currency, reportedAmount }) => ({
+    totals.map(({ marketplace, currency, sourceAmount }) => ({
       marketplace,
       currency,
-      reportedAmount,
+      sourceAmount,
     })),
     [
-      { marketplace: "Amazon.ca", currency: "USD", reportedAmount: "12.75" },
-      { marketplace: "Amazon.com", currency: "USD", reportedAmount: "85.25" },
+      { marketplace: "Amazon.ca", currency: "USD", sourceAmount: "12.75" },
+      { marketplace: "Amazon.com", currency: "USD", sourceAmount: "85.25" },
     ],
   );
 });
 
-test("complete totals reject malformed envelopes, mismatched counts and repeated groups", async () => {
+test("complete totals reject malformed envelopes and repeated groups", async () => {
   const row = aggregateRow();
   for (const payload of [
     null,
     [],
     {},
-    { rows: [] },
-    { rows: [row] },
-    { rows: null, group_count: "0" },
-    { rows: {}, group_count: "0" },
-    ...[
-      undefined,
-      null,
-      0,
-      1,
-      "",
-      "-1",
-      "1.1",
-      "01",
-      "+1",
-      "1 ",
-      "1e0",
-      "NaN",
-      "Infinity",
-      "9007199254740992",
-    ].map((group_count) => ({ rows: [row], group_count })),
-    transactionTotalsResult([], { group_count: "1" }),
-    transactionTotalsResult([row], { group_count: "0" }),
-    transactionTotalsResult([row], { group_count: "2" }),
+    { rows: null },
+    { rows: {} },
     transactionTotalsResult([row, aggregateRow({ company_amount: "123" })]),
   ]) {
     let requests = 0;
@@ -330,10 +283,10 @@ test("complete totals reject malformed envelopes, mismatched counts and repeated
 
 test("totals reject invalid financial fields and preserve missing-fee information", async () => {
   for (const overrides of [
-    { reported_amount: "NaN" },
-    { reported_amount: 1 },
-    { reported_amount: undefined },
-    { service_fee: 0 },
+    { source_amount: "NaN" },
+    { source_amount: 1 },
+    { source_amount: undefined },
+    { fee_amount: 0 },
     { company_amount: "Infinity" },
     { currency: "usd" },
     { currency: null },
@@ -349,7 +302,7 @@ test("totals reject invalid financial fields and preserve missing-fee informatio
     { row_count: "-1" },
     { row_count: "1.1" },
     { row_count: "9007199254740992" },
-    { component_type: "PRODUCT_SALES" },
+    { amount_type: "PRODUCT_SALES" },
   ]) {
     const client = createApiClient(SETTINGS, async () =>
       responseJson(transactionTotalsResult([aggregateRow(overrides)])),

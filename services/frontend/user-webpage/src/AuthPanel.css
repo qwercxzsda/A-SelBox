@@ -1,5 +1,9 @@
-.auth-panel-shell {
+.login-shell {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
+  min-height: calc(100svh - 130px);
+  place-items: start center;
+  padding-top: clamp(24px, 8vh, 90px);
 }
 
 .auth-panel {

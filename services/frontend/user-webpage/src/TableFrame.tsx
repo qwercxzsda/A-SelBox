@@ -1,8 +1,8 @@
 import { useId, useRef, type ReactNode } from "react";
 import { Group, Paper } from "@mantine/core";
-import { FloatingTableHeader } from "./FloatingTableHeader";
-import { TableScrollControls } from "./TableScrollControls";
-import { useScrollReserve } from "./scroll-reserve";
+import { FloatingTableHeader } from "./FloatingTableHeader.tsx";
+import { TableScrollControls } from "./TableScrollControls.tsx";
+import { useScrollReserve } from "./scroll-reserve.ts";
 import "./TableFrame.css";
 
 /** Shared frame and navigation; each table retains its own headers, rows, and data model. */
@@ -15,7 +15,6 @@ export function TableFrame({
   isPlaceholderData = false,
   dataset,
   className,
-  scrollClassName,
 }: {
   label: string;
   children: ReactNode;
@@ -27,7 +26,6 @@ export function TableFrame({
   isPlaceholderData?: boolean;
   dataset?: string;
   className?: string;
-  scrollClassName?: string;
 }) {
   const card = useRef<HTMLDivElement>(null);
   const scrollTarget = useRef<HTMLDivElement>(null);
@@ -54,7 +52,7 @@ export function TableFrame({
         <div
           id={scrollId}
           ref={scrollTarget}
-          className={["table-horizontal-scroll", scrollClassName].filter(Boolean).join(" ")}
+          className="table-horizontal-scroll"
           role="region"
           aria-label={label}
           // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users can scroll wide tables.

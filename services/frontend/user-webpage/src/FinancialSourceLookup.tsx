@@ -1,23 +1,23 @@
 import { useRef, useState } from "react";
 import { Button, Drawer, Group } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { fetchFinancialSourceTransactions } from "./api";
+import { apiClient } from "./api/client.ts";
 import {
   decodeFinancialSourceSelection,
   type FinancialSourceSelection,
-} from "./api/financial-source";
-import type { Identity } from "./auth-session";
-import { DetailData } from "./DetailData";
-import { DetailDrawer } from "./DetailDrawer";
-import { DetailTable } from "./DetailTable";
-import { decodeDetailOpen, decodeDetailPage } from "./detail-view-state";
-import { FinancialSourceRecord } from "./FinancialSourceRecord";
-import { HelpPopover } from "./HelpPopover";
-import { useDrawerFocusReturn } from "./use-drawer-focus-return";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { LookupPagination } from "./LookupPagination";
-import { revealSection } from "./reveal-section";
-import { SearchInput } from "./SearchInput";
+} from "./api/financial-source.ts";
+import type { Identity } from "./auth-session.ts";
+import { DetailData } from "./DetailData.tsx";
+import { DetailDrawer } from "./DetailDrawer.tsx";
+import { DetailTable } from "./DetailTable.tsx";
+import { decodeDetailOpen, decodeDetailPage } from "./detail-view-state.ts";
+import { FinancialSourceRecord } from "./FinancialSourceRecord.tsx";
+import { HelpPopover } from "./HelpPopover.tsx";
+import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { LookupPagination } from "./LookupPagination.tsx";
+import { revealSection } from "./reveal-section.ts";
+import { SearchInput } from "./SearchInput.tsx";
 
 export function FinancialSourceLookup({ identity }: { identity: Identity }) {
   const [opened, setOpened] = useWorkspacePreference(
@@ -49,7 +49,7 @@ export function FinancialSourceLookup({ identity }: { identity: Identity }) {
   const query = useQuery({
     queryKey: ["financial-source-lookup", identity.session.user.id, transactionId, pageIndex],
     queryFn: ({ signal }) =>
-      fetchFinancialSourceTransactions(
+      apiClient().fetchFinancialSourceTransactions(
         identity.session.access_token,
         transactionId,
         pageIndex,
@@ -171,7 +171,7 @@ export function FinancialSourceLookup({ identity }: { identity: Identity }) {
                       { key: "posted_date", label: "Date", kind: "date" },
                       { key: "is_current", label: "Capture" },
                       { key: "marketplace_name", label: "Marketplace" },
-                      { key: "component_type", label: "Type", kind: "type" },
+                      { key: "amount_type", label: "Type", kind: "type" },
                       { key: "amount", label: "Amount", kind: "amount" },
                       { key: "currency", label: "Currency" },
                     ]}
@@ -198,7 +198,6 @@ export function FinancialSourceLookup({ identity }: { identity: Identity }) {
         <FinancialSourceRecord
           identity={identity}
           selection={opened ? selection : null}
-          stacked
           onClose={() => {
             setSelection(null);
           }}

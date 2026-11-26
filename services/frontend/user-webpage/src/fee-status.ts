@@ -1,4 +1,4 @@
-import type { StatusTone } from "./StatusBadge";
+import type { StatusTone } from "./StatusBadge.tsx";
 
 export const FEE_STATUSES = ["needs-setup", "draft", "unfinished", "saved"] as const;
 export type FeeStatus = (typeof FEE_STATUSES)[number];

@@ -4,10 +4,9 @@ import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-from ..canonical_values import validate_sha256
-
 SOURCE_ARCHIVE_BUCKET = "source-archives"
 _ARCHIVE_OBJECT_PATH = re.compile(r"^[A-Za-z0-9_/-]+[.]xz$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_ARCHIVE_LENGTH = 9223372036854775807
 
 
@@ -47,8 +46,10 @@ class ArchivedDocument:
         archive_path(self.object_path)
         if not _ARCHIVE_OBJECT_PATH.fullmatch(self.object_path):
             raise ValueError("Archive object must use a canonical ASCII .xz key.")
-        validate_sha256(self.document_sha256, "document_sha256")
-        validate_sha256(self.archive_sha256, "archive_sha256")
+        for name in ("document_sha256", "archive_sha256"):
+            digest: object = getattr(self, name)
+            if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+                raise ValueError(f"{name} must be a lowercase SHA-256 digest.")
         for length in (self.document_byte_length, self.archive_byte_length):
             if type(length) is not int or not 0 <= length <= _MAX_ARCHIVE_LENGTH:
                 raise ValueError("Archive and document lengths must be nonnegative bigint values.")

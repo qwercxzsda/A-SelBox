@@ -1,14 +1,11 @@
-import marketplaces from "../generated/marketplaces.json" with { type: "json" };
 import { requireCalendarDate } from "./filters.ts";
-import { isJsonObject, requiredJsonString } from "./validation.ts";
+import { isJsonObject, isMarketplace, requiredJsonString } from "./validation.ts";
 import type {
   SkuConfiguration,
   SkuConfigurationIssue,
   SkuConfigurationPeriod,
   SkuConfigurationRequirement,
 } from "./sku-configuration-types.ts";
-
-const MARKETPLACES = new Set<string>(marketplaces);
 
 export function isFeeRate(value: string): boolean {
   return /^(?:\d+(?:\.\d{1,6})?|\.\d{1,6})$/.test(value) && Number(value) <= 100;
@@ -32,7 +29,7 @@ function nullableId(value: unknown): string | null {
 
 function marketplace(value: Record<string, unknown>): string {
   const name = requiredJsonString(value, "marketplace_name");
-  if (!MARKETPLACES.has(name)) throw new Error("SKU configuration returned an invalid marketplace");
+  if (!isMarketplace(name)) throw new Error("SKU configuration returned an invalid marketplace");
   return name;
 }
 
@@ -97,19 +94,19 @@ export function parseSkuConfiguration(value: unknown): SkuConfiguration {
       seen.add(row.sku);
       if (!Array.isArray(row.periods) || !Array.isArray(row.requirements))
         throw new Error("SKU configuration returned invalid fee coverage");
-      const skuId = nullableId(row.sku_id);
-      const version = nullableId(row.terms_version_id);
+      const keyId = nullableId(row.key_id);
+      const version = nullableId(row.assignment_version_id);
       const company = nullableId(row.company_id);
-      if ((skuId === null && version !== null) || (company !== null && version === null))
+      if ((keyId === null && version !== null) || (company !== null && version === null))
         throw new Error("SKU configuration returned inconsistent ownership");
       const issues = parseConfigurationIssues(row.issues);
       if (issues.some((issue) => issue.sku !== row.sku))
         throw new Error("SKU configuration returned mismatched issues");
       return {
         sku: row.sku,
-        sku_id: skuId,
+        key_id: keyId,
         company_id: company,
-        terms_version_id: version,
+        assignment_version_id: version,
         periods: row.periods.map(parseConfigurationPeriod),
         requirements: row.requirements.map(parseRequirement),
         issues,

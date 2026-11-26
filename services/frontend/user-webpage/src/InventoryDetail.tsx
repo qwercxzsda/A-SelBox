@@ -1,18 +1,18 @@
-import type { InventoryRow } from "./api/inventory";
-import { DetailSection } from "./DetailSection";
-import { AdditionalDetails } from "./AdditionalDetails";
-import { DetailDrawer } from "./DetailDrawer";
-import { DetailFields } from "./DetailFields";
+import type { InventoryRow } from "./api/inventory.ts";
+import { DetailSection } from "./DetailSection.tsx";
+import { AdditionalDetails } from "./AdditionalDetails.tsx";
+import { DetailDrawer } from "./DetailDrawer.tsx";
+import { DetailFields } from "./DetailFields.tsx";
 import {
   InventoryHealthLabel,
   InventoryMetrics,
   InventoryRecommendationLabel,
-} from "./InventoryMetrics";
-import { INVENTORY_METRICS } from "./inventory-metrics";
-import { SkuTransactionLink } from "./SkuTransactionLink";
-import { InventorySourceDate } from "./InventorySourceDate";
-import { formatRecordDate } from "./date-display";
-import { inventoryRowId } from "./inventory-row";
+} from "./InventoryMetrics.tsx";
+import { INVENTORY_METRICS } from "./inventory-metrics.ts";
+import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
+import { InventorySourceDate } from "./InventorySourceDate.tsx";
+import { formatRecordDate } from "./date-display.ts";
+import { inventoryRowId } from "./inventory-view.ts";
 import "./InventoryDetail.css";
 
 export function InventoryDetail({

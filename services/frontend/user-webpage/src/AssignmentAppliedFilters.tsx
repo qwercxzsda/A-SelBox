@@ -1,13 +1,13 @@
 import type { RefObject } from "react";
-import { AppliedFilterChips } from "./AppliedFilterChips";
+import { AppliedFilterChips } from "./AppliedFilterChips.tsx";
 import {
   ASSIGNMENT_KIND_LABELS,
   ASSIGNMENT_STATUS_LABELS,
   CLEARED_ASSIGNMENT_FILTERS,
   type AssignmentFilters,
-} from "./assignments-view";
-import { selectionChips } from "./selection-filters";
-import { companyLabel } from "./view-model";
+} from "./assignments-view.ts";
+import { selectionChips } from "./selection-filters.ts";
+import { companyLabel } from "./view-model.ts";
 
 /** One chip per column-filter value; the search term stays in the search box. */
 export function AssignmentAppliedFilters({

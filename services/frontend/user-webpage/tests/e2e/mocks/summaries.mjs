@@ -1,7 +1,8 @@
+import { DATASET_CONFIG } from "../../../src/api/config.ts";
 import { filterRecordRows } from "../record-fixtures.mjs";
 import { transactionFilterParams } from "../transaction-page-fixtures.mjs";
 import { timestampedTransaction } from "../transaction-time-fixtures.mjs";
-import { LIVE_COLUMNS, liveRow } from "../api-fixtures.mjs";
+import { liveRow } from "../api-fixtures.mjs";
 import { periodBucketTotals } from "../aggregate-fixtures.mjs";
 import { respondWithTransactionTrends } from "./transaction-trends.mjs";
 
@@ -15,14 +16,17 @@ export async function respondWithLatestDate(fixture, { request, url, user, reply
     return reply({ message: "Latest date fixture unavailable" }, fixture.latestStatus);
   const rows = filterRecordRows(fixture.aggregateRowsByUser[user] ?? fixture.aggregateRows, params)
     .map(timestampedTransaction)
-    .sort((left, right) => right.activity_at.localeCompare(left.activity_at));
+    .sort((left, right) => right.posted_at.localeCompare(left.posted_at));
   const latest = rows[0];
   const record = latest ? { ...liveRow("LATEST", 1, fixture.companyIds[user]), ...latest } : null;
   return reply({
     rows: record
-      ? [Object.fromEntries(LIVE_COLUMNS.map((column) => [column, record[column] ?? null]))]
+      ? [
+          Object.fromEntries(
+            DATASET_CONFIG.live.selectColumns.map((column) => [column, record[column] ?? null]),
+          ),
+        ]
       : [],
-    total_count: null,
   });
 }
 
@@ -36,19 +40,18 @@ export async function respondWithSummary(fixture, { request, url, user, reply })
     return respondWithTransactionTrends(fixture, { request, url, user, reply });
   const breakdown = args.p_group_by_type;
   const params = transactionFilterParams(args);
-  if (args.p_currency) params.set("currency", `eq.${args.p_currency}`);
   const entry = { user, params, args, endpoint: url.pathname, includeCount: false };
   const requests = breakdown ? fixture.breakdownRequests : fixture.aggregateRequests;
   requests.push(entry);
   await (breakdown ? fixture.beforeBreakdown : fixture.beforeAggregates)(entry);
   const status = breakdown
     ? fixture.breakdownStatus
-    : (fixture.aggregateStatusForRequest?.(entry) ?? fixture.aggregateStatus);
+    : (fixture.aggregateStatusForRequest?.(entry) ?? 200);
   if (status !== 200) return reply({ message: "Summary fixture unavailable" }, status);
   // Type fixtures already represent groups for the requested period, so they have no date column.
   const rowFilters = new URLSearchParams(params);
   if (breakdown) {
-    rowFilters.delete("activity_at");
+    rowFilters.delete("posted_at");
   }
   const rows =
     (breakdown ? fixture.breakdownRowsForRequest?.(entry) : undefined) ??
@@ -60,13 +63,10 @@ export async function respondWithSummary(fixture, { request, url, user, reply })
     );
   const allRows = breakdown
     ? rows
-        .filter((row) => row.currency === args.p_currency)
+        .filter((row) => row.currency === args.p_filter.currency)
         .sort((left, right) =>
-          Buffer.compare(Buffer.from(left.component_type), Buffer.from(right.component_type)),
+          Buffer.compare(Buffer.from(left.amount_type), Buffer.from(right.amount_type)),
         )
     : periodBucketTotals(rows, params);
-  return reply({
-    rows: allRows,
-    group_count: String(allRows.length),
-  });
+  return reply({ rows: allRows });
 }

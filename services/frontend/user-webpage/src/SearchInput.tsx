@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from "react";
+import type { RefObject } from "react";
 import { CloseButton, TextInput, type CloseButtonProps, type TextInputProps } from "@mantine/core";
 
 interface SearchInputProps extends Omit<
@@ -11,7 +11,7 @@ interface SearchInputProps extends Omit<
   | "label"
   | "description"
 > {
-  inputRef?: RefObject<HTMLInputElement | null>;
+  inputRef: RefObject<HTMLInputElement | null>;
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
@@ -28,12 +28,10 @@ export function SearchInput({
   clearButtonSize,
   ...props
 }: SearchInputProps) {
-  const localInput = useRef<HTMLInputElement>(null);
-  const input = inputRef ?? localInput;
   return (
     <TextInput
       {...props}
-      ref={input}
+      ref={inputRef}
       label="Search"
       value={value}
       onChange={(event) => {
@@ -48,7 +46,7 @@ export function SearchInput({
             disabled={Boolean(props.disabled) || Boolean(props.readOnly)}
             onClick={() => {
               onChange("");
-              input.current?.focus();
+              inputRef.current?.focus();
             }}
           />
         ) : undefined

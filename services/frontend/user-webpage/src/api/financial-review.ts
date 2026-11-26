@@ -1,11 +1,10 @@
 import { sumExactDecimals } from "../decimal.ts";
 import { requireCalendarDate } from "./filters.ts";
 import { marketplaceCurrency } from "./marketplace-currencies.ts";
-import { requireMarketplace } from "./marketplaces.ts";
+import { requireMarketplace, isUuid, knownCode } from "./validation.ts";
 import { DETAIL_PAGE_SIZE, validatePagination } from "./pagination.ts";
 import type { ApiTransport } from "./transport.ts";
 import type { CanonicalRow } from "./types.ts";
-import { isUuid, knownCode } from "./validation.ts";
 
 /** Why a Finances amount cannot reach a company yet, in display and stacking order. */
 export const REVIEW_REASONS = [
@@ -25,12 +24,11 @@ export type SelboxGroup = (typeof SELBOX_GROUPS)[number];
 const REVIEW_MEASURES = ["FINANCES", "COMPANY", "SELBOX", "DIFFERENCE"] as const;
 export type ReviewMeasure = (typeof REVIEW_MEASURES)[number];
 /**
- * Where an outcome record comes from. KEY marks a balancing entry (rounding, totals differ,
- * charged in another month) computed from the Finances charge that the record's IDs name.
+ * Where an outcome record comes from. A balancing entry (rounding, totals differ, charged in
+ * another month) has the source FINANCES: it is computed from the Finances charge its IDs name.
  */
 const OUTCOME_SOURCES = [
   "FINANCES",
-  "KEY",
   "AD_INVOICE",
   "STORAGE",
   "AGED_STORAGE",
@@ -85,9 +83,9 @@ const MONTH_COLUMNS = [
   "tax_amount",
 ];
 const OUTCOME_COLUMNS = [
+  "amount_type",
   "asin",
   "base_amount",
-  "component_type",
   "currency",
   "fnsku",
   "marketplace_name",

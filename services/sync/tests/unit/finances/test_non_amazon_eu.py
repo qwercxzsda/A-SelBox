@@ -12,7 +12,6 @@ from services.sync.src.finances.preprocess import prepare_finances_acquisition
 from services.sync.src.finances.query_windows import transaction_query_parameters
 from services.sync.src.numeric import ZERO, Numeric
 from services.sync.tests.support.archives import MemoryArchiveStorage
-from services.sync.tests.support.currencies import CURRENCY_DECIMALS
 from services.sync.tests.support.finances import finances_acquisition, native_transaction
 
 CHANNELS = (
@@ -86,7 +85,6 @@ class NonAmazonEuropeTests(unittest.TestCase):
                 prepared = prepare_finances_acquisition(
                     october_capture(storage, rows, (retail_id, channel_id)),
                     storage,
-                    CURRENCY_DECIMALS,
                 )
                 native = [
                     row for row in prepared.transactions if row.marketplace_name == channel_name
@@ -101,14 +99,14 @@ class NonAmazonEuropeTests(unittest.TestCase):
                     )
                 )
                 self.assertCountEqual(
-                    [row.native_transaction_id for row in native],
+                    [row.transaction_id for row in native],
                     ["start", "fold-first", "fold-second", "last"],
                 )
                 self.assertEqual(
                     sum((row.total_amount for row in native), ZERO), Numeric("4.938271564")
                 )
                 self.assertTrue(all(row.currency == "EUR" for row in native))
-                self.assertEqual([row.native_transaction_id for row in retail], ["retail"])
+                self.assertEqual([row.transaction_id for row in retail], ["retail"])
                 self.assertTrue(all(row.marketplace_id == retail_id for row in retail))
                 self.assertEqual(prepared.summaries, ())
 
@@ -119,7 +117,7 @@ class NonAmazonEuropeTests(unittest.TestCase):
                 row = euro_transaction("native", "2026-10-25T12:00:00Z", channel_id)
                 acquisition = october_capture(storage, [row], (retail_id,))
                 with self.assertRaisesRegex(ValueError, "outside declared coverage"):
-                    prepare_finances_acquisition(acquisition, storage, CURRENCY_DECIMALS)
+                    prepare_finances_acquisition(acquisition, storage)
 
     def test_native_channels_cannot_be_relabelled_or_given_the_us_timezone(self) -> None:
         for _, retail_name, channel_id, channel_name, zone in CHANNELS:
@@ -140,4 +138,4 @@ class NonAmazonEuropeTests(unittest.TestCase):
                             "coverage_marketplaces": [{"marketplace_id": channel_id, **invalid}],
                         },
                     )
-                    prepare_finances_acquisition(malformed, storage, CURRENCY_DECIMALS)
+                    prepare_finances_acquisition(malformed, storage)

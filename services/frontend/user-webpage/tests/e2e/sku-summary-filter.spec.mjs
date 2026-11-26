@@ -32,7 +32,7 @@ async function skuFixture(page, role = "member") {
     ...summaryBucket(date, value, options),
     company_id: companyId,
     sku,
-    component_type: "PRODUCT_SALES",
+    amount_type: "PRODUCT_SALES",
     source: date === "2026-02-28" ? "STORAGE" : "FINANCES",
     marketplace_name: date === "2026-02-28" ? "Amazon.co.jp" : "Amazon.com",
     source_amount: value,
@@ -41,7 +41,7 @@ async function skuFixture(page, role = "member") {
     bucket(COMPANY_A, "ALPHA", "2026-01-10", "5"),
     bucket(COMPANY_A, "ALPHA", "2026-02-05", "10"),
     bucket(COMPANY_A, "ALPHA", "2026-02-28", "100.123456789012345678", {
-      serviceFee: "-5.123456789012345678",
+      feeAmount: "-5.123456789012345678",
       companyAmount: "95",
     }),
     bucket(COMPANY_A, "BETA", "2026-02-28", "20"),
@@ -71,7 +71,7 @@ async function skuFixture(page, role = "member") {
     );
     return periodBucketTotals(rows, params).map((row) => ({
       ...row,
-      component_type: "PRODUCT_SALES",
+      amount_type: "PRODUCT_SALES",
     }));
   };
   const datasetRows = fixture.aggregateRowsByUser["member-a"] ?? fixture.aggregateRows;
@@ -146,17 +146,8 @@ async function expectAnchors(page, day, month) {
 function expectUnfilteredDiscovery(fixture, count = 1) {
   expect(fixture.latestRequests).toHaveLength(count);
   for (const { args } of fixture.latestRequests) {
-    expect(args).toMatchObject({
-      p_limit: 1,
-      p_include_count: false,
-      p_company_ids: [],
-      p_skus: [],
-      p_marketplaces: [],
-      p_sources: [],
-      p_types: [],
-      p_date_from: null,
-      p_date_to: null,
-    });
+    expect(args).toMatchObject({ p_filter: {}, p_limit: 1 });
+    expect(args.p_filter).toEqual({});
   }
 }
 
@@ -166,10 +157,9 @@ test("member totals, type breakdowns and records intersect every selected filter
   const fixture = await skuFixture(page);
   const refund = {
     ...fixture.aggregateRows[1],
-    activity_date: "2026-02-18",
-    component_type: "PRODUCT_REFUNDS",
+    posted_date: "2026-02-18",
+    amount_type: "PRODUCT_REFUNDS",
     source_amount: "-2",
-    reported_amount: "-2",
     company_amount: "-2",
   };
   fixture.aggregateRows.push(refund);
@@ -205,20 +195,22 @@ test("member totals, type breakdowns and records intersect every selected filter
   await expectTotal(page, "Selected dates", "Amazon.com", "Reported amount", "10.00 USD");
 
   const scope = {
-    p_company_ids: [],
-    p_skus: ["ALPHA", "BETA"],
-    p_sources: ["FINANCES"],
-    p_types: ["PRODUCT_SALES"],
-    p_fee_applicable: true,
-    p_search_skus: ["ALPHA"],
-    p_search_types: [],
-    p_search_marketplaces: [],
-    p_search_sources: [],
+    p_filter: {
+      skus: ["ALPHA", "BETA"],
+      sources: ["FINANCES"],
+      amount_types: ["PRODUCT_SALES"],
+      fee_applicable: true,
+      search_skus: ["ALPHA"],
+      search_amount_types: [],
+      search_marketplaces: [],
+      search_sources: [],
+    },
   };
   const periods = fixture.aggregateRequests.filter(
-    ({ args }) => args.p_fee_applicable === true && args.p_search_skus?.includes("ALPHA"),
+    ({ args }) =>
+      args.p_filter.fee_applicable === true && args.p_filter.search_skus?.includes("ALPHA"),
   );
-  expect(periods.map(({ args }) => [args.p_date_from, args.p_date_to])).toEqual(
+  expect(periods.map(({ args }) => [args.p_filter.date_from, args.p_filter.date_to])).toEqual(
     expect.arrayContaining([
       ["2026-05-10", "2026-05-10"],
       ["2026-04-01", "2026-04-30"],
@@ -229,11 +221,13 @@ test("member totals, type breakdowns and records intersect every selected filter
 
   const dialog = await openSelectedBreakdown(page, "10.00 USD");
   const detailScope = {
-    ...scope,
-    p_marketplaces: ["Amazon.com"],
-    p_date_from: "2026-02-01",
-    p_date_to: "2026-02-28",
-    p_currency: "USD",
+    p_filter: {
+      ...scope.p_filter,
+      marketplaces: ["Amazon.com"],
+      date_from: "2026-02-01",
+      date_to: "2026-02-28",
+      currency: "USD",
+    },
   };
   expect(fixture.breakdownRequests.at(-1).args).toMatchObject(detailScope);
   const drawerFilters = dialog.getByRole("region", { name: "Applied filters", exact: true });
@@ -323,9 +317,10 @@ test("marketplace selections keep one fixed UTC period while selected totals and
   await expectTotal(page, "Selected dates", "Amazon.co.jp", "Reported amount", "100.12 USD");
   const dialog = await openSelectedBreakdown(page, "100.12 USD", "Amazon.co.jp");
   expect(fixture.breakdownRequests.at(-1).args).toMatchObject({
-    p_skus: ["ALPHA"],
-    p_marketplaces: ["Amazon.co.jp"],
-    p_company_ids: [],
+    p_filter: {
+      skus: ["ALPHA"],
+      marketplaces: ["Amazon.co.jp"],
+    },
   });
   await dialog.getByRole("button", { name: "Close transaction totals", exact: true }).click();
   await selectValues(page, "Marketplace", [], MARKETPLACES);
@@ -357,7 +352,7 @@ test("late SKU totals cannot replace the current scope and cached selections reu
   const olderSettled = waitForRequestSettled(page, (request) => {
     if (new URL(request.url()).pathname !== "/rest/v1/rpc/transaction_totals") return false;
     const args = request.postDataJSON();
-    return args.p_skus.length === 1 && args.p_skus[0] === "ALPHA";
+    return args.p_filter.skus?.length === 1 && args.p_filter.skus[0] === "ALPHA";
   });
   await selectValues(page, "SKU", ["ALPHA"]);
   await started.promise;
@@ -417,10 +412,6 @@ test("signing into another member changes the access-scoped anchor and clears UI
     amount(page.getByRole("region", { name: "Breakdown total", exact: true }), "Reported amount"),
   ).toHaveText("1,000.00 USD");
   expect(fixture.latestRequests.filter(({ user }) => user === "member-b")).toHaveLength(1);
-  expect(fixture.latestRequests.at(-1).args).toMatchObject({
-    p_skus: [],
-    p_marketplaces: [],
-    p_company_ids: [],
-  });
-  expect(fixture.breakdownRequests.at(-1).args.p_marketplaces).toEqual(["Amazon.com"]);
+  expect(fixture.latestRequests.at(-1).args.p_filter).toEqual({});
+  expect(fixture.breakdownRequests.at(-1).args.p_filter.marketplaces).toEqual(["Amazon.com"]);
 });

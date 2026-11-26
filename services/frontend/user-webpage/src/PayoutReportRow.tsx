@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import { Group, Table } from "@mantine/core";
-import { StatusBadge } from "./StatusBadge";
-import type { CanonicalRow } from "./api";
-import type { ColumnDefinition } from "./table-columns";
-import { TableCellValue } from "./Cell";
-import { inspectableRowProps } from "./inspectable-row";
-import { payoutMarketplaceLabel } from "./payout-report-scope";
-import { formatRecordDate } from "./date-display";
-import { LoadingStatus } from "./LoadingStatus";
-import { TableDisclosure } from "./TableDisclosure";
+import { StatusBadge } from "./StatusBadge.tsx";
+import type { CanonicalRow } from "./api/types.ts";
+import type { ColumnDefinition } from "./table-columns.ts";
+import { TableCellValue } from "./Cell.tsx";
+import { inspectableRowProps } from "./inspectable-row.ts";
+import { payoutMarketplaceLabel } from "./payout-report-scope.ts";
+import { formatRecordDate } from "./date-display.ts";
+import { LoadingStatus } from "./LoadingStatus.tsx";
+import { TableDisclosure } from "./TableDisclosure.tsx";
 
 /** Latest and previous versions share the main report table's exact column structure. */
 export function PayoutReportRow({

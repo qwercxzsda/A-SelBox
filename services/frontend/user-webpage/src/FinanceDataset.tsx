@@ -1,35 +1,36 @@
 import "./FinanceDataset.css";
-import { Alert, Button, Group, Text } from "@mantine/core";
-import { type TableDatasetKey, DATASET_CONFIG } from "./api";
-import { DatasetRecordDrawer } from "./DatasetRecordDrawer";
-import { DatasetTable } from "./DatasetTable";
-import { useFinanceTable } from "./use-finance-table";
-import { DATASET_PRESENTATION } from "./view-model";
-import type { Identity } from "./auth-session";
-import type { CorrectableViewStateProps, DatasetViewState } from "./workspace-view-state";
-import { AmountOrderingLimitError } from "./api/amount-ordering";
-import { PayoutReports } from "./PayoutReports";
-import { WorkspaceHeader } from "./WorkspaceHeader";
-import { DatasetHelp } from "./DatasetHelp";
-import { TransactionSummaries } from "./TransactionSummaries";
+import { Button } from "@mantine/core";
+import type { TableDatasetKey } from "./api/types.ts";
+import { DATASET_CONFIG } from "./api/config.ts";
+import { DatasetAlerts } from "./DatasetAlerts.tsx";
+import { DatasetRecordDrawer } from "./DatasetRecordDrawer.tsx";
+import { DatasetTable } from "./DatasetTable.tsx";
+import { useFinanceTable } from "./use-finance-table.ts";
+import { DATASET_PRESENTATION } from "./view-model.ts";
+import type { Identity } from "./auth-session.ts";
+import type { CorrectableViewStateProps, DatasetViewState } from "./workspace-view-state.ts";
+import { AmountOrderingLimitError } from "./api/rpc-errors.ts";
+import { PayoutReports } from "./PayoutReports.tsx";
+import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
+import { DatasetHelp } from "./DatasetHelp.tsx";
+import { TransactionSummaries } from "./TransactionSummaries.tsx";
 import { useEffect, useRef, useState } from "react";
-import { FinancialSourceLookup } from "./FinancialSourceLookup";
-import { ListPageNavigation } from "./ListPageNavigation";
-import { ListToolbar } from "./ListToolbar";
-import { revealSection } from "./reveal-section";
-import { ErrorAlert } from "./ErrorAlert";
-import { loadErrorDetail } from "./load-error";
-import { showsBottomPager } from "./pagination";
-import type { LoadingState } from "./LoadingStatus";
-import { useListHold } from "./scroll-hold";
+import { FinancialSourceLookup } from "./FinancialSourceLookup.tsx";
+import { ListPageNavigation } from "./ListPageNavigation.tsx";
+import { ListToolbar } from "./ListToolbar.tsx";
+import { revealSection } from "./reveal-section.ts";
+import { showsBottomPager } from "./pagination.ts";
+import type { LoadingState } from "./LoadingStatus.tsx";
+import { useListHold } from "./scroll-hold.ts";
 
 interface FinanceDatasetProps extends CorrectableViewStateProps<DatasetViewState> {
   identity: Identity;
   dataset: TableDatasetKey;
   onRetry: () => Promise<void>;
+  updating: boolean;
+  onShowTransactions: (sku: string) => void;
+  /** User access offers a new company from its header and its membership editor. */
   onAddCompany?: () => void;
-  onShowTransactions?: (sku: string) => void;
-  updating?: boolean;
   /** Embedded under a parent header (Raw data): report the loading status instead of a header. */
   onStatusChange?: (status: LoadingState) => void;
 }
@@ -49,9 +50,9 @@ function StandardFinanceDataset({
   viewState,
   onViewStateChange,
   onViewStateCorrect,
-  onAddCompany,
+  updating,
   onShowTransactions,
-  updating = false,
+  onAddCompany,
   onStatusChange,
 }: FinanceDatasetProps) {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -64,25 +65,9 @@ function StandardFinanceDataset({
     onViewStateChange,
     onViewStateCorrect,
   });
-  const {
-    table,
-    query,
-    totalCount,
-    search,
-    debouncedSearch,
-    changeSearch,
-    filters,
-    changeFilters,
-  } = list;
-  const { pageIndex, pageSize } = table.state.pagination;
-  const rows = table.getRowModel().rows;
+  const { table, query, pagination } = list;
+  const rowCount = table.getRowModel().rows.length;
   const presentation = DATASET_PRESENTATION[dataset];
-  const pageCount = totalCount === null ? null : table.getPageCount();
-  const canPrevious = table.getCanPreviousPage();
-  const canNext = totalCount === null ? rows.length === pageSize : table.getCanNextPage();
-  const isBusy = query.isFetching;
-  const selectedRow = table.getSelectedRowModel().rows[0]?.original ?? null;
-  const amountLimitExceeded = query.error instanceof AmountOrderingLimitError;
   const status: LoadingState = query.isPending
     ? "loading"
     : query.isFetching || query.countQuery.isFetching || updating
@@ -122,14 +107,14 @@ function StandardFinanceDataset({
             <TransactionSummaries
               identity={identity}
               onRetry={onRetry}
-              filters={filters}
-              search={debouncedSearch}
+              filters={list.filters}
+              search={list.debouncedSearch}
               onShowFilters={() => {
                 showControls();
                 searchInput.current?.focus({ preventScroll: true });
               }}
               onPeriodSelect={({ from, to }) => {
-                changeFilters({ dateFrom: from, dateTo: to });
+                list.changeFilters({ dateFrom: from, dateTo: to });
               }}
             />
           </div>
@@ -141,11 +126,13 @@ function StandardFinanceDataset({
           savedNotice={savedNotice}
           loadSubject={presentation.loadSubject}
           error={query.error}
-          retrying={isBusy}
+          retrying={query.isFetching}
           onRetry={() => void onRetry()}
           onOrderByDate={() => {
-            const defaultSort = DATASET_CONFIG[dataset].defaultSort;
-            table.setSorting([{ id: defaultSort.column, desc: true }]);
+            list.changeSort({
+              column: DATASET_CONFIG[dataset].defaultSort.column,
+              direction: "desc",
+            });
           }}
         />
         <ListToolbar
@@ -153,11 +140,11 @@ function StandardFinanceDataset({
           label={dataset === "accounts" ? "Account controls" : "Record controls"}
           search={{
             inputRef: searchInput,
-            value: search,
+            value: list.search,
             placeholder: presentation.searchPlaceholder,
-            onChange: changeSearch,
+            onChange: list.changeSearch,
           }}
-          pageSize={pageSize}
+          pageSize={viewState.pagination.pageSize}
           onPageSizeChange={(pageSize) => {
             table.setPagination({ pageIndex: 0, pageSize });
           }}
@@ -176,28 +163,13 @@ function StandardFinanceDataset({
               </Button>
             ) : undefined
           }
-          pagination={{
-            pageIndex,
-            pageCount,
-            canPrevious,
-            canNext,
-            isBusy,
-            onPrevious: () => {
-              table.previousPage();
-            },
-            onNext: () => {
-              table.nextPage();
-            },
-            onPageChange: (pageIndex) => {
-              table.setPageIndex(pageIndex);
-            },
-          }}
-          rowCount={rows.length}
-          totalCount={totalCount}
+          pagination={pagination}
+          rowCount={rowCount}
+          totalCount={list.totalCount}
           items={presentation.items}
           updating={query.isPlaceholderData}
           message={
-            amountLimitExceeded
+            query.error instanceof AmountOrderingLimitError
               ? `${sentenceCase(presentation.items)} not loaded`
               : query.isPending
                 ? ""
@@ -214,21 +186,21 @@ function StandardFinanceDataset({
             void query.countQuery.refetch();
           }}
         />
-        {showsBottomPager(rows.length, pageIndex) ? (
+        {showsBottomPager(rowCount, pagination.pageIndex) ? (
           <ListPageNavigation
             labels={{
               navigation: "Record navigation at bottom",
               items: presentation.items,
               back: "Back to filters",
             }}
-            pageIndex={pageIndex}
-            pageCount={pageCount}
-            canPrevious={canPrevious}
-            canNext={canNext}
-            isBusy={isBusy}
+            pageIndex={pagination.pageIndex}
+            pageCount={pagination.pageCount}
+            canPrevious={pagination.canPrevious}
+            canNext={pagination.canNext}
+            isBusy={pagination.isBusy}
             onBackToFilters={showControls}
             onPageChange={(index) => {
-              table.setPageIndex(index);
+              pagination.onPageChange(index);
               showControls();
             }}
           />
@@ -236,7 +208,7 @@ function StandardFinanceDataset({
         <DatasetRecordDrawer
           identity={identity}
           dataset={dataset}
-          row={selectedRow}
+          row={table.getSelectedRowModel().rows[0]?.original ?? null}
           companies={list.companies}
           onAddCompany={onAddCompany}
           onShowTransactions={onShowTransactions}
@@ -254,47 +226,3 @@ function StandardFinanceDataset({
 }
 
 const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** A saved change, an amount order over its limit (with the date order instead), or a load error. */
-function DatasetAlerts({
-  savedNotice,
-  loadSubject,
-  error,
-  retrying,
-  onRetry,
-  onOrderByDate,
-}: {
-  savedNotice: string | null;
-  loadSubject: string;
-  error: Error | null;
-  retrying: boolean;
-  onRetry: () => void;
-  onOrderByDate: () => void;
-}) {
-  return (
-    <>
-      {savedNotice ? (
-        <Alert color="green" role="status" mb="md">
-          {savedNotice}
-        </Alert>
-      ) : null}
-      {error instanceof AmountOrderingLimitError ? (
-        <Alert color="orange" role="alert" mb="md">
-          <Group justify="space-between" gap="xs">
-            <Text size="sm">{error.message}</Text>
-            <Button variant="subtle" size="compact-sm" onClick={onOrderByDate}>
-              Order by date
-            </Button>
-          </Group>
-        </Alert>
-      ) : error ? (
-        <ErrorAlert
-          title={`Could not load ${loadSubject}`}
-          detail={loadErrorDetail(error)}
-          retrying={retrying}
-          onRetry={onRetry}
-        />
-      ) : null}
-    </>
-  );
-}

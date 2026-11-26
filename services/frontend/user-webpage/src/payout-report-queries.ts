@@ -1,7 +1,7 @@
 import { queryOptions, skipToken } from "@tanstack/react-query";
-import { fetchPayoutHistory, fetchPayoutVersion } from "./api";
-import type { Identity } from "./auth-session";
-import type { PayoutReportScope, PayoutVersionSelection } from "./payout-report-scope";
+import { apiClient } from "./api/client.ts";
+import type { Identity } from "./auth-session.ts";
+import type { PayoutReportScope, PayoutVersionSelection } from "./payout-report-scope.ts";
 
 export function payoutVersionQueryOptions(
   identity: Identity,
@@ -18,7 +18,7 @@ export function payoutVersionQueryOptions(
     ],
     queryFn: selection
       ? ({ signal }) =>
-          fetchPayoutVersion({
+          apiClient().fetchPayoutVersion({
             accessToken: identity.session.access_token,
             ...selection,
             signal,
@@ -39,15 +39,14 @@ export function payoutHistoryQueryOptions(
       identity.account.access_role,
       identity.account.company_id,
       scope?.companyId,
-      scope?.startDate,
-      scope?.endDate,
+      scope?.month,
       scope?.marketplaceName,
       scope?.currency,
       pageIndex,
     ],
     queryFn: scope
       ? ({ signal }) =>
-          fetchPayoutHistory({
+          apiClient().fetchPayoutHistory({
             accessToken: identity.session.access_token,
             ...scope,
             pageIndex,

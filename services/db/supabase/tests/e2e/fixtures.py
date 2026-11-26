@@ -8,14 +8,14 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid7
 
+from services.db.supabase.tests.publication_fixtures import (
+    FeePeriod,
+    create_company,
+    publish_sku_assignment,
+)
 from services.sync.src.amazon.finances.client import FINANCES_API_VERSION, FinancesOperation
 from services.sync.src.archives.storage import ArchiveStorage, archive_document
 from services.sync.src.database.acquisitions import persist_inventory_acquisition
-from services.sync.src.database.company_terms import (
-    FeePeriod,
-    create_company,
-    publish_sku_terms,
-)
 from services.sync.src.database.connection import DatabaseConnection
 from services.sync.src.database.inventory import publish_inventory_capture
 from services.sync.src.finances.acquisition_models import ArchivedFinancesPage, FinancesAcquisition
@@ -39,11 +39,13 @@ def fixture_sku(identity: str) -> str:
 def finances_document(
     identity: str, *, sku: str = SKU, sale_amount: str = "100", quantity: int = 1
 ) -> bytes:
-    """Native Shipment, Refund and SKU-less disposal records, with exact JSON numbers."""
+    """Native Shipment, Refund and SKU-less disposal records, with exact JSON numbers.
+
+    The Refund returns the positive `sale_amount` exactly.
+    """
     records: list[dict[str, object]] = []
-    amount = Numeric(sale_amount)
-    for kind, value, day in (("Shipment", amount, START), ("Refund", -amount, END)):
-        money = {"currencyCode": "USD", "currencyAmount": str(value)}
+    for kind, value, day in (("Shipment", sale_amount, START), ("Refund", "-" + sale_amount, END)):
+        money = {"currencyCode": "USD", "currencyAmount": value}
         item = {
             "totalAmount": money,
             "contexts": [
@@ -343,12 +345,12 @@ def company_with_fees(database: DatabaseConnection, seller: str, *, sku: str | N
     """Assign SKU ownership and the 5% sale / 7% refund fee periods."""
     sku = sku if sku is not None else fixture_sku(seller)
     company = create_company(database, f"Local E2E {seller}")
-    publish_sku_terms(
+    publish_sku_assignment(
         database,
         sku=sku,
         company_id=company,
-        expected_current_version_id=None,
-        change_reason="Synthetic local end-to-end fixture",
+        expected_version_id=None,
+        memo="Synthetic local end-to-end fixture",
         periods=[
             FeePeriod("Amazon.com", START, END, Numeric(5)),
             FeePeriod("Amazon.com", END, None, Numeric(7)),

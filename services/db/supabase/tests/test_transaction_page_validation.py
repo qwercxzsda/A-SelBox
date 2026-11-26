@@ -6,8 +6,8 @@ import psycopg
 
 from services.db.supabase.tests.rpc_support import assert_rpc_contract
 from services.db.supabase.tests.transaction_fixtures import (
+    PAGE_PARAMETER_TYPES,
     TRANSACTION_ARRAY_FILTERS,
-    TRANSACTION_PARAMETER_TYPES,
     TransactionPageFixture,
 )
 
@@ -17,7 +17,7 @@ class TransactionPageValidationTests(TransactionPageFixture):
         with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.connection.transaction():
             self.connection.execute("set local role anon")
             self.connection.execute("select public.transaction_page()")
-        assert_rpc_contract(self, "transaction_page", TRANSACTION_PARAMETER_TYPES)
+        assert_rpc_contract(self, "transaction_page", PAGE_PARAMETER_TYPES)
 
     def test_text_marketplaces_preserve_rows_and_counts_for_all_roles(self) -> None:
         company_a, company_b = self.financial_fixture()
@@ -44,18 +44,10 @@ class TransactionPageValidationTests(TransactionPageFixture):
                 [""],
             ):
                 expected_count = total if not selection or "Amazon.com" in selection else "0"
-                for include_count in (False, True):
-                    with self.subTest(selection=selection, count=include_count):
-                        page = self.assert_matches_view(
-                            user,
-                            p_marketplaces=selection,
-                            p_include_count=include_count,
-                            p_limit=1000,
-                        )
-                        self.assertEqual(len(cast(list[object], page["rows"])), int(expected_count))
-                        self.assertEqual(
-                            page["total_count"], expected_count if include_count else None
-                        )
+                with self.subTest(selection=selection):
+                    page = self.assert_matches_view(user, marketplaces=selection, p_limit=1000)
+                    self.assertEqual(len(cast(list[object], page["rows"])), int(expected_count))
+                    self.assertEqual(self.count(user, marketplaces=selection), expected_count)
 
     def test_invalid_scalar_arguments_are_rejected(self) -> None:
         administrator = self.administrator()
@@ -72,10 +64,12 @@ class TransactionPageValidationTests(TransactionPageFixture):
             {"p_order_by": "amount; drop table public.companies"},
             {"p_direction": None},
             {"p_direction": "sideways"},
-            {"p_include_count": None},
-            {"p_date_from": "2026-06-17", "p_date_to": "2026-06-16"},
-            {"p_date_from": "-infinity"},
-            {"p_date_to": "infinity"},
+            {"date_from": "2026-06-17", "date_to": "2026-06-16"},
+            {"date_from": "-infinity"},
+            {"date_to": "infinity"},
+            # A key the filter does not have, here the name the amount types had before.
+            {"types": ["PRODUCT_SALES"]},
+            {"skus": ["SKU"], "limit": 5},
         )
         for options in invalid:
             with (
@@ -83,6 +77,12 @@ class TransactionPageValidationTests(TransactionPageFixture):
                 self.assertRaises(psycopg.errors.InvalidParameterValue),
             ):
                 self.page(administrator, **options)
+        for filter_ in ("null", "[]", '"skus"', "1"):
+            with (
+                self.subTest(filter=filter_),
+                self.assertRaises(psycopg.errors.InvalidParameterValue),
+            ):
+                self.as_user(administrator, "select public.transaction_page(%s::jsonb)", (filter_,))
 
     def test_invalid_filter_array_shapes_are_rejected(self) -> None:
         company, _ = self.owner()
@@ -90,9 +90,9 @@ class TransactionPageValidationTests(TransactionPageFixture):
         for name in TRANSACTION_ARRAY_FILTERS:
             value = (
                 company
-                if name == "p_company_ids"
+                if name == "company_ids"
                 else "Amazon.com"
-                if name == "p_marketplaces"
+                if name == "marketplaces"
                 else "SKU"
             )
             for values in ([None], [value, None], [[value]]):

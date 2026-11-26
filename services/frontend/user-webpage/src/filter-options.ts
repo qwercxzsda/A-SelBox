@@ -12,6 +12,19 @@ export interface FilterOption {
   description?: string;
 }
 
+export const FEE_APPLICABILITY_OPTIONS: FilterOption[] = [
+  { value: "applicable", label: "Applicable" },
+  { value: "not_applicable", label: "Not applicable" },
+];
+
+/** A fee-rate filter narrows only when one of its two values is chosen. */
+export function feeApplicabilityLabels(selection: readonly string[]): string[] {
+  if (selection.length !== 1) return [];
+  return FEE_APPLICABILITY_OPTIONS.filter(({ value }) => value === selection[0]).map(
+    ({ label }) => label,
+  );
+}
+
 /** Sources that can contribute company or SelBox amounts. */
 export const TRANSACTION_SOURCES = [
   "FINANCES",
@@ -45,7 +58,7 @@ export function localFilterValues(
       return TRANSACTION_SOURCES;
     case "marketplace_name":
       return marketplaces;
-    case "component_type":
+    case "amount_type":
       return transactionTypeValues(dataset, role);
     case "sku":
       return skuOptions;
@@ -54,7 +67,7 @@ export function localFilterValues(
 
 /** Menus and literal search use the same displayed labels for source and type keys. */
 export function filterOptionLabel(field: DatasetFilterField, value: string): string {
-  return field === "component_type"
+  return field === "amount_type"
     ? sourceCodeLabel(value)
     : field === "source"
       ? humanizeCode(value)
@@ -71,7 +84,7 @@ export function filterOptions(
     .sort((left, right) => left.localeCompare(right))
     .map((value) => ({
       value,
-      title: field === "component_type" ? value : undefined,
+      title: field === "amount_type" ? value : undefined,
       label: filterOptionLabel(field, value),
     }));
 }

@@ -11,7 +11,7 @@ from services.db.supabase.tests.payout_fixtures import (
     prepare_payout,
     refresh_payout_reports,
 )
-from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
+from services.db.supabase.tests.source_fixtures import SourceModelFixture, fee_period
 
 
 class AutomaticPayoutRefreshTests(SourceModelFixture):
@@ -48,9 +48,9 @@ class AutomaticPayoutRefreshTests(SourceModelFixture):
         self.assertEqual(refresh_payout_reports(self), (1, 1, 0, 0))
         self.assertEqual(
             self.connection.execute(
-                "select company_id::text,start_date,end_date from public.company_payout_reports"
+                "select company_id::text,month from public.company_payout_reports"
             ).fetchone(),
-            (inputs.company, date(2026, 6, 1), date(2026, 6, 30)),
+            (inputs.company, date(2026, 6, 1)),
         )
         self.connection.commit()
 
@@ -64,8 +64,7 @@ class AutomaticPayoutRefreshTests(SourceModelFixture):
         self.assertEqual(refresh_payout_reports(self), (4, 4, 0, 0))
         self.assertCountEqual(
             self.connection.execute(
-                "select company_id::text,start_date,company_amount "
-                "from public.company_payout_reports"
+                "select company_id::text,month,company_amount from public.company_payout_reports"
             ).fetchall(),
             [
                 (inputs.company, date(2026, 6, 1), Decimal(95)),
@@ -84,7 +83,7 @@ class AutomaticPayoutRefreshTests(SourceModelFixture):
             (2,),
         )
 
-    def test_failed_revision_retains_last_success_and_recovers_after_fee_repair(self) -> None:
+    def test_failed_refresh_retains_last_success_and_recovers_after_fee_repair(self) -> None:
         inputs = prepare_payout(self)
         self.assertEqual(refresh_payout_reports(self), (1, 1, 0, 0))
         before = self.state(inputs.company)
@@ -113,25 +112,11 @@ class AutomaticPayoutRefreshTests(SourceModelFixture):
                 (inputs.sku_identity,),
             ).fetchone()
         )[0]
-        self.call(
-            "publish_sku_terms",
-            {
-                "id": new_id(),
-                "sku_id": inputs.sku_identity,
-                "sku": "SKU",
-                "company_id": other,
-                "expected_current_version_id": current,
-                "change_reason": "Transfer ownership",
-                "periods": [
-                    {
-                        "id": new_id(),
-                        "marketplace_name": "Amazon.com",
-                        "valid_from": "2026-01-01",
-                        "valid_to": None,
-                        "fee_rate_percent": "5",
-                    }
-                ],
-            },
+        self.publish_assignment(
+            inputs.sku_identity,
+            other,
+            [fee_period("2026-01-01", None, "5")],
+            expected=str(current),
         )
         self.assertEqual(refresh_payout_reports(self), (2, 2, 0, 0))
         for company, amount in ((inputs.company, Decimal(0)), (other, Decimal(95))):

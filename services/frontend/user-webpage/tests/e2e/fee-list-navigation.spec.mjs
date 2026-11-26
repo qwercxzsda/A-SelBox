@@ -14,8 +14,8 @@ for (const [role, width] of [
       role,
       Array.from({ length: 30 }, (_, index) =>
         item(index === 0 ? "S1" : `Z-SKU-${String(index + 1).padStart(3, "0")}`, {
-          sku_id: version(index + 1),
-          terms_version_id: version(index + 101),
+          key_id: version(index + 1),
+          assignment_version_id: version(index + 101),
         }),
       ),
     );

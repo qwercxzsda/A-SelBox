@@ -18,8 +18,7 @@ async function setupHistory(page) {
   fixture.payoutRows = Array.from({ length: 51 }, (_, index) => ({
     id: `0198b50b-701a-7000-8001-${String(index + 1).padStart(12, "0")}`,
     company_id: COMPANY,
-    start_date: "2026-06-01",
-    end_date: "2026-06-30",
+    month: "2026-06-01",
     currency: "USD",
     created_at: new Date(Date.UTC(2026, 8, 27, 0, 0, 51 - index)).toISOString(),
     source_amount: String(1000 + index),

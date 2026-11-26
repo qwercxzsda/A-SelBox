@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
-import type { TransactionTypeTotal } from "./api/types";
-import { DetailDrawer } from "./DetailDrawer";
-import { SummaryFilters, type SummaryFilter } from "./SummaryFilters";
-import { AmountBreakdown, type RecordSelection } from "./AmountBreakdown";
-import type { TypeGroupId } from "./transaction-type-families";
+import type { TransactionTypeTotal } from "./api/types.ts";
+import { DetailDrawer } from "./DetailDrawer.tsx";
+import { SummaryFilters, type SummaryFilter } from "./SummaryFilters.tsx";
+import { AmountBreakdown, type RecordSelection } from "./AmountBreakdown.tsx";
+import type { TypeGroupId } from "./transaction-type-families.ts";
 
 export function TypeBreakdown({
   opened,
@@ -15,7 +15,7 @@ export function TypeBreakdown({
   loading,
   error,
   onRetry,
-  appliedFilters = [],
+  appliedFilters,
   renderRecords,
   stateKey,
   focusedGroup,
@@ -29,7 +29,7 @@ export function TypeBreakdown({
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-  appliedFilters?: SummaryFilter[];
+  appliedFilters: SummaryFilter[];
   renderRecords: (selection: RecordSelection) => ReactNode;
   stateKey: string;
   focusedGroup?: TypeGroupId;

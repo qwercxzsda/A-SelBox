@@ -4,51 +4,29 @@ from decimal import Decimal
 
 import psycopg
 
-from services.db.supabase.tests.payout_fixtures import payout_snapshot, report_records
-from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
+from services.db.supabase.tests.payout_fixtures import (
+    payout_snapshot,
+    publish_scope,
+    report_records,
+)
+from services.db.supabase.tests.source_fixtures import (
+    SourceModelFixture,
+    visible,
+)
 
 
 class CompanyPayoutReportTests(SourceModelFixture):
-    def report(self, company: str, **scope: object) -> str:
-        return self.call(
-            "publish_company_payout_report",
-            {
-                "id": new_id(),
-                "company_id": company,
-                "marketplace_name": "Amazon.com",
-                "currency": "USD",
-                "start_date": "2026-06-01",
-                "end_date": "2026-06-30",
-                "change_reason": "Save exact source and terms inputs",
-                **scope,
-            },
-        )
+    def report(self, company: str, marketplace_name: str = "Amazon.com") -> str:
+        return publish_scope(self, company, marketplace_name=marketplace_name)
 
     def reassign(self, identity: str, company: str | None) -> str:
-        row = self.connection.execute(
-            "select native_id,current_version_id from public.assignment_keys where id=%s",
-            (identity,),
-        ).fetchone()
-        if row is None:
-            raise AssertionError("Expected SKU identity.")
-        return self.call(
-            "publish_sku_terms",
-            {
-                "id": new_id(),
-                "sku_id": identity,
-                "sku": row[0],
-                "company_id": company,
-                "expected_current_version_id": str(row[1]),
-                "change_reason": "Change current ownership",
-                "periods": [],
-            },
-        )
+        return self.publish_assignment(identity, company, [])
 
-    def test_manifest_retains_other_company_terms_used_to_exclude_rows(self) -> None:
+    def test_pins_retain_other_company_assignments_used_to_exclude_rows(self) -> None:
         company, identity = self.owner()
         _, other_identity = self.owner("OTHER")
-        own_terms = self.fee(identity, [("2026-01-01", None, "5")])
-        other_terms = self.fee(other_identity, [("2026-01-01", None, "10")])
+        own_version = self.fee(identity, [("2026-01-01", None, "5")])
+        other_version = self.fee(other_identity, [("2026-01-01", None, "10")])
         self.finances([self.transaction("100"), self.transaction("200", 4, sku="OTHER")])
         report = self.report(company)
         self.assertEqual(
@@ -59,7 +37,7 @@ class CompanyPayoutReportTests(SourceModelFixture):
                     (report,),
                 ).fetchall()
             ),
-            {(own_terms,), (other_terms,)},
+            {(own_version,), (other_version,)},
         )
         before = payout_snapshot(self, report)
         self.reassign(other_identity, company)
@@ -110,7 +88,7 @@ class CompanyPayoutReportTests(SourceModelFixture):
         self.assertEqual(self.as_user(new_user, "select * from public.company_payout_reports"), [])
         with self.assertRaises(psycopg.errors.InsufficientPrivilege):
             report_records(self, report, user=new_user)
-        self.assertEqual(self.as_user(old_user, "select id from private.finances_amounts"), [])
+        self.assertEqual(self.as_user(old_user, visible("select 1 from {visible}")), [])
         self.assertEqual(self.as_user(old_user, "select id from public.assignment_versions"), [])
         self.connection.execute(
             "delete from public.app_accounts where user_id=%s", (administrator,)
@@ -131,17 +109,8 @@ class CompanyPayoutReportTests(SourceModelFixture):
             self.report(company)
         self.reassign(identity, company)
         self.fee(identity, [("2026-01-01", None, "0")])
-        for scope in (
-            {"preprocess_version": "another-version"},
-            {"finances_version_ids": [new_id()]},
-            {"marketplace_name": "Unsupported marketplace"},
-        ):
-            with (
-                self.subTest(scope=scope),
-                self.assertRaises(psycopg.errors.CheckViolation),
-                self.connection.transaction(),
-            ):
-                self.report(company, **scope)
+        with self.assertRaises(psycopg.errors.CheckViolation), self.connection.transaction():
+            self.report(company, "Unsupported marketplace")
         self.assertEqual(
             self.connection.execute(
                 "select count(*) from public.company_payout_reports"
@@ -163,7 +132,7 @@ class CompanyPayoutReportTests(SourceModelFixture):
         self.fee(identity, [("2026-01-01", "2026-06-15", "5"), ("2026-06-15", None, "7")])
         self.finances(
             [
-                self.transaction("100", activity_date="2026-06-14"),
+                self.transaction("100", posted_date="2026-06-14"),
                 self.transaction("-100", 4, kind="Refund"),
             ]
         )

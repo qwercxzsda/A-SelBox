@@ -1,7 +1,5 @@
 """Reuse the latest exact payout inputs, never just an equal monetary result."""
 
-import psycopg
-
 from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.payout_fixtures import (
     generate_payout_reports,
@@ -43,7 +41,7 @@ class PayoutIdempotencyTests(SourceModelFixture):
         self.assert_report_count(1)
         self.connection.execute("set constraints all immediate")
 
-    def test_used_terms_revision_matters_even_when_rate_and_totals_are_identical(self) -> None:
+    def test_used_assignment_version_matters_even_when_rate_and_totals_are_identical(self) -> None:
         inputs = prepare_payout(self)
         first = generate_payout_reports(self, inputs.company)[0][0]
         before = payout_snapshot(self, first)
@@ -54,7 +52,7 @@ class PayoutIdempotencyTests(SourceModelFixture):
         self.assertEqual(self.report_totals(first), self.report_totals(second))
         self.assertEqual(payout_snapshot(self, first), before)
 
-    def test_unused_sku_terms_do_not_change_a_snapshot(self) -> None:
+    def test_unused_sku_assignments_do_not_change_a_snapshot(self) -> None:
         inputs = prepare_payout(self)
         first = generate_payout_reports(self, inputs.company)[0][0]
         before = payout_snapshot(self, first)
@@ -64,7 +62,7 @@ class PayoutIdempotencyTests(SourceModelFixture):
         self.assertEqual(payout_snapshot(self, first), before)
         self.assert_report_count(1)
 
-    def test_other_company_terms_used_for_exclusion_are_part_of_the_snapshot(self) -> None:
+    def test_other_company_assignments_used_for_exclusion_are_part_of_the_snapshot(self) -> None:
         inputs = prepare_payout(self)
         _, other = self.owner("OTHER")
         self.finances(
@@ -78,38 +76,16 @@ class PayoutIdempotencyTests(SourceModelFixture):
         self.assertNotEqual(first, second)
         self.assertEqual(self.report_totals(first), self.report_totals(second))
 
-    def test_trusted_publication_reuses_snapshot_without_rewriting_audit_reason(self) -> None:
+    def test_trusted_publication_reuses_the_report_of_unchanged_versions(self) -> None:
         inputs = prepare_payout(self)
         first = publish_payout(self, inputs)
         before = payout_snapshot(self, first)
-        self.assertEqual(
-            publish_payout(self, inputs, change_reason="Changed explanation"),
-            first,
-        )
+        self.assertEqual(publish_payout(self, inputs), first)
         self.assertEqual(payout_snapshot(self, first), before)
         self.assert_report_count(1)
         self.connection.execute("set constraints all immediate")
 
-    def test_publication_rejects_fields_outside_its_declared_scope(self) -> None:
-        inputs = prepare_payout(self)
-        extra_fields: tuple[dict[str, object], ...] = (
-            {"unknown": True},
-            {"component_count": 0},
-            {"captured_seller_namespaces": []},
-        )
-        for extra in extra_fields:
-            with (
-                self.subTest(extra=extra),
-                self.assertRaisesRegex(psycopg.errors.CheckViolation, "publication scope"),
-                self.connection.transaction(),
-            ):
-                publish_payout(self, inputs, **extra)
-        self.assert_report_count(0)
-        publish_payout(self, inputs)
-        self.assert_report_count(1)
-        self.connection.execute("set constraints all immediate")
-
-    def test_new_equal_capture_reuses_the_same_revision_report(self) -> None:
+    def test_new_equal_capture_reuses_the_same_report(self) -> None:
         inputs = prepare_payout(self)
         first = publish_payout(self, inputs)
         self.finances([self.transaction("100")])

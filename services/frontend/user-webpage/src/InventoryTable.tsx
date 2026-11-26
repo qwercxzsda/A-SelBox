@@ -1,29 +1,41 @@
 import type { ReactNode } from "react";
 import { Group, Table } from "@mantine/core";
-import type { InventoryRow } from "./api/inventory";
-import type { InventorySortColumn } from "./inventory-view";
-import { ColumnMenu } from "./ColumnMenu";
-import { SkuTransactionLink } from "./SkuTransactionLink";
-import type { InventoryViewState } from "./workspace-view-state";
+import type { InventoryRow } from "./api/inventory.ts";
+import { inventoryRowId, type InventorySortColumn } from "./inventory-view.ts";
+import { ColumnMenu } from "./ColumnMenu.tsx";
+import type { ColumnMenuSort } from "./ColumnMenuFooter.tsx";
+import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
+import type { InventoryViewState } from "./workspace-view-state.ts";
 import {
   inventoryFilterOptions,
   INVENTORY_HEALTH_VALUES,
   INVENTORY_RECOMMENDATION_VALUES,
-} from "./inventory-options";
-
-import { INVENTORY_METRICS } from "./inventory-metrics";
+} from "./inventory-options.ts";
+import { INVENTORY_METRICS } from "./inventory-metrics.ts";
 import {
   InventoryMetrics,
   InventoryHealthLabel,
   InventoryRecommendationLabel,
-} from "./InventoryMetrics";
-import { inventoryRowId } from "./inventory-row";
-import { inspectableRowProps } from "./inspectable-row";
-import { InventorySourceDate } from "./InventorySourceDate";
-import { TableFrame } from "./TableFrame";
-import { HelpPopover } from "./HelpPopover";
-import type { FilterOption } from "./filter-options";
-import { companyLabel } from "./view-model";
+} from "./InventoryMetrics.tsx";
+import { inspectableRowProps } from "./inspectable-row.ts";
+import { InventorySourceDate } from "./InventorySourceDate.tsx";
+import { TableFrame } from "./TableFrame.tsx";
+import { HelpPopover } from "./HelpPopover.tsx";
+import type { FilterOption } from "./filter-options.ts";
+import { companyMenu } from "./selection-filters.ts";
+import { companyLabel } from "./view-model.ts";
+
+type SortLabels = Pick<ColumnMenuSort, "ascendingLabel" | "descendingLabel">;
+const BY_URGENCY: SortLabels = {
+  ascendingLabel: "Least urgent first",
+  descendingLabel: "Most urgent first",
+};
+const SORT_LABELS: Record<InventorySortColumn, SortLabels> = {
+  sku: { ascendingLabel: "A to Z", descendingLabel: "Z to A" },
+  sales_amount_90d: { ascendingLabel: "Lowest first", descendingLabel: "Highest first" },
+  health_status: BY_URGENCY,
+  recommended_action: BY_URGENCY,
+};
 
 const OVERVIEW = INVENTORY_METRICS.overview.filter(
   ([key]) => key === "available_quantity" || key === "inbound_quantity",
@@ -41,8 +53,7 @@ export function InventoryTable({
   onChange,
   skus,
   administrator,
-  companyNames,
-  companyOptions,
+  companies,
   marketplaceOptions,
   onSelect,
   onShowTransactions,
@@ -55,48 +66,29 @@ export function InventoryTable({
   onChange: (patch: Partial<InventoryViewState>) => void;
   skus: string[];
   administrator: boolean;
-  companyNames: Map<string, string>;
-  companyOptions: FilterOption[];
+  companies: Map<string, string>;
   marketplaceOptions: FilterOption[];
   onSelect: (id: string) => void;
   onShowTransactions: (sku: string) => void;
   now: number;
 }) {
-  const sort = (column: InventorySortColumn) => ({
-    direction: viewState.sortColumn === column ? viewState.sortDirection : (false as const),
-    onChange: (sortDirection: "asc" | "desc") => {
+  const sort = (column: InventorySortColumn): ColumnMenuSort => ({
+    direction: viewState.sortColumn === column ? viewState.sortDirection : false,
+    onChange: (sortDirection) => {
       onChange({ sortColumn: column, sortDirection });
     },
-    ascendingLabel:
-      column === "sku"
-        ? "A to Z"
-        : column === "sales_amount_90d"
-          ? "Lowest first"
-          : "Least urgent first",
-    descendingLabel:
-      column === "sku"
-        ? "Z to A"
-        : column === "sales_amount_90d"
-          ? "Highest first"
-          : "Most urgent first",
+    ...SORT_LABELS[column],
   });
   const selection = (
     field: "skus" | "healthStatuses" | "recommendations",
+    column: "sku" | "health_status" | "recommended_action",
     values: (string | null)[],
   ) => ({
     kind: "selection" as const,
     value: viewState[field].map((value) => JSON.stringify(value)),
-    options: inventoryFilterOptions(
-      values,
-      viewState[field],
-      field === "recommendations"
-        ? "recommended_action"
-        : field === "healthStatuses"
-          ? "health_status"
-          : "sku",
-    ),
-    onChange: (values: string[]) => {
-      onChange({ [field]: values.map((value) => JSON.parse(value) as string | null) });
+    options: inventoryFilterOptions(values, viewState[field], column),
+    onChange: (selected: string[]) => {
+      onChange({ [field]: selected.map((value) => JSON.parse(value) as string | null) });
     },
   });
   const ariaSort = (column: InventorySortColumn) =>
@@ -109,7 +101,6 @@ export function InventoryTable({
     <TableFrame
       label="Inventory items"
       className="inventory-table-card"
-      scrollClassName="inventory-scroll"
       appliedFilters={appliedFilters}
     >
       <Table
@@ -121,7 +112,7 @@ export function InventoryTable({
         <Table.Thead>
           <Table.Tr>
             <Table.Th scope="col" data-column="sku" aria-sort={ariaSort("sku")}>
-              <ColumnMenu label="SKU" sort={sort("sku")} filter={selection("skus", skus)} />
+              <ColumnMenu label="SKU" sort={sort("sku")} filter={selection("skus", "sku", skus)} />
             </Table.Th>
             {administrator ? (
               <Table.Th scope="col" data-column="company">
@@ -129,13 +120,9 @@ export function InventoryTable({
                   label="Company"
                   filter={{
                     kind: "selection",
-                    value: viewState.companyIds.map((id) => JSON.stringify(id)),
-                    options: companyOptions,
-                    onChange: (values) => {
-                      onChange({
-                        companyIds: values.map((value) => JSON.parse(value) as string | null),
-                      });
-                    },
+                    ...companyMenu(viewState.companyIds, companies, (companyIds) => {
+                      onChange({ companyIds });
+                    }),
                   }}
                 />
               </Table.Th>
@@ -169,14 +156,18 @@ export function InventoryTable({
               <ColumnMenu
                 label="Inventory health status"
                 sort={sort("health_status")}
-                filter={selection("healthStatuses", INVENTORY_HEALTH_VALUES)}
+                filter={selection("healthStatuses", "health_status", INVENTORY_HEALTH_VALUES)}
               />
             </Table.Th>
             <Table.Th scope="col" aria-sort={ariaSort("recommended_action")}>
               <ColumnMenu
                 label="Recommendation"
                 sort={sort("recommended_action")}
-                filter={selection("recommendations", INVENTORY_RECOMMENDATION_VALUES)}
+                filter={selection(
+                  "recommendations",
+                  "recommended_action",
+                  INVENTORY_RECOMMENDATION_VALUES,
+                )}
               />
             </Table.Th>
           </Table.Tr>
@@ -204,9 +195,7 @@ export function InventoryTable({
                 />
               </Table.Td>
               {administrator ? (
-                <Table.Td data-column="company">
-                  {companyLabel(row.company_id, companyNames)}
-                </Table.Td>
+                <Table.Td data-column="company">{companyLabel(row.company_id, companies)}</Table.Td>
               ) : null}
               <Table.Td data-column="marketplace">{row.marketplace_name}</Table.Td>
               <Table.Td>

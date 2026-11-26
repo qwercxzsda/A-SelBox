@@ -1,4 +1,4 @@
-"""Successful acquisition publication and offline manifest retrieval."""
+"""Save one successful inventory acquisition and load it for offline preprocessing."""
 
 from collections.abc import Mapping
 from typing import cast
@@ -81,18 +81,10 @@ def persist_inventory_acquisition(
 def load_inventory_acquisition(
     database: DatabaseConnection, acquisition_id: str | UUID
 ) -> InventoryAcquisition:
-    return inventory_from_payload(_load(database, acquisition_id))
-
-
-def _load(
-    database: DatabaseConnection,
-    acquisition_id: str | UUID,
-) -> Mapping[str, object]:
     identifier = normalize_uuid(acquisition_id, "acquisition_id")
-    statement = "SELECT * FROM private.inventory_acquisitions WHERE id = %s"
     with database.connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
-        cursor.execute(statement, (identifier,))
+        cursor.execute("SELECT * FROM private.inventory_acquisitions WHERE id = %s", (identifier,))
         row = cursor.fetchone()
     if row is None:
         raise LookupError("A completed saved acquisition is required for offline preprocessing.")
-    return cast(Mapping[str, object], row)
+    return inventory_from_payload(cast(Mapping[str, object], row))

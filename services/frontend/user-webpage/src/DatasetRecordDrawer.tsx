@@ -1,9 +1,9 @@
-import type { CanonicalRow, TableDatasetKey } from "./api";
-import type { Identity } from "./auth-session";
-import { CompanyMembership } from "./CompanyMembership";
-import { isRawReport } from "./raw-data-view";
-import { RawRecordDrawer } from "./RawRecordDrawer";
-import { RowDetail } from "./RowDetail";
+import type { CanonicalRow, TableDatasetKey } from "./api/types.ts";
+import type { Identity } from "./auth-session.ts";
+import { CompanyMembership } from "./CompanyMembership.tsx";
+import { isRawReport } from "./raw-data-view.ts";
+import { RawRecordDrawer } from "./RawRecordDrawer.tsx";
+import { RowDetail } from "./RowDetail.tsx";
 
 /** The drawer a selected list row opens: membership editing, an Amazon report row, or a record. */
 export function DatasetRecordDrawer({

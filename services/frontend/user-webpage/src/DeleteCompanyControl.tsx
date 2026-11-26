@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Group, Paper, Stack, Text } from "@mantine/core";
-import { AlertTable } from "./AlertTable";
-import { ApiError, CompanyDeletionBlockedError, type Company } from "./api";
-import type { CompanyDeletionReason } from "./api/company-errors";
-import { useCompanyDirectory } from "./company-directory-context";
-import { useMountedRef } from "./use-mounted-ref";
-import { useActionFeedbackFocus } from "./use-action-feedback-focus";
-import { ErrorAlert } from "./ErrorAlert";
-import { saveError, saveErrorText, type SaveError } from "./save-error";
+import { AlertTable } from "./AlertTable.tsx";
+import { ApiError } from "./api/transport.ts";
+import { CompanyDeletionBlockedError, type CompanyDeletionReason } from "./api/rpc-errors.ts";
+import type { Company } from "./api/types.ts";
+import { useCompanyDirectory } from "./company-directory-context.ts";
+import { useActionFeedbackFocus } from "./use-action-feedback-focus.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { saveError, saveErrorText, type SaveError } from "./save-error.ts";
 
 const REASON_LABELS: Record<CompanyDeletionReason["code"], string> = {
   members: "Members",
   assigned_skus: "Assigned SKUs",
-  terms_versions: "Fee versions (including history)",
+  assignment_versions: "Assignment versions (including history)",
   payout_reports: "Payout reports",
   payout_refreshes: "Payout refreshes",
   other_records: "Other linked records",
@@ -62,7 +62,6 @@ export function DeleteCompanyControl({
   );
   const trigger = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
-  const mounted = useMountedRef();
   const pending = useRef(false);
   useEffect(() => {
     if (confirming) cancel.current?.focus();
@@ -78,8 +77,7 @@ export function DeleteCompanyControl({
       // The details may already be closed; announce from the surviving list.
       onDeleted(company, result.deleted);
     } catch (error) {
-      if (mounted.current)
-        setProblem(error instanceof CompanyDeletionBlockedError ? error : deletionError(error));
+      setProblem(error instanceof CompanyDeletionBlockedError ? error : deletionError(error));
     } finally {
       pending.current = false;
     }

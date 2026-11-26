@@ -4,9 +4,8 @@ import {
   type ReviewReason,
   type SelboxGroup,
 } from "./api/financial-review.ts";
-import { isJsonObject } from "./api/validation.ts";
+import { isJsonObject, isMarketplace } from "./api/validation.ts";
 import type { ReviewMonth } from "./financial-review-model.ts";
-import { isMarketplace } from "./api/marketplaces.ts";
 
 /** Amazon Finances reaches back two years; the earliest retrievable activity is from 2024. */
 export const FIRST_REVIEW_YEAR = 2024;

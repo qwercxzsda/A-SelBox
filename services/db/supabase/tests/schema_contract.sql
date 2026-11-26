@@ -1,9 +1,40 @@
 -- Schema checks complement the publication, RLS and archive integration tests.
 do $$
 begin
-    if enum_range(null::public.app_access_role)::text[] is distinct from
-        array['administrator','member','unassigned'] then
+    if (select array_agg(name[1] order by name[1]) from pg_constraint c
+        cross join lateral regexp_matches(pg_get_constraintdef(c.oid), '''([a-z]+)''', 'g') name
+        where c.contypid = 'public.access_role'::regtype
+    ) is distinct from array['administrator','member','unassigned'] then
         raise exception 'Application roles must use the canonical access names';
+    end if;
+    if exists (
+        select 1 from pg_type t join pg_namespace n on n.oid = t.typnamespace
+        where n.nspname in ('public','private') and t.typtype = 'e'
+    ) then raise exception 'Closed vocabularies must be text domains, not enum types'; end if;
+    -- Version 7, an RFC variant, and no constant digit among the 62 random bits: every hex
+    -- position after the variant takes many values, and the variant digit takes more than one.
+    if exists (
+        with generated as (
+            select replace(private.uuid7()::text, '-', '') as hex from generate_series(1, 2000)
+        )
+        select 1 from generated
+        cross join (select 13 union all select generate_series(17, 32)) as positions(position)
+        group by position
+        having case position
+            when 13 then count(distinct substr(hex, position, 1)) <> 1 or min(substr(hex, 13, 1)) <> '7'
+            when 17 then count(distinct substr(hex, position, 1)) < 2
+                or bool_or(substr(hex, 17, 1) not in ('8', '9', 'a', 'b'))
+            else count(distinct substr(hex, position, 1)) < 8
+        end
+    ) or exists (
+        select 1 from generate_series(1, 100) where private.uuid7()::public.local_uuid is null
+    ) then
+        raise exception 'private.uuid7() must be a version 7 UUID with 62 random bits';
+    end if;
+    if to_regclass('private.currencies') is not null
+        or private.currency_decimals('JPY') <> 0 or private.currency_decimals('USD') <> 2
+        or private.currency_decimals('XXX') is not null then
+        raise exception 'Currencies are constants of one immutable function';
     end if;
     if (select array_agg(conrelid::regclass::text order by conrelid::regclass::text)
         from pg_constraint where contype = 'f' and confrelid = 'public.companies'::regclass
@@ -48,18 +79,18 @@ begin
            or has_function_privilege('anon', api.signature, 'EXECUTE')
     ) or exists (
         select 1 from unnest(array[
-            'private.read_financial_review_months(text,integer)',
-            'private.read_financial_outcome_page(text,date,text,text,text,integer,bigint)'
+            'private.financial_review_months(text,integer)',
+            'private.financial_outcome_page(text,date,text,text,text,integer,bigint)'
         ]) as reader(signature)
         left join pg_proc p on p.oid = to_regprocedure(reader.signature)
         where not coalesce(p.prosecdef, false)
-           or pg_get_functiondef(p.oid) not like '%private.is_administrator()%'
+           or pg_get_functiondef(p.oid) not like '%private.require_administrator()%'
     ) or has_function_privilege('authenticated', 'private.monthly_outcomes(date,date,text)', 'EXECUTE') then
         raise exception 'Financial review must be read through its administrator-gated RPCs';
     end if;
     if pg_get_functiondef(
-        'private.read_financial_outcome_page(text,date,text,text,text,integer,bigint)'::regprocedure
-    ) not like '%private.difference_reasons()%private.selbox_group%' then
+        'private.financial_outcome_page(text,date,text,text,text,integer,bigint)'::regprocedure
+    ) not like '%private.difference_reason%private.selbox_group%' then
         raise exception 'Financial review pages must reject reason and group codes the database does not define';
     end if;
     if (select count(*) from information_schema.columns
@@ -86,8 +117,10 @@ begin
         or has_table_privilege('authenticated','public.assignment_keys','INSERT,UPDATE,DELETE')
         or has_table_privilege('authenticated','public.companies','INSERT,UPDATE,DELETE')
         or has_table_privilege('authenticated','public.assignment_versions','INSERT,UPDATE,DELETE')
-        or has_function_privilege('authenticated','private.publish_sku_terms(jsonb)','EXECUTE')
-        or has_function_privilege('authenticated','private.publish_company_payout_report(jsonb)','EXECUTE')
+        or has_function_privilege('authenticated',
+            'private.write_assignment_version(text,text,text,text,uuid,uuid,text,text,jsonb)','EXECUTE')
+        or has_function_privilege('authenticated',
+            'private.publish_company_payout_report(uuid,date,text,text)','EXECUTE')
         or has_function_privilege('authenticated','private.generate_company_payout_reports(uuid,date)','EXECUTE')
         or has_function_privilege('authenticated','private.refresh_company_payout_reports(integer)','EXECUTE')
         or has_table_privilege('authenticated','private.payout_report_refresh_state','SELECT')
@@ -130,6 +163,68 @@ begin
            or pg_get_viewdef(c.oid) not like '%private.is_administrator()%'
     ) then
         raise exception 'Raw data views must be administrator-gated reads for signed-in accounts only';
+    end if;
+    -- An inlined SQL function gives its text result the collation of its arguments. The
+    -- document key takes "C" from the route vocabulary, so both callers name the database's
+    -- collation; otherwise the index on source_units.unit_key cannot serve the comparison.
+    if exists (
+        select 1 from unnest(array[
+            'private.reference_rows(uuid[],date,date,text,text[])',
+            'private.publish_company_payout_report(uuid,date,text,text)'
+        ]) as caller(signature)
+        where pg_get_functiondef(to_regprocedure(caller.signature))
+            !~ 'private\.document_unit_key\([^)]*\)\s+collate "default"'
+    ) then
+        raise exception 'The document unit key must be compared under the default collation';
+    end if;
+    -- A signed-in caller reaches a private function only as the definer implementation of a
+    -- public entry point of the same name, or as one of the helpers that policies, invoker
+    -- views and invoker functions evaluate.
+    if exists (
+        select 1 from pg_proc p
+        where p.pronamespace = 'private'::regnamespace
+          and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+          and not exists (
+              select 1 from pg_proc entry
+              where entry.pronamespace = 'public'::regnamespace and entry.proname = p.proname
+          )
+          and p.proname <> all(array[
+              'is_administrator', 'caller_company_id', 'require_administrator',
+              'require_account', 'current_owned_assignments',
+              'latest_inventory_capture_references', 'validate_page_bounds',
+              'validate_selection', 'within_utc_days', 'utc_text',
+              'jsonb_text_values', 'unit_row_table', 'workspace_areas', 'known_skus',
+              'transaction_filter', 'matches_transaction', 'filtered_finances_amounts'
+          ])
+    ) or exists (
+        select 1 from pg_proc p
+        where p.pronamespace in ('private'::regnamespace, 'public'::regnamespace)
+          and (has_function_privilege('anon', p.oid, 'EXECUTE')
+              or has_function_privilege('service_role', p.oid, 'EXECUTE'))
+    ) then
+        raise exception 'Private functions are reachable only behind an entry point of their name';
+    end if;
+    if to_regclass('public.live_company_components') is not null
+        or to_regclass('public.finances_amount_records') is not null
+        or has_table_privilege('authenticated', 'private.reference_records', 'SELECT')
+        or has_table_privilege('authenticated', 'private.inventory_acquisitions', 'SELECT')
+        or has_table_privilege('authenticated', 'private.inventory_daily_captures', 'SELECT')
+        or has_table_privilege('authenticated', 'private.reference_money', 'SELECT') then
+        raise exception 'Views and tables that no caller reads must not be part of the API';
+    end if;
+    -- The scheduler's procedure commits after each company month. PostgreSQL allows that only
+    -- without a SET clause and with invoker rights, so it is the one routine without
+    -- search_path = ''; it must stay out of reach of the API roles.
+    if not exists (
+        select 1 from pg_proc p
+        where p.oid = to_regprocedure('private.run_company_payout_refresh(integer)')
+          and p.prokind = 'p' and p.proconfig is null and not p.prosecdef
+    ) or exists (
+        select 1 from unnest(array['public','anon','authenticated','service_role']) as api(role)
+        where has_function_privilege(
+            api.role, 'private.run_company_payout_refresh(integer)', 'EXECUTE')
+    ) then
+        raise exception 'The payout scheduler must be a private procedure that can commit';
     end if;
 end;
 $$;

@@ -1,7 +1,7 @@
 import { Button, Group, Modal } from "@mantine/core";
-import type { Company } from "./api";
-import { CompanyCreateForm } from "./CompanyCreateForm";
-import { useCompanyDirectory } from "./company-directory-context";
+import type { Company } from "./api/types.ts";
+import { CompanyCreateForm } from "./CompanyCreateForm.tsx";
+import { useCompanyDirectory } from "./company-directory-context.ts";
 
 /** Add company stays open after a save so several companies can be added in a row. */
 export function CompanyCreateModal({

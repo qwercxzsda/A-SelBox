@@ -17,7 +17,7 @@ function seedPeriods(fixture) {
 }
 
 const hasDate = (params, bound) =>
-  params.getAll("activity_at").some((value) => value.startsWith(`${bound}T`));
+  params.getAll("posted_at").some((value) => value.startsWith(`${bound}T`));
 
 test("date discovery gates automatic totals while an explicit selected range loads independently", async ({
   page,
@@ -48,8 +48,10 @@ test("date discovery gates automatic totals while an explicit selected range loa
   await expect(amount(selected, "Reported amount")).toHaveText("5.00 USD");
   expect(fixture.aggregateRequests).toHaveLength(1);
   expect(fixture.aggregateRequests[0].args).toMatchObject({
-    p_date_from: "2026-01-10",
-    p_date_to: "2026-01-10",
+    p_filter: {
+      date_from: "2026-01-10",
+      date_to: "2026-01-10",
+    },
   });
   release.resolve();
 
@@ -57,7 +59,7 @@ test("date discovery gates automatic totals while an explicit selected range loa
 
   await expect(amount(month, "Reported amount")).toHaveText("10.00 USD");
   const bounds = fixture.aggregateRequests.map(
-    ({ args }) => `${args.p_date_from},${args.p_date_to}`,
+    ({ args }) => `${args.p_filter.date_from},${args.p_filter.date_to}`,
   );
   expect(new Set(bounds)).toEqual(
     new Set(["2026-01-10,2026-01-10", "2026-03-15,2026-03-15", "2026-02-01,2026-02-28"]),
@@ -119,7 +121,7 @@ test("an uncached selected range hides old totals and a late response cannot rep
   const olderSettled = waitForRequestSettled(page, (request) => {
     if (new URL(request.url()).pathname !== "/rest/v1/rpc/transaction_totals") return false;
     const args = request.postDataJSON();
-    return args.p_group_by_type === false && args.p_date_from === "2026-01-11";
+    return args.p_group_by_type === false && args.p_filter.date_from === "2026-01-11";
   });
   await applyDates(page, "2026-01-11", "2026-01-11");
   await started.promise;
@@ -188,7 +190,10 @@ test("refreshing the latest date to month end updates the day and keeps the prev
 
   await expect(amount(month, "Reported amount")).toHaveText("10.00 USD");
   expect(fixture.latestRequests.length).toBeGreaterThan(discoveries);
-  const requests = fixture.aggregateRequests.map(({ args }) => [args.p_date_from, args.p_date_to]);
+  const requests = fixture.aggregateRequests.map(({ args }) => [
+    args.p_filter.date_from,
+    args.p_filter.date_to,
+  ]);
   expect(requests).toContainEqual(["2026-03-30", "2026-03-30"]);
   expect(requests).toContainEqual(["2026-02-01", "2026-02-28"]);
   expect(requests).not.toContainEqual(["2026-03-01", "2026-03-31"]);

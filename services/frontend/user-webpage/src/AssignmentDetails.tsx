@@ -1,21 +1,21 @@
 import { useEffect, type RefObject } from "react";
 import { Alert, Stack, Text } from "@mantine/core";
-import { assignmentKey, type Assignment } from "./api/assignment-types";
-import type { Identity } from "./auth-session";
-import { AdditionalDetails } from "./AdditionalDetails";
-import { regionLabel } from "./amazon-codes";
-import { AssignmentHistory } from "./AssignmentHistory";
+import { assignmentKey, type Assignment } from "./api/assignment-types.ts";
+import type { Identity } from "./auth-session.ts";
+import { AdditionalDetails } from "./AdditionalDetails.tsx";
+import { regionLabel } from "./amazon-codes.ts";
+import { AssignmentHistory } from "./AssignmentHistory.tsx";
 import {
   ASSIGNMENT_KIND_LABELS,
   ASSIGNMENT_STATUS_LABELS,
   assignmentOriginText,
   assignmentStatus,
-} from "./assignments-view";
-import { DetailFields, type DetailField } from "./DetailFields";
-import { DetailSection } from "./DetailSection";
-import { DetailTable } from "./DetailTable";
-import { SkuTransactionLink } from "./SkuTransactionLink";
-import { companyLabel } from "./view-model";
+} from "./assignments-view.ts";
+import { DetailFields, type DetailField } from "./DetailFields.tsx";
+import { DetailSection } from "./DetailSection.tsx";
+import { DetailTable } from "./DetailTable.tsx";
+import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
+import { companyLabel } from "./view-model.ts";
 
 const WARNING_TEXT = {
   NO_ASSIGNMENT: "Choose a company.",

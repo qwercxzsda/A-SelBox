@@ -1,23 +1,22 @@
-import { useEffect, useRef, useState } from "react";
-import type { CorrectableViewStateProps, InventoryViewState } from "./workspace-view-state";
-import type { Identity } from "./auth-session";
+import { companyNames } from "./view-model.ts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CorrectableViewStateProps, InventoryViewState } from "./workspace-view-state.ts";
+import type { Identity } from "./auth-session.ts";
 import marketplaces from "./generated/marketplaces.json";
-import { companyLabel } from "./view-model";
-import { loadErrorDetail } from "./load-error";
-import { InventoryTable } from "./InventoryTable";
-import { InventoryDetail } from "./InventoryDetail";
-import { inventoryRowId } from "./inventory-row";
-import { lastPageIndex, showsBottomPager } from "./pagination";
-import { WorkspaceHeader } from "./WorkspaceHeader";
-import { useInventoryData } from "./use-inventory-data";
-import { InventoryAppliedFilters } from "./InventoryAppliedFilters";
-import { InventoryEmptyState } from "./InventoryEmptyState";
-import { CLEARED_INVENTORY_FILTERS } from "./inventory-view";
-import { INVENTORY_OUT_OF_DATE_RULE } from "./inventory-coverage";
-import { ListToolbar } from "./ListToolbar";
-import { ListPageNavigation } from "./ListPageNavigation";
-import { revealSection } from "./reveal-section";
-import { ErrorAlert } from "./ErrorAlert";
+import { loadErrorDetail } from "./load-error.ts";
+import { InventoryTable } from "./InventoryTable.tsx";
+import { InventoryDetail } from "./InventoryDetail.tsx";
+import { lastPageIndex, showsBottomPager } from "./pagination.ts";
+import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
+import { useInventoryData } from "./use-inventory-data.ts";
+import { InventoryAppliedFilters } from "./InventoryAppliedFilters.tsx";
+import { EmptyState } from "./EmptyState.tsx";
+import { CLEARED_INVENTORY_FILTERS, inventoryRowId } from "./inventory-view.ts";
+import { INVENTORY_OUT_OF_DATE_RULE, inventoryEmptyMessage } from "./inventory-coverage.ts";
+import { ListToolbar } from "./ListToolbar.tsx";
+import { ListPageNavigation } from "./ListPageNavigation.tsx";
+import { revealSection } from "./reveal-section.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
 import "./Inventory.css";
 
 export function Inventory({
@@ -26,30 +25,29 @@ export function Inventory({
   onViewStateChange,
   onViewStateCorrect,
   onShowTransactions,
-  updating = false,
+  updating,
 }: CorrectableViewStateProps<InventoryViewState> & {
   identity: Identity;
   onShowTransactions: (sku: string) => void;
-  updating?: boolean;
+  updating: boolean;
 }) {
   const searchInput = useRef<HTMLInputElement>(null);
   const pageStart = useRef<HTMLDivElement>(null);
   const administrator = identity.account.access_role === "administrator";
-  const companyNames = new Map(identity.companies.map(({ id, name }) => [id, name]));
-  const companyIds = administrator ? viewState.companyIds : [];
-  const { selectedRowId, ...pageState } = viewState;
-  const {
-    query,
-    rows,
-    totalCount: itemCount,
-    denied,
-    skus,
-    captures,
-    hasItems,
-  } = useInventoryData(identity, { ...pageState, companyIds });
+  const companies = companyNames(identity.companies);
+  // Only administrators filter by company; a selection saved under another role never applies.
+  const view = useMemo(
+    () => (administrator ? viewState : { ...viewState, companyIds: [] }),
+    [administrator, viewState],
+  );
+  const { selectedRowId } = view;
+  const { query, rows, totalCount, denied, skus, captures, hasItems } = useInventoryData(
+    identity,
+    view,
+  );
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    // Age labels change without downloading inventory or waiting for a source revision.
+    // Age labels change without downloading inventory or waiting for a workspace revision.
     const timer = globalThis.setInterval(() => {
       setNow(Date.now());
     }, 60_000);
@@ -57,32 +55,31 @@ export function Inventory({
       globalThis.clearInterval(timer);
     };
   }, []);
-  const totalCount = query.data && !denied ? itemCount : null;
-  const finalPage = totalCount === null ? null : lastPageIndex(totalCount, viewState.pageSize);
+  const finalPage = totalCount === null ? null : lastPageIndex(totalCount, view.pageSize);
   const pageCount = finalPage === null ? null : finalPage + 1;
   // Corrections to the loaded data replace the history entry, so Back still leaves the link.
   useEffect(() => {
-    if (finalPage !== null && viewState.pageIndex > finalPage)
+    if (finalPage !== null && view.pageIndex > finalPage)
       onViewStateCorrect((current) => ({ ...current, pageIndex: finalPage, selectedRowId: null }));
-  }, [finalPage, viewState.pageIndex, onViewStateCorrect]);
+  }, [finalPage, view.pageIndex, onViewStateCorrect]);
   const selectedRow = rows.find((row) => inventoryRowId(row) === selectedRowId) ?? null;
   useEffect(() => {
     if (selectedRowId && !query.isFetching && (denied || (query.isSuccess && !selectedRow)))
       onViewStateCorrect((current) => ({ ...current, selectedRowId: null }));
   }, [selectedRowId, query.isFetching, query.isSuccess, denied, selectedRow, onViewStateCorrect]);
   const filtered = Boolean(
-    viewState.search ||
-    viewState.marketplaces.length ||
-    companyIds.length ||
-    viewState.skus.length ||
-    viewState.healthStatuses.length ||
-    viewState.recommendations.length,
+    view.search ||
+    view.marketplaces.length ||
+    view.companyIds.length ||
+    view.skus.length ||
+    view.healthStatuses.length ||
+    view.recommendations.length,
   );
   // One alert: the inventory read first, else the availability check behind an empty list.
   const loadError = query.isError
     ? {
         title: "Could not load inventory",
-        detail: `${loadErrorDetail(query.error)}${query.data && !denied ? " Showing previously loaded values." : ""}`,
+        detail: `${loadErrorDetail(query.error)}${totalCount === null ? "" : " Showing previously loaded values."}`,
       }
     : captures.isError && rows.length === 0
       ? { title: "Could not load inventory availability", detail: loadErrorDetail(captures.error) }
@@ -91,15 +88,15 @@ export function Inventory({
     if (query.isError) void query.refetch();
     if (captures.isError) void captures.refetch();
   }
-  const changePage = (pageIndex: number) => {
+  function changePage(pageIndex: number) {
     onViewStateChange((current) => ({ ...current, pageIndex, selectedRowId: null }));
-  };
+  }
   function showControls() {
     revealSection(pageStart.current);
   }
-  const changeFilters = (patch: Partial<InventoryViewState>) => {
+  function changeFilters(patch: Partial<InventoryViewState>) {
     onViewStateChange((current) => ({ ...current, ...patch, pageIndex: 0, selectedRowId: null }));
-  };
+  }
   function selectRow(id: string | null) {
     onViewStateChange((current) => ({ ...current, selectedRowId: id }));
   }
@@ -108,18 +105,11 @@ export function Inventory({
     onShowTransactions(sku);
   }
   const pagination = {
-    pageIndex: viewState.pageIndex,
+    pageIndex: view.pageIndex,
     pageCount,
-    canPrevious: viewState.pageIndex > 0,
-    canNext:
-      pageCount === null ? rows.length === viewState.pageSize : viewState.pageIndex + 1 < pageCount,
+    canPrevious: view.pageIndex > 0,
+    canNext: pageCount !== null && view.pageIndex + 1 < pageCount,
     isBusy: query.isPending || query.isFetching,
-    onPrevious: () => {
-      changePage(viewState.pageIndex - 1);
-    },
-    onNext: () => {
-      changePage(viewState.pageIndex + 1);
-    },
     onPageChange: changePage,
   };
   return (
@@ -164,13 +154,13 @@ export function Inventory({
         className="inventory-page-start"
         search={{
           inputRef: searchInput,
-          value: viewState.search,
+          value: view.search,
           placeholder: "SKU, marketplace, health, or recommendation",
           onChange: (search) => {
             changeFilters({ search });
           },
         }}
-        pageSize={viewState.pageSize}
+        pageSize={view.pageSize}
         onPageSizeChange={(pageSize) => {
           changeFilters({ pageSize });
         }}
@@ -183,24 +173,29 @@ export function Inventory({
       <InventoryTable
         appliedFilters={
           <InventoryAppliedFilters
-            state={{ ...viewState, companyIds }}
-            companyNames={companyNames}
+            state={view}
+            companies={companies}
             onChange={changeFilters}
             focusTarget={searchInput}
           />
         }
         emptyState={
           !query.isPending && !query.isError && captures.isSuccess && rows.length === 0 ? (
-            <InventoryEmptyState
-              captures={captures.data}
-              marketplaces={viewState.marketplaces}
-              hasItems={hasItems}
-              member={identity.account.access_role === "member"}
-              focusTarget={searchInput}
-              onReset={
+            <EmptyState
+              title={inventoryEmptyMessage({
+                captures: captures.data,
+                marketplaces: view.marketplaces,
+                hasItems,
+                member: identity.account.access_role === "member",
+              })}
+              action={
                 filtered
-                  ? () => {
-                      changeFilters({ search: "", ...CLEARED_INVENTORY_FILTERS });
+                  ? {
+                      label: "Reset search and filters",
+                      focusTarget: searchInput,
+                      onClick: () => {
+                        changeFilters({ search: "", ...CLEARED_INVENTORY_FILTERS });
+                      },
                     }
                   : undefined
               }
@@ -209,14 +204,11 @@ export function Inventory({
         }
         onShowTransactions={showTransactions}
         rows={rows}
-        viewState={viewState}
+        viewState={view}
         onChange={changeFilters}
         skus={skus}
         administrator={administrator}
-        companyNames={companyNames}
-        companyOptions={[...new Set([...companyNames.keys(), ...companyIds, null])]
-          .map((id) => ({ value: JSON.stringify(id), label: companyLabel(id, companyNames) }))
-          .sort((left, right) => left.label.localeCompare(right.label))}
+        companies={companies}
         marketplaceOptions={marketplaces.map((value) => ({
           value,
           label:
@@ -228,14 +220,14 @@ export function Inventory({
         onSelect={selectRow}
         now={now}
       />
-      {showsBottomPager(rows.length, viewState.pageIndex) ? (
+      {showsBottomPager(rows.length, view.pageIndex) ? (
         <ListPageNavigation
           labels={{
             navigation: "Inventory navigation at bottom",
             items: "inventory items",
             back: "Back to inventory filters",
           }}
-          pageIndex={viewState.pageIndex}
+          pageIndex={view.pageIndex}
           pageCount={pageCount}
           canPrevious={pagination.canPrevious}
           canNext={pagination.canNext}

@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { Button, Text } from "@mantine/core";
-import { LoadingStatus } from "./LoadingStatus";
+import { LoadingStatus } from "./LoadingStatus.tsx";
 
 /** Page rows stay usable while their independent count loads or recovers. */
 export function DatasetCountStatus({

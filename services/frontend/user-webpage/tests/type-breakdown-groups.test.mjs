@@ -7,8 +7,8 @@ function row(type, overrides = {}) {
   return {
     type,
     currency: "USD",
-    reportedAmount: "1",
-    serviceFee: "0",
+    sourceAmount: "1",
+    feeAmount: "0",
     companyAmount: "1",
     rowCount: 1,
     missingFeeCount: 0,
@@ -80,38 +80,38 @@ test("shipping and gift wrapping share Fulfillment while taxes stay in Taxes", (
 test("exact subtotals equal the overall total while preserving null and missing-fee evidence", () => {
   const rows = [
     row("PRODUCT_SALES", {
-      reportedAmount: "9007199254740993.000000000000000001",
+      sourceAmount: "9007199254740993.000000000000000001",
       companyAmount: "9007199254740993.000000000000000001",
     }),
     row("PRODUCT_REFUNDS", {
-      reportedAmount: "-9007199254740993",
+      sourceAmount: "-9007199254740993",
       companyAmount: "-9007199254740993",
     }),
     row("RESTOCKING", {
-      reportedAmount: "3.1",
-      serviceFee: null,
+      sourceAmount: "3.1",
+      feeAmount: null,
       companyAmount: null,
       rowCount: 2,
       missingFeeCount: 2,
     }),
     row("REFERRAL_FEES", {
-      reportedAmount: "-0.000000000000000002",
+      sourceAmount: "-0.000000000000000002",
       companyAmount: "-0.000000000000000002",
     }),
     row("UNKNOWN", {
-      reportedAmount: null,
-      serviceFee: null,
+      sourceAmount: null,
+      feeAmount: null,
       companyAmount: null,
       missingFeeCount: 1,
     }),
-    row("PRODUCT_SALES", { currency: "EUR", reportedAmount: "999", companyAmount: "999" }),
+    row("PRODUCT_SALES", { currency: "EUR", sourceAmount: "999", companyAmount: "999" }),
   ];
   const groups = groupTransactionTypes(rows, "USD");
   const total = totalTransactionTypes(rows, "USD");
   assert.deepEqual(total, {
     currency: "USD",
-    reportedAmount: "3.099999999999999999",
-    serviceFee: "0",
+    sourceAmount: "3.099999999999999999",
+    feeAmount: "0",
     companyAmount: "-0.000000000000000001",
     rowCount: 6,
     missingFeeCount: 3,
@@ -122,7 +122,7 @@ test("exact subtotals equal the overall total while preserving null and missing-
   );
   assert.equal(groups.find(({ id }) => id === "sales").totals.missingFeeCount, 2);
   assert.equal(groups.at(-1).totals.companyAmount, null);
-  for (const field of ["reportedAmount", "serviceFee", "companyAmount"])
+  for (const field of ["sourceAmount", "feeAmount", "companyAmount"])
     assert.equal(sumExactDecimals(groups.map((group) => group.totals[field])), total[field]);
   for (const field of ["rowCount", "missingFeeCount"])
     assert.equal(
@@ -137,8 +137,8 @@ test("an empty currency selection has no groups and no invented monetary zero", 
   assert.deepEqual(groupTransactionTypes(rows, "USD"), []);
   assert.deepEqual(totalTransactionTypes(rows, "USD"), {
     currency: "USD",
-    reportedAmount: null,
-    serviceFee: null,
+    sourceAmount: null,
+    feeAmount: null,
     companyAmount: null,
     rowCount: 0,
     missingFeeCount: 0,

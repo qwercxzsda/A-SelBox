@@ -1,3 +1,6 @@
+"""Credential scopes, their marketplaces and the named zone of each marketplace day."""
+
+import re
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -7,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from sp_api.base import Marketplaces
 
-from .scopes import AMAZON_SCOPES, validate_amazon_scope
+_MARKETPLACE_ID_PATTERN = re.compile(r"^[A-Z0-9]{8,32}$")
 
 
 def _transport_identity(marketplace: Marketplaces) -> tuple[str, str]:
@@ -50,49 +53,47 @@ class AmazonCredentialScope:
         return f"REFRESH_TOKEN_{self.name}"
 
 
-# NA/EU credentials cover multiple marketplace candidates. Far East uses the
-# separate country credentials configured below.
-_REGIONAL_CREDENTIAL_MARKETPLACES: Mapping[str, tuple[Marketplaces, ...]] = MappingProxyType(
-    {
-        "NA": (Marketplaces.US, Marketplaces.CA, Marketplaces.MX, Marketplaces.BR),
-        "EU": (
-            Marketplaces.AE,
-            Marketplaces.BE,
-            Marketplaces.DE,
-            Marketplaces.EG,
-            Marketplaces.ES,
-            Marketplaces.FR,
-            Marketplaces.GB,
-            Marketplaces.IE,
-            Marketplaces.IN,
-            Marketplaces.IT,
-            Marketplaces.NL,
-            Marketplaces.PL,
-            Marketplaces.SA,
-            Marketplaces.SE,
-            Marketplaces.TR,
-            Marketplaces.ZA,
-        ),
-    }
-)
-
+# NA/EU credentials cover multiple marketplace candidates. Far East uses separate
+# country credentials.
 CREDENTIAL_SCOPES: Mapping[str, AmazonCredentialScope] = MappingProxyType(
     {
-        "NA": AmazonCredentialScope("NA", Marketplaces.US, _REGIONAL_CREDENTIAL_MARKETPLACES["NA"]),
-        "EU": AmazonCredentialScope("EU", Marketplaces.DE, _REGIONAL_CREDENTIAL_MARKETPLACES["EU"]),
-        "JAPAN": AmazonCredentialScope("JAPAN", Marketplaces.JP, (Marketplaces.JP,)),
-        "SINGAPORE": AmazonCredentialScope(
-            "SINGAPORE",
-            Marketplaces.SG,
-            (Marketplaces.SG,),
-        ),
-        "AUSTRALIA": AmazonCredentialScope(
-            "AUSTRALIA",
-            Marketplaces.AU,
-            (Marketplaces.AU,),
-        ),
+        scope.name: scope
+        for scope in (
+            AmazonCredentialScope(
+                "NA",
+                Marketplaces.US,
+                (Marketplaces.US, Marketplaces.CA, Marketplaces.MX, Marketplaces.BR),
+            ),
+            AmazonCredentialScope(
+                "EU",
+                Marketplaces.DE,
+                (
+                    Marketplaces.AE,
+                    Marketplaces.BE,
+                    Marketplaces.DE,
+                    Marketplaces.EG,
+                    Marketplaces.ES,
+                    Marketplaces.FR,
+                    Marketplaces.GB,
+                    Marketplaces.IE,
+                    Marketplaces.IN,
+                    Marketplaces.IT,
+                    Marketplaces.NL,
+                    Marketplaces.PL,
+                    Marketplaces.SA,
+                    Marketplaces.SE,
+                    Marketplaces.TR,
+                    Marketplaces.ZA,
+                ),
+            ),
+            AmazonCredentialScope("JAPAN", Marketplaces.JP, (Marketplaces.JP,)),
+            AmazonCredentialScope("SINGAPORE", Marketplaces.SG, (Marketplaces.SG,)),
+            AmazonCredentialScope("AUSTRALIA", Marketplaces.AU, (Marketplaces.AU,)),
+        )
     }
 )
+AMAZON_SCOPES = tuple(CREDENTIAL_SCOPES)
+DEFAULT_AMAZON_SCOPE = "NA"
 
 # Financial posting dates follow marketplace-local calendar dates. Use
 # named IANA zones so daylight-saving and government rule changes come from the
@@ -128,8 +129,6 @@ _MARKETPLACE_TIME_ZONE_NAMES: Mapping[str, str] = MappingProxyType(
 
 def _validate_marketplace_registry() -> None:
     """Fail closed when the installed SDK and country registry diverge."""
-    if tuple(CREDENTIAL_SCOPES) != AMAZON_SCOPES:
-        raise RuntimeError("Amazon API routing must cover every persistence scope exactly.")
     configured_marketplaces = tuple(
         marketplace
         for scope in CREDENTIAL_SCOPES.values()
@@ -160,9 +159,26 @@ def _validate_marketplace_registry() -> None:
 _validate_marketplace_registry()
 
 
+def validate_amazon_scope(scope: str) -> str:
+    """Validate an exact named refresh-token and persistence scope."""
+    if scope not in CREDENTIAL_SCOPES:
+        raise ValueError(
+            f"Unsupported Amazon scope: {scope}. "
+            f"Expected exactly one of {', '.join(sorted(CREDENTIAL_SCOPES))}."
+        )
+    return scope
+
+
 def get_credential_scope(scope: str) -> AmazonCredentialScope:
     """Return transport and marketplace routing for a named credential scope."""
     return CREDENTIAL_SCOPES[validate_amazon_scope(scope)]
+
+
+def validate_marketplace_id(value: str) -> str:
+    """Return one canonical Amazon marketplace ID."""
+    if not _MARKETPLACE_ID_PATTERN.fullmatch(value):
+        raise ValueError(f"Invalid stable Amazon marketplace_id: {value!r}.")
+    return value
 
 
 def validate_marketplace_scope_pair(amazon_scope: str, marketplace_id: str) -> None:

@@ -1,6 +1,6 @@
-import type { CurrencyTotal } from "./api/types";
-import { formatMoney } from "./decimal";
-import { FINANCIAL_AMOUNTS, financialAmountLabel } from "./financial-amounts";
+import type { CurrencyTotal } from "./api/types.ts";
+import { formatMoney } from "./decimal.ts";
+import { FINANCIAL_AMOUNTS, financialAmountLabel } from "./financial-amounts.ts";
 
 /** Type group rows and their total expose the same amounts as the main total. */
 export function TypeBreakdownAmounts({ total, id }: { total: CurrencyTotal; id?: string }) {

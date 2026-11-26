@@ -1,18 +1,18 @@
-import type { CanonicalRow, RawReportKey } from "./api";
-import type { Identity } from "./auth-session";
-import { AdInvoiceLines } from "./AdInvoiceLines";
-import { AdditionalDetails } from "./AdditionalDetails";
-import { DetailDrawer } from "./DetailDrawer";
-import { DetailFields, type DetailField } from "./DetailFields";
-import { DetailSection } from "./DetailSection";
+import type { CanonicalRow, RawReportKey } from "./api/types.ts";
+import type { Identity } from "./auth-session.ts";
+import { AdInvoiceLines } from "./AdInvoiceLines.tsx";
+import { AdditionalDetails } from "./AdditionalDetails.tsx";
+import { DetailDrawer } from "./DetailDrawer.tsx";
+import { DetailFields, type DetailField } from "./DetailFields.tsx";
+import { DetailSection } from "./DetailSection.tsx";
 import {
   RAW_RECORD_TITLES,
   rawRecordCalculations,
   rawRecordContext,
   rawRecordFields,
   rawRecordSource,
-} from "./raw-record-fields";
-import { SkuTransactionLink } from "./SkuTransactionLink";
+} from "./raw-record-fields.ts";
+import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
 
 /**
  * One row of an Amazon report: the fields Amazon printed, what SelBox calculated from them, then

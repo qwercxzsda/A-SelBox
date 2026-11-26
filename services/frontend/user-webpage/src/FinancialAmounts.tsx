@@ -1,19 +1,17 @@
 import "./FinancialAmounts.css";
 import { Text, type MantineSpacing } from "@mantine/core";
-import type { CurrencyTotal } from "./api";
-import { formatMoney } from "./decimal";
+import type { CurrencyTotal } from "./api/types.ts";
+import { formatMoney } from "./decimal.ts";
 
-import { FINANCIAL_AMOUNTS, financialAmountLabel, missingFeeRateCount } from "./financial-amounts";
+import {
+  FINANCIAL_AMOUNTS,
+  financialAmountLabel,
+  missingFeeRateCount,
+} from "./financial-amounts.ts";
 
-export function FinancialAmounts({
-  total,
-  className = "financial-amounts",
-}: {
-  total: CurrencyTotal;
-  className?: string;
-}) {
+export function FinancialAmounts({ total }: { total: CurrencyTotal }) {
   return (
-    <dl className={className}>
+    <dl className="financial-amounts">
       {FINANCIAL_AMOUNTS.map((field) => (
         <div key={field[0]}>
           <dt>{financialAmountLabel(field, total.missingFeeCount > 0)}</dt>

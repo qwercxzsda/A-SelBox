@@ -90,7 +90,7 @@ test("administrators stage multiple SKUs and validate each changed SKU before sa
   expect(
     fixture.configurationSaves[0].p_changes[1].periods.map((row) => row.fee_rate_percent),
   ).toEqual(["0", "7.123456"]);
-  expect(fixture.configurationSaves[0].p_change_reason).toBe("Complete September fees");
+  expect(fixture.configurationSaves[0].p_memo).toBe("Complete September fees");
 });
 
 test("members see only their assigned settings and have no edit or save controls", async ({
@@ -164,7 +164,7 @@ test("conflicts keep drafts and require explicit review of the latest saved sett
     "A SKU changed elsewhere. Refresh saved settings first.",
   );
   fixture.skuConfigurationItems[0] = item("S1", {
-    terms_version_id: version(21),
+    assignment_version_id: version(21),
     periods: [period("9")],
   });
   await page.getByRole("button", { name: "Refresh saved settings", exact: true }).click();
@@ -181,7 +181,7 @@ test("conflicts keep drafts and require explicit review of the latest saved sett
   await review(page).getByRole("button", { name: "Save all changes", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: /^Fees saved: [^,]+$/ })).toBeVisible();
   expect(fixture.configurationSaves).toHaveLength(2);
-  expect(fixture.configurationSaves[1].p_changes[0].expected_current_version_id).toBe(version(21));
+  expect(fixture.configurationSaves[1].p_changes[0].expected_version_id).toBe(version(21));
 });
 
 test("an unconfirmed save blocks re-saving across tab navigation until saved data is reloaded", async ({

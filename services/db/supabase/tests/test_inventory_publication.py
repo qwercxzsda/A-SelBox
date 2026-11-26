@@ -231,15 +231,15 @@ class InventoryPublicationTests(InventoryFixture):
         self.owner()
         self.connection.commit()
         before = self.connection.execute(
-            "select * from private.workspace_revision_tokens where source <> 'inventory' "
-            "order by source,scope_company_id"
+            "select * from private.workspace_revision_tokens where area <> 'inventory' "
+            "order by area,company_id"
         ).fetchall()
         self.capture(self.acquire(), [self.item()])
         self.connection.commit()
         self.assertEqual(
             self.connection.execute(
-                "select * from private.workspace_revision_tokens where source <> 'inventory' "
-                "order by source,scope_company_id"
+                "select * from private.workspace_revision_tokens where area <> 'inventory' "
+                "order by area,company_id"
             ).fetchall(),
             before,
         )

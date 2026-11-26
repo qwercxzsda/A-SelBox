@@ -19,7 +19,7 @@ from services.db.supabase.tests.e2e.fixtures import (
     publish_storage_references,
 )
 from services.db.supabase.tests.e2e.workflow_support import LocalWorkflowCase
-from services.sync.src.database.payout_reports import publish_company_payout_report
+from services.db.supabase.tests.publication_fixtures import publish_company_payout_report
 from services.sync.src.finances.workflow import preprocess_finances_acquisition
 from services.sync.src.reference.acquisition import ReferenceRequest
 
@@ -74,9 +74,7 @@ class FrontendClientTests(LocalWorkflowCase):
                 company_id=member["company"],
                 marketplace_name="Amazon.com",
                 currency="USD",
-                start_date=START,
-                end_date=month_end,
-                change_reason="Client test",
+                month=START,
             )
         frontend = Path(__file__).resolve().parents[4] / "frontend/user-webpage"
         docker = shutil.which("docker")

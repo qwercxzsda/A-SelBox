@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createApiClient, ApiError } from "../src/api/client.ts";
-import { SkuConfigurationError } from "../src/api/sku-configuration-errors.ts";
+import { createApiClient } from "../src/api/client.ts";
+import { ApiError } from "../src/api/transport.ts";
+import { SkuConfigurationError } from "../src/api/rpc-errors.ts";
 import { SETTINGS, responseJson } from "./api-fixtures.mjs";
 
 const ID = "0198b50b-701a-7000-8000-000000000001";
@@ -23,9 +24,9 @@ const issue = {
 };
 const item = {
   sku: SKU,
-  sku_id: null,
+  key_id: null,
   company_id: null,
-  terms_version_id: null,
+  assignment_version_id: null,
   periods: [],
   requirements: [],
   issues: [issue],
@@ -33,7 +34,7 @@ const item = {
 const change = {
   sku: SKU,
   company_id: ID,
-  expected_current_version_id: VERSION,
+  expected_version_id: VERSION,
   periods: [period],
 };
 
@@ -42,9 +43,9 @@ test("configuration reads preserve exact SKU text and incomplete historical sett
   const saved = {
     ...item,
     sku: "Configured",
-    sku_id: ID,
+    key_id: ID,
     company_id: ID,
-    terms_version_id: VERSION,
+    assignment_version_id: VERSION,
     periods: [period],
     issues: [],
   };
@@ -99,17 +100,20 @@ test("publishing sends one exact complete batch with CAS and preserves decimal t
     assert.equal(new URL(url).pathname, "/rest/v1/rpc/publish_sku_configuration");
     assert.deepEqual(JSON.parse(init.body), {
       p_changes: [change],
-      p_change_reason: "Correct assignment and fees",
+      p_memo: "Correct assignment and fees",
     });
-    return responseJson({ published: [{ sku: SKU, terms_version_id: NEXT }], changed_count: 1 });
+    return responseJson({
+      published: [{ sku: SKU, assignment_version_id: NEXT }],
+      changed_count: 1,
+    });
   });
   assert.deepEqual(
     await client.publishSkuConfiguration({
       accessToken: "test-access",
       changes: [change],
-      changeReason: " Correct assignment and fees ",
+      memo: " Correct assignment and fees ",
     }),
-    { published: [{ sku: SKU, terms_version_id: NEXT }], changed_count: 1 },
+    { published: [{ sku: SKU, assignment_version_id: NEXT }], changed_count: 1 },
   );
   assert.equal(calls, 1);
 });
@@ -125,7 +129,7 @@ test("invalid batch inputs fail before any publication request", async () => {
     [change, change],
     [{ ...change, sku: "  " }],
     [{ ...change, company_id: "invalid" }],
-    [{ ...change, expected_current_version_id: "invalid" }],
+    [{ ...change, expected_version_id: "invalid" }],
     [{ ...change, periods: [{ ...period, fee_rate_percent: "100.000001" }] }],
     [{ ...change, periods: [{ ...period, fee_rate_percent: "5.0000000" }] }],
     [{ ...change, periods: [{ ...period, fee_rate_percent: "-1" }] }],
@@ -210,7 +214,10 @@ test("uncertain writes require reconciliation and never retry automatically", as
     async () => responseJson({ message: "private" }, 500),
     async () => responseJson({ published: [], changed_count: 1 }),
     async () =>
-      responseJson({ published: [{ sku: "other", terms_version_id: NEXT }], changed_count: 1 }),
+      responseJson({
+        published: [{ sku: "other", assignment_version_id: NEXT }],
+        changed_count: 1,
+      }),
   ]) {
     let calls = 0;
     const client = createApiClient(SETTINGS, async (...args) => {

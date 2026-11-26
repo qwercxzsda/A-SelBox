@@ -53,7 +53,7 @@ class InventoryCommandTests(unittest.TestCase):
         with (
             patch.object(download_inventory, "load_lwa_credentials") as credentials,
             patch.object(download_inventory, "PostgresDatabaseConnection") as database,
-            self.assertLogs(download_inventory.logger, level="ERROR"),
+            self.assertLogs(download_inventory.__name__, level="ERROR"),
         ):
             result = download_inventory.main(
                 [

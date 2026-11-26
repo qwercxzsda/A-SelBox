@@ -54,10 +54,17 @@ async function expectHeaderEdit(page, drawer, name) {
   const close = header.locator(".ui-close-button");
   await expect(edit).toBeVisible();
   await expect(drawer.locator(".ui-drawer-body").getByRole("button", { name })).toHaveCount(0);
-  const [editBox, closeBox] = await Promise.all([edit.boundingBox(), close.boundingBox()]);
-  expect(editBox.x + editBox.width).toBeLessThanOrEqual(closeBox.x);
+  // Both boxes come from one frame: the drawer may still be sliding in, and two separate
+  // boundingBox() reads could see it at different positions.
+  const [editBox, closeBox] = await edit.evaluate(
+    (element, closeButton) => {
+      return [element, closeButton].map((node) => node.getBoundingClientRect().toJSON());
+    },
+    await close.elementHandle(),
+  );
+  expect(editBox.right).toBeLessThanOrEqual(closeBox.left);
   expect(
-    Math.abs(editBox.y + editBox.height / 2 - (closeBox.y + closeBox.height / 2)),
+    Math.abs(editBox.top + editBox.height / 2 - (closeBox.top + closeBox.height / 2)),
   ).toBeLessThan(1);
   await edit.focus();
   await page.keyboard.press("Tab");

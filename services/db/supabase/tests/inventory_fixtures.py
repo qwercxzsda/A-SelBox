@@ -4,7 +4,11 @@ from dataclasses import replace
 from datetime import date
 
 from services.db.supabase.tests.integration_support import TransactionDatabase
-from services.db.supabase.tests.source_fixtures import SourceModelFixture, archive_document, new_id
+from services.db.supabase.tests.source_fixtures import (
+    SourceModelFixture,
+    archived_document_payload,
+    new_id,
+)
 from services.sync.src.database.acquisitions import (
     load_inventory_acquisition,
     persist_inventory_acquisition,
@@ -29,7 +33,7 @@ class InventoryFixture(SourceModelFixture):
             "report_created_at": "2026-09-29T12:00:00Z",
             "downloaded_at": "2026-09-29T12:10:00Z",
             "document_sha256": "a" * 64,
-            "document": archive_document(),
+            "document": archived_document_payload(),
             "api_metadata": {"processingStatus": "DONE", "capture_timezone": "America/Los_Angeles"},
             **changes,
         }

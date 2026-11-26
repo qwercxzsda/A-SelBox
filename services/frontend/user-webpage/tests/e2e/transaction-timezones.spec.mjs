@@ -21,50 +21,50 @@ for (const timezoneId of ["Asia/Seoul", "America/Los_Angeles"]) {
       fixture.liveRows = [
         {
           ...liveRow("US-FINANCE", 1),
-          activity_date: "2026-11-05",
-          activity_at: "2026-11-06T07:57:20.000000Z",
+          posted_date: "2026-11-05",
+          posted_at: "2026-11-06T07:57:20.000000Z",
           source_amount: "10",
         },
         {
           ...liveRow("JP-FINANCE", 1),
           marketplace_name: "Amazon.co.jp",
-          activity_date: "2026-11-06",
-          activity_at: "2026-11-06T14:40:33.000000Z",
+          posted_date: "2026-11-06",
+          posted_at: "2026-11-06T14:40:33.000000Z",
           source_amount: "20",
         },
         {
           ...liveRow("US-REFERENCE", 1),
           source: "STORAGE",
-          activity_date: "2026-11-05",
-          activity_at: "2026-11-06T07:59:59.999999Z",
+          posted_date: "2026-11-05",
+          posted_at: "2026-11-06T07:59:59.999999Z",
           source_amount: "3",
         },
         {
           ...liveRow("JP-REFERENCE", 1),
           source: "STORAGE",
           marketplace_name: "Amazon.co.jp",
-          activity_date: "2026-11-06",
-          activity_at: "2026-11-06T14:59:59.999999Z",
+          posted_date: "2026-11-06",
+          posted_at: "2026-11-06T14:59:59.999999Z",
           source_amount: "4",
         },
         {
           ...liveRow("NEXT-UTC-DAY", 1),
-          activity_date: "2026-11-06",
-          activity_at: "2026-11-07T00:00:00.000000Z",
+          posted_date: "2026-11-06",
+          posted_at: "2026-11-07T00:00:00.000000Z",
           source_amount: "100",
         },
       ];
       fixture.assignments = skuAssignments(fixture.liveRows.map(({ sku }) => sku));
       fixture.aggregateRows = fixture.liveRows.map((row) => ({
-        ...summaryBucket(row.activity_date, row.source_amount, {
+        ...summaryBucket(row.posted_date, row.source_amount, {
           marketplace: row.marketplace_name,
         }),
         source: row.source,
         sku: row.sku,
-        activity_at: row.activity_at,
+        posted_at: row.posted_at,
       }));
       fixture.breakdownRowsForRequest = ({ args }) => [
-        typeBucket("PRODUCT_SALES", args.p_date_from === "2026-11-07" ? "100" : "13"),
+        typeBucket("PRODUCT_SALES", args.p_filter.date_from === "2026-11-07" ? "100" : "13"),
       ];
       await signIn(page);
       const rows = page
@@ -136,20 +136,27 @@ for (const timezoneId of ["Asia/Seoul", "America/Los_Angeles"]) {
         summaryAmount(summaryPeriods(page, "Amazon.co.jp").selected, "Reported amount"),
       ).toHaveText("24.00 USD");
       expect(fixture.requests.at(-1).args).toMatchObject({
-        p_date_from: "2026-11-06",
-        p_date_to: "2026-11-06",
+        p_filter: {
+          date_from: "2026-11-06",
+          date_to: "2026-11-06",
+        },
       });
       expect(fixture.countRequests.at(-1).args).toMatchObject({
-        p_date_from: "2026-11-06",
-        p_date_to: "2026-11-06",
+        p_filter: {
+          date_from: "2026-11-06",
+          date_to: "2026-11-06",
+        },
       });
       const selectedRequests = fixture.aggregateRequests.filter(
-        ({ args }) => args.p_date_from === "2026-11-06" && args.p_date_to === "2026-11-06",
+        ({ args }) =>
+          args.p_filter.date_from === "2026-11-06" && args.p_filter.date_to === "2026-11-06",
       );
       expect(selectedRequests.length).toBeGreaterThan(0);
       expect(selectedRequests.at(-1).args).toMatchObject({
-        p_date_from: "2026-11-06",
-        p_date_to: "2026-11-06",
+        p_filter: {
+          date_from: "2026-11-06",
+          date_to: "2026-11-06",
+        },
       });
       const us = summaryPeriods(page, "Amazon.com");
 
@@ -185,8 +192,10 @@ for (const timezoneId of ["Asia/Seoul", "America/Los_Angeles"]) {
           ),
         ).toHaveText(total);
         expect(fixture.breakdownRequests.at(-1).args).toMatchObject({
-          p_date_from: date,
-          p_date_to: date,
+          p_filter: {
+            date_from: date,
+            date_to: date,
+          },
         });
         const records = dialog.getByRole("table", { name: "Amount records", exact: true });
         await expect(
@@ -196,7 +205,7 @@ for (const timezoneId of ["Asia/Seoul", "America/Los_Angeles"]) {
         for (const sku of skus) await expect(records).toContainText(sku);
         await expect(records.locator("time").filter({ hasText: "UTC" })).toHaveCount(0);
         for (const sku of skus) {
-          const instant = fixture.liveRows.find((row) => row.sku === sku).activity_at;
+          const instant = fixture.liveRows.find((row) => row.sku === sku).posted_at;
           const time = records
             .getByRole("row")
             .filter({ has: page.getByRole("cell", { name: sku, exact: true }) })
@@ -206,8 +215,10 @@ for (const timezoneId of ["Asia/Seoul", "America/Los_Angeles"]) {
           await expect(time).toHaveText(instant.slice(0, 19).replace("T", " "));
         }
         expect(fixture.summaryRecordRequests.at(-1).args).toMatchObject({
-          p_date_from: date,
-          p_date_to: date,
+          p_filter: {
+            date_from: date,
+            date_to: date,
+          },
         });
         await dialog.getByRole("button", { name: "Close transaction totals", exact: true }).click();
       }
@@ -253,19 +264,19 @@ test.describe("source tables share the UTC transaction timeline", () => {
         ...financesRow(1),
         sku: "FINANCE-START",
         posted_date: "2026-11-05",
-        posted_at: "2026-11-06T00:00:00Z",
+        posted_at: "2026-11-06T00:00:00.000000Z",
       },
       {
         ...financesRow(2),
         sku: "FINANCE-END",
         posted_date: "2026-11-06",
-        posted_at: "2026-11-06T23:59:59Z",
+        posted_at: "2026-11-06T23:59:59.000000Z",
       },
       {
         ...financesRow(3),
         sku: "FINANCE-NEXT",
         posted_date: "2026-11-06",
-        posted_at: "2026-11-07T00:00:00Z",
+        posted_at: "2026-11-07T00:00:00.000000Z",
       },
     ];
     fixture.assignments = skuAssignments(fixture.financesRows.map(({ sku }) => sku));
@@ -293,15 +304,17 @@ test.describe("source tables share the UTC transaction timeline", () => {
       );
       expect(
         await table
-          .locator('tbody [data-column="activity_at"]')
+          .locator('tbody [data-column="posted_at"]')
           .first()
           .evaluate((cell) => cell.getBoundingClientRect().width),
       ).toBeLessThan(150);
       await expect(table.locator("tbody time").filter({ hasText: "UTC" })).toHaveCount(0);
+      expect(fixture.requests.at(-1).dataset).toBe(dataset);
       expect(fixture.requests.at(-1).args).toMatchObject({
-        p_dataset: dataset,
-        p_date_from: "2026-11-06",
-        p_date_to: "2026-11-06",
+        p_filter: {
+          date_from: "2026-11-06",
+          date_to: "2026-11-06",
+        },
         p_order_by: "date",
         p_direction: "asc",
       });

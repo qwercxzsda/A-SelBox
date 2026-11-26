@@ -1,8 +1,8 @@
 import { Title } from "@mantine/core";
 import type { ReactNode } from "react";
-import { HelpPopover } from "./HelpPopover";
-import { LoadingStatus } from "./LoadingStatus";
-import { SummaryFilters, type SummaryFilter } from "./SummaryFilters";
+import { HelpPopover } from "./HelpPopover.tsx";
+import { LoadingStatus } from "./LoadingStatus.tsx";
+import { SummaryFilters, type SummaryFilter } from "./SummaryFilters.tsx";
 
 export function TransactionSummaryHeading({
   title,

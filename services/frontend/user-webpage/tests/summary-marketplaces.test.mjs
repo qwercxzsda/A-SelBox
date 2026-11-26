@@ -24,8 +24,8 @@ function summary(marketplace, selected, month, day) {
           {
             marketplace,
             currency: "USD",
-            reportedAmount: "0",
-            serviceFee: "0",
+            sourceAmount: "0",
+            feeAmount: "0",
             companyAmount: "0",
             rowCount: 1,
             missingFeeCount: 0,
@@ -70,8 +70,8 @@ test("activity ties use names regardless of zero, negative, unknown amounts, cou
   b.selected[0] = {
     ...b.selected[0],
     currency: "JPY",
-    reportedAmount: "-99999999999999",
-    serviceFee: null,
+    sourceAmount: "-99999999999999",
+    feeAmount: null,
     companyAmount: null,
     rowCount: 99,
     missingFeeCount: 99,
@@ -79,7 +79,7 @@ test("activity ties use names regardless of zero, negative, unknown amounts, cou
   c.selected.push({
     ...c.selected[0],
     currency: "EUR",
-    reportedAmount: "99999999999999",
+    sourceAmount: "99999999999999",
     rowCount: 1_000_000,
   });
   assert.deepEqual(

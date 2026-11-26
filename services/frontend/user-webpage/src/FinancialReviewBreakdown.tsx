@@ -1,13 +1,13 @@
 import { Text } from "@mantine/core";
-import { asReviewReason, asSelboxGroup, type ReviewOutcome } from "./api/financial-review";
-import type { Identity } from "./auth-session";
-import { DetailSection } from "./DetailSection";
-import { decodeDetailOpen } from "./detail-view-state";
-import type { ReviewBreakdown } from "./financial-review-model";
-import type { OpenedOutcome } from "./FinancialReviewOutcomeTable";
-import { FinancialReviewCodeTable, type ReviewCode } from "./FinancialReviewCodeTable";
-import { FinancialReviewRecords } from "./FinancialReviewRecords";
-import { useWorkspacePreference } from "./use-workspace-preference";
+import { asReviewReason, asSelboxGroup, type ReviewOutcome } from "./api/financial-review.ts";
+import type { Identity } from "./auth-session.ts";
+import { DetailSection } from "./DetailSection.tsx";
+import { decodeDetailOpen } from "./detail-view-state.ts";
+import type { ReviewBreakdown } from "./financial-review-model.ts";
+import type { OpenedOutcome } from "./FinancialReviewOutcomeTable.tsx";
+import { FinancialReviewCodeTable, type ReviewCode } from "./FinancialReviewCodeTable.tsx";
+import { FinancialReviewRecords } from "./FinancialReviewRecords.tsx";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
 
 const COPY: Record<
   ReviewOutcome,

@@ -1,5 +1,9 @@
 import { Text } from "@mantine/core";
-import { INVENTORY_OUT_OF_DATE_RULE, inventoryAge, inventorySourceDay } from "./inventory-coverage";
+import {
+  INVENTORY_OUT_OF_DATE_RULE,
+  inventoryAge,
+  inventorySourceDay,
+} from "./inventory-coverage.ts";
 
 /** "2026-09-27 · 58 days old · Out of date", the same in the table and the drawer. */
 export function InventorySourceDate({
@@ -18,6 +22,7 @@ export function InventorySourceDate({
 }) {
   const snapshot = inventorySourceDay(snapshotDate, marketplace);
   const day = snapshot ?? inventorySourceDay(reportCreatedAt, marketplace);
+  const reportDay = snapshot === null && day !== null;
   const age = inventoryAge(day, now, marketplace);
   return (
     <Text
@@ -27,12 +32,12 @@ export function InventorySourceDate({
       className="inventory-source-date"
       data-compact={compact || undefined}
       title={
-        day && !snapshot
+        reportDay
           ? `Stock date unavailable; report date shown. ${INVENTORY_OUT_OF_DATE_RULE}`
           : INVENTORY_OUT_OF_DATE_RULE
       }
     >
-      {day && !snapshot ? "Report " : ""}
+      {reportDay ? "Report " : ""}
       {day ? <time dateTime={day}>{day}</time> : "Date unavailable"}
       {day ? ` · ${age.label}` : ""}
       {age.overdue ? " · Out of date" : ""}

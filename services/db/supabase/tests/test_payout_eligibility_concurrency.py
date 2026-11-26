@@ -5,12 +5,10 @@ from typing import cast
 
 import psycopg
 from psycopg.conninfo import make_conninfo
-from psycopg.types.json import Jsonb
 
 from services.db.supabase.tests.concurrency_support import wait_for_block
 from services.db.supabase.tests.local_database import DEFAULT_DATABASE_URL
 from services.db.supabase.tests.payout_fixtures import (
-    empty_report_payload,
     payout_snapshot,
     prepare_payout,
     reassign_payout_sku,
@@ -46,8 +44,9 @@ class PayoutEligibilityConcurrencyTests(SourceModelFixture):
                     try:
                         if low_level:
                             return worker.execute(
-                                "select private.publish_company_payout_report(%s)",
-                                (Jsonb(empty_report_payload(inputs.company)),),
+                                "select * from private.publish_company_payout_report("
+                                "%s,'2026-06-01',null,null)",
+                                (inputs.company,),
                             ).fetchone()
                         return worker.execute(
                             "select * from private.generate_company_payout_reports"

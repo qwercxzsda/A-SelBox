@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchDatasetPage } from "./api";
-import type { Identity } from "./auth-session";
-import type { DateRange } from "./summary-periods";
-import type { TransactionSummaryScope } from "./api/types";
-import { FinancialRecords } from "./FinancialRecords";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { decodeDetailPage } from "./detail-view-state";
-import { DETAIL_PAGE_SIZE } from "./api/pagination";
-import { resolveTransactionSearch } from "./transaction-search";
+import { apiClient } from "./api/client.ts";
+import type { Identity } from "./auth-session.ts";
+import type { DateRange } from "./summary-periods.ts";
+import type { PageResult, TransactionSummaryScope } from "./api/types.ts";
+import { FinancialRecords } from "./FinancialRecords.tsx";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { decodeDetailPage } from "./detail-view-state.ts";
+import { DETAIL_PAGE_SIZE } from "./api/pagination.ts";
+import { resolveTransactionSearch } from "./transaction-search.ts";
 
 export function SummaryRecords({
   identity,
@@ -38,8 +38,8 @@ export function SummaryRecords({
   // A group/type drilldown can only narrow the filters captured by its total.
   const selectedTypes =
     types.length === 0
-      ? scope.types
-      : types.filter((type) => scope.types.length === 0 || scope.types.includes(type));
+      ? scope.amountTypes
+      : types.filter((type) => scope.amountTypes.length === 0 || scope.amountTypes.includes(type));
   const query = useQuery({
     queryKey: [
       "company-summary-records",
@@ -53,25 +53,33 @@ export function SummaryRecords({
       searchValues,
       pageIndex,
     ],
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }): Promise<PageResult> => {
       if (types.length > 0 && selectedTypes.length === 0) return { rows: [], totalCount: 0 };
-      return fetchDatasetPage({
+      const membership = {
         accessToken: identity.session.access_token,
         signal,
         dataset: "live",
-        pageIndex,
-        pageSize: DETAIL_PAGE_SIZE,
         search: scope.search,
         searchValues,
-        sort: { column: "activity_at", direction: "desc" },
         currency,
         filters: {
           ...scope,
           dateFrom: range.from,
           dateTo: range.to,
-          types: selectedTypes,
+          amountTypes: selectedTypes,
         },
-      });
+      } as const;
+      // The page RPC returns rows only; the count RPC gives the same records' exact total.
+      const [page, totalCount] = await Promise.all([
+        apiClient().fetchDatasetPage({
+          ...membership,
+          pageIndex,
+          pageSize: DETAIL_PAGE_SIZE,
+          sort: { column: "posted_at", direction: "desc" },
+        }),
+        apiClient().fetchDatasetCount(membership),
+      ]);
+      return { rows: page.rows, totalCount };
     },
   });
   return (

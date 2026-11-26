@@ -2,16 +2,15 @@
 
 import psycopg
 
+from services.db.supabase.tests.local_database import DOMAIN_VALUES, require_row
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
 
 class SchemaContractTests(SourceModelFixture):
     def test_finances_routing_vocabulary(self) -> None:
-        routes = self.connection.execute(
-            "select unnest(enum_range(null::private.finances_route))::text"
-        ).fetchall()
+        routes = self.connection.execute(DOMAIN_VALUES, ("private.finances_route",)).fetchone()
         self.assertEqual(
-            {r[0] for r in routes},
+            set(require_row(routes)[0]),
             {
                 "SKU",
                 "FNSKU",
@@ -34,7 +33,7 @@ class SchemaContractTests(SourceModelFixture):
             [
                 self.transaction("-11", sku=source_sku, route="SELBOX", kind="ServiceFee")
                 | {
-                    "component_type": "SUBSCRIPTION_FEES",
+                    "amount_type": "SUBSCRIPTION_FEES",
                     "breakdown_path": ["Subscription", "Base"],
                 }
             ]
@@ -46,7 +45,7 @@ class SchemaContractTests(SourceModelFixture):
         self.assertEqual(
             self.connection.execute(
                 "select sku,company_id,source_amount,company_amount,fee_amount "
-                "from public.live_company_components"
+                "from private.company_outcomes(null, null, null, null)"
             ).fetchone(),
             (source_sku, None, -11, 0, 0),
         )
@@ -59,7 +58,7 @@ class SchemaContractTests(SourceModelFixture):
         )
         self.connection.execute("reset role")
 
-    def test_allocated_finances_transaction_components_require_a_source_sku(self) -> None:
+    def test_allocated_finances_amounts_require_a_source_sku(self) -> None:
         with (
             self.assertRaises((ValueError, psycopg.errors.CheckViolation)),
             self.connection.transaction(),

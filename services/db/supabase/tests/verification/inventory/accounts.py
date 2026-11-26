@@ -4,7 +4,7 @@ import secrets
 from typing import Any
 from uuid import uuid7
 
-from services.sync.src.database.company_terms import create_company, publish_sku_terms
+from services.db.supabase.tests.publication_fixtures import create_company, publish_sku_assignment
 from services.sync.src.database.connection import PostgresDatabaseConnection
 
 from ...e2e.local_stack import LocalSupabaseStack
@@ -56,13 +56,13 @@ def prepare_accounts(
     groups: list[list[str]] = [[], []]
     for index, row in enumerate(rows):
         group = index % 2
-        publish_sku_terms(
+        publish_sku_assignment(
             database,
             sku=row["sku"],
             company_id=companies[group],
-            expected_current_version_id=None,
+            expected_version_id=None,
             periods=[],
-            change_reason="Disposable real inventory verification ownership",
+            memo="Disposable real inventory verification ownership",
         )
         groups[group].append(row["sku"])
     accounts = [account(stack, database, None)] + [

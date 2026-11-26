@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Alert, Button, Group, Select, Stack, Text } from "@mantine/core";
-import type { CanonicalRow, Company } from "./api";
-import { parseAppAccount } from "./api/workspace";
-import { parseCsvBoolean } from "./api/csv-boolean";
-import { humanizeCode } from "./categories";
-import { companyLabel } from "./view-model";
-import { useCompanyMembership } from "./use-company-membership";
-import type { MembershipFeedback } from "./use-membership-save-feedback";
-import type { SaveError } from "./save-error";
-import { ErrorAlert } from "./ErrorAlert";
-import { AdditionalDetails } from "./AdditionalDetails";
-import { DetailDrawer } from "./DetailDrawer";
-import { StatusBadge, type StatusTone } from "./StatusBadge";
-import { formatRecordDate } from "./date-display";
+import type { CanonicalRow, Company } from "./api/types.ts";
+import { parseAppAccount } from "./api/workspace.ts";
+import { parseCsvBoolean } from "./api/csv.ts";
+import { humanizeCode } from "./categories.ts";
+import { companyLabel, companyNames } from "./view-model.ts";
+import { useCompanyMembership } from "./use-company-membership.ts";
+import type { MembershipFeedback } from "./use-membership-save-feedback.ts";
+import type { SaveError } from "./save-error.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { AdditionalDetails } from "./AdditionalDetails.tsx";
+import { DetailDrawer } from "./DetailDrawer.tsx";
+import { StatusBadge, type StatusTone } from "./StatusBadge.tsx";
+import { formatRecordDate } from "./date-display.ts";
 import "./CompanyMembership.css";
 
 const ROLE_TONES: Record<string, StatusTone> = {
@@ -33,7 +33,7 @@ interface MembershipProps {
 
 function accessScope(row: CanonicalRow, companies: Company[]) {
   if (row.access_role === "administrator") return "All companies";
-  return companyLabel(row.company_id, new Map(companies.map(({ id, name }) => [id, name])));
+  return companyLabel(row.company_id, companyNames(companies));
 }
 
 export function CompanyMembership({ row, onSaved, ...props }: MembershipProps) {
@@ -113,10 +113,7 @@ function MembershipEditor({
   }, [confirmRevocation]);
   const administrator = account.access_role === "administrator";
   const unavailableCompany = companyId !== null && !companies.some(({ id }) => id === companyId);
-  const label = companyLabel(
-    account.company_id,
-    new Map(companies.map(({ id, name }) => [id, name])),
-  );
+  const label = companyLabel(account.company_id, companyNames(companies));
   const emailConfirmed = parseCsvBoolean(row.email_confirmed, "email_confirmed");
 
   return (

@@ -6,6 +6,7 @@ from typing import LiteralString, cast
 from uuid import UUID
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
@@ -18,13 +19,13 @@ class LiveSourceModelTests(SourceModelFixture):
         self.finances(
             [
                 self.transaction("100"),
-                self.transaction("-100", 4, kind="Refund", activity_date="2026-07-01"),
+                self.transaction("-100", 4, kind="Refund", posted_date="2026-07-01"),
                 self.transaction("12", 5, description="Shipping"),
             ]
         )
         totals = (
             "select company_id,currency,sum(source_amount),sum(fee_amount),sum(company_amount) "
-            "from public.live_company_components group by company_id,currency"
+            "from private.company_outcomes(null, null, null, null) group by company_id,currency"
         )
         self.assertEqual(
             self.connection.execute(totals).fetchall(),
@@ -33,7 +34,8 @@ class LiveSourceModelTests(SourceModelFixture):
         self.assertEqual(
             self.connection.execute(
                 "select fee_rate_percent,fee_period_id,fee_amount "
-                "from public.live_company_components where resolution_status='NOT_APPLICABLE'"
+                "from private.company_outcomes(null, null, null, null) "
+                "where fee_status='NOT_APPLICABLE'"
             ).fetchone(),
             (None, None, Decimal(0)),
         )
@@ -53,8 +55,9 @@ class LiveSourceModelTests(SourceModelFixture):
         ):
             with self.assertRaises(psycopg.Error), self.connection.transaction():
                 self.connection.execute(cast(LiteralString, statement), values)
-        with self.assertRaises(psycopg.errors.SerializationFailure), self.connection.transaction():
+        with self.assertRaises(psycopg.Error) as stale, self.connection.transaction():
             self.fee(owner, [], first)
+        self.assertEqual(stale.exception.sqlstate, "PT409")
         self.assertEqual(
             str(
                 require_row(
@@ -75,7 +78,7 @@ class LiveSourceModelTests(SourceModelFixture):
                 "1.23",
                 index + 3,
                 sku="SKU" if index % 2 else "OTHER",
-                activity_date=(date(2026, 6, 1) + timedelta(days=index % 90)).isoformat(),
+                posted_date=(date(2026, 6, 1) + timedelta(days=index % 90)).isoformat(),
             )
             for index in range(2000)
         ]
@@ -90,9 +93,11 @@ class LiveSourceModelTests(SourceModelFixture):
             with self.subTest(start=start, end=end):
                 self.assertEqual(
                     self.connection.execute(
-                        "select count(*), sum(company_amount) from public.live_company_components "
-                        "where activity_date between %s and %s",
-                        (start, end),
+                        "select public.transaction_count(%(filter)s)::bigint, ("
+                        " select sum((total->>'company_amount')::numeric)"
+                        " from jsonb_array_elements("
+                        "  public.transaction_totals(%(filter)s)->'rows') as total)",
+                        {"filter": Jsonb({"date_from": start, "date_to": end})},
                     ).fetchone(),
                     (expected_count, Decimal("1.1685") * expected_count),
                 )

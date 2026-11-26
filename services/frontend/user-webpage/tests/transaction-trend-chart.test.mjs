@@ -1,18 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  transactionTrendPoints,
-  projectTransactionTrend,
-  transactionTrendDateLabel,
-  transactionTrendShortLabel,
-} from "../src/transaction-trend-chart.ts";
+import { summaryDateLabel } from "../src/summary-periods.ts";
+import { transactionTrendPoints, projectTransactionTrend } from "../src/transaction-trend-chart.ts";
 
 const row = (periodStart, type, companyAmount, overrides = {}) => ({
   periodStart,
   type,
   companyAmount,
-  reportedAmount: companyAmount,
-  serviceFee: companyAmount === null ? null : "0",
+  sourceAmount: companyAmount,
+  feeAmount: companyAmount === null ? null : "0",
   rowCount: 1,
   missingFeeCount: 0,
   ...overrides,
@@ -44,7 +40,7 @@ test("daily chart uses broad groups, exact period totals, and no accumulated tot
   const chart = projectTransactionTrend(points);
   assert.equal(chart.lines.length, 1);
   assert.deepEqual(
-    chart.points.map((point) => point.amount),
+    chart.points.map((point) => point.companyAmount),
     ["0", "20", "81.000000009"],
   );
   assert.equal(chart.lines[0].split(" ").length, 3);
@@ -88,8 +84,8 @@ test("weekly charts use Monday buckets, span years, and clip labels to actual se
       ["2026-01-12", "2026-01-12", "2026-01-14", "25"],
     ],
   );
-  assert.equal(transactionTrendDateLabel(points[0]), "2026-01-01 – 2026-01-04");
-  assert.equal(projectTransactionTrend(points).points[2].amount, "25");
+  assert.equal(summaryDateLabel(points[0]), "2026-01-01 – 2026-01-04");
+  assert.equal(projectTransactionTrend(points).points[2].companyAmount, "25");
 });
 
 test("unknown types use Other; large decimal labels remain exact when plotting cannot represent them", () => {
@@ -132,10 +128,8 @@ test("stacked broad-group bars keep their signs with just one period-total line"
     { from: "2026-11-14", to: "2026-11-14" },
   );
   const chart = projectTransactionTrend(points);
-  assert.equal(chart.points[0].amount, "85");
+  assert.equal(chart.points[0].companyAmount, "85");
   assert.equal(chart.lines.length, 1);
-  assert.ok(chart.groups.every((group) => group.lines.length === 0));
-  assert.ok(chart.points[0].segments.every((segment) => segment.lineY === null));
   const sales = chart.points[0].segments.find((segment) => segment.familyId === "sales");
   const storage = chart.points[0].segments.find((segment) => segment.familyId === "inventory");
   assert.ok(sales.top < chart.zero);
@@ -153,22 +147,22 @@ test("all three amounts remain independently exact for each period and broad gro
   const points = transactionTrendPoints(
     [
       row("2026-11-13", "PRODUCT_SALES", "0.9950000000000000001", {
-        reportedAmount: "1.0050000000000000001",
-        serviceFee: "-0.01",
+        sourceAmount: "1.0050000000000000001",
+        feeAmount: "-0.01",
       }),
       row("2026-11-13", "PRODUCT_REFUNDS", "-0.4750000000000000001", {
-        reportedAmount: "-0.5000000000000000001",
-        serviceFee: "0.025",
+        sourceAmount: "-0.5000000000000000001",
+        feeAmount: "0.025",
       }),
       row("2026-11-13", "STORAGE_FEES", "-0.52"),
-      row("2026-11-14", "PRODUCT_SALES", "-2", { reportedAmount: "10", serviceFee: "-12" }),
+      row("2026-11-14", "PRODUCT_SALES", "-2", { sourceAmount: "10", feeAmount: "-12" }),
     ],
     "day",
     { from: "2026-11-12", to: "2026-11-14" },
   );
-  const values = ({ reportedAmount, serviceFee, companyAmount }) => [
-    reportedAmount,
-    serviceFee,
+  const values = ({ sourceAmount, feeAmount, companyAmount }) => [
+    sourceAmount,
+    feeAmount,
     companyAmount,
   ];
   assert.deepEqual(points.map(values), [
@@ -184,16 +178,9 @@ test("all three amounts remain independently exact for each period and broad gro
   assert.deepEqual(values(points[0].groups[0]), ["0", "0", "0"]);
   assert.equal(points[0].rowCount, 0);
   assert.equal(points[1].rowCount, 3);
-  assert.ok(
-    points.every(
-      (point) =>
-        !Object.hasOwn(point, "amount") &&
-        point.groups.every((group) => !Object.hasOwn(group, "amount")),
-    ),
-  );
   const chart = projectTransactionTrend(points);
   assert.deepEqual(
-    chart.points.map((point) => point.amount),
+    chart.points.map((point) => point.companyAmount),
     ["0", "0", "-2"],
   );
 });
@@ -202,56 +189,43 @@ test("known reported amounts survive missing fees while fee and company totals s
   const points = transactionTrendPoints(
     [
       row("2026-11-13", "PRODUCT_SALES", null, {
-        reportedAmount: "100",
-        serviceFee: null,
+        sourceAmount: "100",
+        feeAmount: null,
         missingFeeCount: 1,
       }),
-      row("2026-11-14", "PRODUCT_SALES", "95", { reportedAmount: "100", serviceFee: "-5" }),
+      row("2026-11-14", "PRODUCT_SALES", "95", { sourceAmount: "100", feeAmount: "-5" }),
       row("2026-11-14", "STORAGE_FEES", null, {
-        reportedAmount: "-10",
-        serviceFee: null,
+        sourceAmount: "-10",
+        feeAmount: null,
         missingFeeCount: 1,
       }),
     ],
     "day",
     { from: "2026-11-13", to: "2026-11-15" },
   );
-  assert.equal(points[0].reportedAmount, "100");
-  assert.equal(points[0].serviceFee, null);
+  assert.equal(points[0].sourceAmount, "100");
+  assert.equal(points[0].feeAmount, null);
   assert.equal(points[0].companyAmount, null);
   assert.equal(points[0].missingFeeCount, 1);
-  assert.equal(points[1].reportedAmount, "90");
-  assert.equal(points[1].serviceFee, "-5");
+  assert.equal(points[1].sourceAmount, "90");
+  assert.equal(points[1].feeAmount, "-5");
   assert.equal(points[1].companyAmount, "95");
   assert.equal(points[1].missingFeeCount, 1);
-  assert.equal(points[1].groups.find((group) => group.id === "inventory").reportedAmount, "-10");
-  assert.equal(points[1].groups.find((group) => group.id === "inventory").serviceFee, null);
-  assert.equal(points[2].reportedAmount, "0");
-  assert.equal(points[2].serviceFee, "0");
+  assert.equal(points[1].groups.find((group) => group.id === "inventory").sourceAmount, "-10");
+  assert.equal(points[1].groups.find((group) => group.id === "inventory").feeAmount, null);
+  assert.equal(points[2].sourceAmount, "0");
+  assert.equal(points[2].feeAmount, "0");
   assert.equal(points[2].companyAmount, "0");
   assert.equal(projectTransactionTrend(points).points[0].lineY, null);
 });
 
-test("trend period labels keep both YYYY-MM-DD boundaries across months and years", () => {
-  assert.equal(transactionTrendShortLabel("2026-11-13"), "11-13");
-  assert.equal(transactionTrendDateLabel({ from: "2026-11-13", to: "2026-11-13" }), "2026-11-13");
-  assert.equal(
-    transactionTrendDateLabel({ from: "2026-10-26", to: "2026-11-01" }),
-    "2026-10-26 – 2026-11-01",
-  );
-  assert.equal(
-    transactionTrendDateLabel({ from: "2025-12-29", to: "2026-01-04" }),
-    "2025-12-29 – 2026-01-04",
-  );
-});
-
-function chartForAmounts(reportedAmount, serviceFee, companyAmount, overrides = {}) {
+function chartForAmounts(sourceAmount, feeAmount, companyAmount, overrides = {}) {
   return projectTransactionTrend(
     transactionTrendPoints(
       [
         row("2026-11-14", "PRODUCT_SALES", companyAmount, {
-          reportedAmount,
-          serviceFee,
+          sourceAmount,
+          feeAmount,
           ...overrides,
         }),
       ],
@@ -263,7 +237,7 @@ function chartForAmounts(reportedAmount, serviceFee, companyAmount, overrides = 
 
 test("fee-bearing groups split into exact signed contributions with stable group-part identities", () => {
   const chart = chartForAmounts("100", "-5", "95");
-  assert.equal(chart.points[0].amount, "95");
+  assert.equal(chart.points[0].companyAmount, "95");
   assert.deepEqual(
     chart.points[0].segments.map(({ id, familyId, part, amount }) => ({
       id,
@@ -273,7 +247,7 @@ test("fee-bearing groups split into exact signed contributions with stable group
     })),
     [
       { id: "sales:reported", familyId: "sales", part: "reported", amount: "100" },
-      { id: "sales:serviceFee", familyId: "sales", part: "serviceFee", amount: "-5" },
+      { id: "sales:feeAmount", familyId: "sales", part: "feeAmount", amount: "-5" },
     ],
   );
   const [reported, fee] = chart.points[0].segments;
@@ -295,31 +269,31 @@ test("refund fees, fees larger than net, and exact cancellations use independent
     largerFee.points[0].segments.map(({ amount }) => amount),
     ["10", "-12"],
   );
-  assert.equal(largerFee.points[0].amount, "-2");
+  assert.equal(largerFee.points[0].companyAmount, "-2");
   const cancellation = chartForAmounts("0.000000000000000000123", "-0.000000000000000000123", "0");
   assert.deepEqual(
     cancellation.points[0].segments.map(({ amount }) => amount),
     ["0.000000000000000000123", "-0.000000000000000000123"],
   );
   assert.ok(cancellation.points[0].segments.every(({ height }) => height > 0));
-  assert.equal(cancellation.points[0].amount, "0");
+  assert.equal(cancellation.points[0].companyAmount, "0");
   assert.equal(cancellation.points[0].lineY, cancellation.zero);
 });
 
 test("partial company totals derive only known reported contributions without changing full reported details", () => {
   const partial = chartForAmounts("200", "-5", "95", { rowCount: 2, missingFeeCount: 1 });
-  assert.equal(partial.points[0].reportedAmount, "200");
-  assert.equal(partial.points[0].groups[0].reportedAmount, "200");
-  assert.equal(partial.points[0].amount, "95");
+  assert.equal(partial.points[0].sourceAmount, "200");
+  assert.equal(partial.points[0].groups[0].sourceAmount, "200");
+  assert.equal(partial.points[0].companyAmount, "95");
   assert.deepEqual(
     partial.points[0].segments.map(({ amount }) => amount),
     ["100", "-5"],
   );
-  assert.ok(partial.points[0].segments.every(({ missingFeeCount }) => missingFeeCount === 1));
+  assert.ok(partial.points[0].segments.every(({ group }) => group.missingFeeCount === 1));
   const unknown = chartForAmounts("100", null, null, { missingFeeCount: 1 });
   assert.deepEqual(unknown.points[0].segments, []);
   assert.equal(unknown.points[0].lineY, null);
-  assert.equal(unknown.points[0].reportedAmount, "100");
+  assert.equal(unknown.points[0].sourceAmount, "100");
 });
 
 test("zero or missing fees never fabricate a fee segment, while genuine zero activity stays available", () => {

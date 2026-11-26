@@ -15,8 +15,7 @@ test("a saved zero report displays without a currency and remains readable durin
     {
       id: "0198b50b-701a-7000-8000-000000000002",
       company_id: company,
-      start_date: "2026-06-01",
-      end_date: "2026-06-30",
+      month: "2026-06-01",
       created_at: "2026-09-27T00:00:00Z",
       seller_namespace: null,
       marketplace_name: null,

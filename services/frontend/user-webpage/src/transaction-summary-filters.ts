@@ -1,8 +1,8 @@
 import type { AppAccount, TransactionSummaryScope } from "./api/types.ts";
-import type { SummaryFilter } from "./SummaryFilters";
+import type { SummaryFilter } from "./SummaryFilters.tsx";
 import { companyLabel } from "./view-model.ts";
 import { humanizeCode } from "./categories.ts";
-import { filterOptions, transactionTypeValues } from "./filter-options.ts";
+import { feeApplicabilityLabels, filterOptions, transactionTypeValues } from "./filter-options.ts";
 import { transactionTypeSelectionLabels } from "./transaction-type-groups.ts";
 
 /** The overview and its drilldown describe the same transaction filter scope. */
@@ -20,16 +20,13 @@ export function transactionSummaryFilters(
       {
         label: "Type",
         values: transactionTypeSelectionLabels(
-          filterOptions("component_type", transactionTypeValues("live", role), scope.types),
-          scope.types,
+          filterOptions("amount_type", transactionTypeValues("live", role), scope.amountTypes),
+          scope.amountTypes,
         ),
       },
       {
         label: "Fee rate",
-        values:
-          scope.feeApplicability.length === 1
-            ? [scope.feeApplicability[0] === "applicable" ? "Applicable" : "Not applicable"]
-            : [],
+        values: feeApplicabilityLabels(scope.feeApplicability),
       },
       { label: "Search", values: scope.search ? [scope.search] : [] },
     ] satisfies SummaryFilter[]

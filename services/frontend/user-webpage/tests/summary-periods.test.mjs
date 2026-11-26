@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { summaryPeriods, previousMonthRange, selectedPeriod } from "../src/summary-periods.ts";
+import { summaryDateLabel, summaryPeriods, selectedPeriod } from "../src/summary-periods.ts";
 
 test("last month always precedes the latest transaction's UTC month, including month-end", () => {
   for (const [latest, from, to] of [
@@ -15,7 +15,7 @@ test("last month always precedes the latest transaction's UTC month, including m
     ["2024-03-31", "2024-02-01", "2024-02-29"],
     ["2025-03-31", "2025-02-01", "2025-02-28"],
   ])
-    assert.deepEqual(previousMonthRange(latest), { from, to });
+    assert.deepEqual(summaryPeriods(latest).month.range, { from, to });
 });
 
 test("period definitions use the day before the latest data date and need transactions", () => {
@@ -37,11 +37,8 @@ test("last day crosses UTC month, year, and leap-day boundaries", () => {
     ["2026-01-01", "2025-12-31"],
     ["2024-03-01", "2024-02-29"],
     ["2025-03-01", "2025-02-28"],
-  ]) {
-    const periods = summaryPeriods(latest);
-    assert.deepEqual(periods.day.range, { from: previous, to: previous });
-    assert.deepEqual(periods.month.range, previousMonthRange(latest));
-  }
+  ])
+    assert.deepEqual(summaryPeriods(latest).day.range, { from: previous, to: previous });
 });
 
 test("selected dates require a bound and preserve inclusive, single-day, and open ranges", () => {
@@ -54,4 +51,17 @@ test("selected dates require a bound and preserve inclusive, single-day, and ope
   ]) {
     assert.deepEqual(selectedPeriod({ from, to }), { label, range: { from, to } });
   }
+});
+
+test("summary date labels show both YYYY-MM-DD boundaries and say which side is open", () => {
+  for (const [from, to, expected] of [
+    ["2026-10-01", "2026-10-31", "2026-10-01 – 2026-10-31"],
+    ["2025-12-31", "2026-01-01", "2025-12-31 – 2026-01-01"],
+    ["2024-02-28", "2024-02-29", "2024-02-28 – 2024-02-29"],
+    ["2026-11-06", "2026-11-06", "2026-11-06"],
+    ["2026-11-06", "", "From 2026-11-06"],
+    ["", "2026-11-06", "Through 2026-11-06"],
+    ["", "", "Choose dates"],
+  ])
+    assert.equal(summaryDateLabel({ from, to }), expected);
 });

@@ -3,20 +3,20 @@
 import math
 import time
 from collections.abc import Callable, Mapping
-from typing import Protocol
+from typing import Protocol, cast
 
-from ...inventory.serialization import mapping, text
+from ..client import SdkResponse
 from ..transport import sanitized_throttled_api_call
-from .sdk_types import ReportDocumentClient, ReportDocumentMetadataResponse
+from .documents import ReportDocumentClient
 
 DEFAULT_MAX_POLL_ATTEMPTS = 60
 DEFAULT_POLL_INTERVAL_SECONDS = 10.0
 
 
 class ReportsClient(ReportDocumentClient, Protocol):
-    def create_report(self, **kwargs: object) -> ReportDocumentMetadataResponse: ...
+    def create_report(self, **kwargs: object) -> SdkResponse: ...
 
-    def get_report(self, report_id: str, /) -> ReportDocumentMetadataResponse: ...
+    def get_report(self, report_id: str, /) -> SdkResponse: ...
 
 
 def request_report(
@@ -49,7 +49,7 @@ def request_report(
             safe_error=RuntimeError("Amazon report request failed."),
             sleep=sleep,
         )
-        report_id = _identifier(mapping(response.payload), "reportId")
+        report_id = _identifier(_payload(response), "reportId")
     else:
         report_id = _identifier({"reportId": report_id}, "reportId")
     # Preserve the recovery handle before polling can fail or time out.
@@ -61,7 +61,7 @@ def request_report(
             safe_error=RuntimeError("Amazon report status request failed."),
             sleep=sleep,
         )
-        payload = mapping(response.payload)
+        payload = _payload(response)
         if payload.get("reportId") != report_id:
             raise ValueError("Amazon report response has the wrong report identity.")
         if payload.get("reportType") != report_type:
@@ -97,11 +97,24 @@ def safe_report_metadata(payload: Mapping[str, object]) -> dict[str, object]:
         "dataStartTime",
         "dataEndTime",
     )
-    return {key: text(payload[key]) for key in keys if payload.get(key) is not None}
+    return {key: _text(payload[key]) for key in keys if payload.get(key) is not None}
+
+
+def _payload(response: SdkResponse) -> Mapping[str, object]:
+    payload = response.payload
+    if not isinstance(payload, Mapping):
+        raise ValueError("Amazon report response must be an object.")
+    return cast(Mapping[str, object], payload)
+
+
+def _text(value: object) -> str:
+    if not isinstance(value, str):
+        raise ValueError("Amazon report response fields must be text.")
+    return value
 
 
 def _identifier(payload: Mapping[str, object], key: str) -> str:
-    value = text(payload.get(key))
+    value = _text(payload.get(key))
     if not value or value != value.strip():
         raise ValueError("Amazon report response omitted a required identifier.")
     return value

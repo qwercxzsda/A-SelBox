@@ -174,7 +174,7 @@ test("membership creation detour retains the selected user and draft but require
   await membership(page).getByRole("button", { name: "Save membership", exact: true }).click();
   await expect(accountRow(page, "pending@example.test")).toContainText("Membership Company");
   expect(fixture.membershipRequests).toHaveLength(1);
-  expect(fixture.membershipRequests[0].body.target_company_id).toBe(
+  expect(fixture.membershipRequests[0].body.p_company_id).toBe(
     fixture.companyCreationRequests[0].result.id,
   );
   expect(fixture.companyIds[pendingUser]).not.toBe(OTHER_COMPANY);
@@ -274,7 +274,10 @@ test("Companies lists saved company details and opens exact SKU transactions or 
     "true",
   );
   await expect
-    .poll(() => fixture.requests.filter((entry) => entry.args?.p_skus).at(-1)?.args.p_skus)
+    .poll(
+      () =>
+        fixture.requests.filter((entry) => entry.args?.p_filter?.skus).at(-1)?.args.p_filter.skus,
+    )
     .toEqual(["S1"]);
   await page.getByRole("tab", { name: "Companies", exact: true }).click();
   await companyRow(page, "Beta Company").click();

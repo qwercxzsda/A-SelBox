@@ -10,7 +10,7 @@ from services.db.supabase.tests.configuration_fixtures import ConfigurationFixtu
 
 
 class SkuConfigurationPublicationTests(ConfigurationFixture):
-    def test_publication_preserves_exact_sku_zero_rates_and_replaces_current_period_inventory(
+    def test_publication_preserves_exact_sku_zero_rates_and_replaces_current_period_set(
         self,
     ) -> None:
         company, _ = self.owner()
@@ -27,17 +27,19 @@ class SkuConfigurationPublicationTests(ConfigurationFixture):
         )
         self.assertEqual(set(result), {"published", "changed_count"})
         self.assertEqual(result["changed_count"], 1)
-        first = result["published"][0]["terms_version_id"]
-        self.assertEqual(result["published"], [{"sku": " API SKU ", "terms_version_id": first}])
+        first = result["published"][0]["assignment_version_id"]
+        self.assertEqual(
+            result["published"], [{"sku": " API SKU ", "assignment_version_id": first}]
+        )
         self.assertEqual(UUID(first).version, 7)
         second = self.save(
             administrator, [self.change(" API SKU ", company, [self.period("7.123456")])]
-        )["published"][0]["terms_version_id"]
+        )["published"][0]["assignment_version_id"]
         self.assertNotEqual(first, second)
         current = next(
             item for item in self.configuration(administrator) if item["sku"] == " API SKU "
         )
-        self.assertEqual(current["terms_version_id"], second)
+        self.assertEqual(current["assignment_version_id"], second)
         self.assertEqual(len(current["periods"]), 1)
         self.assertEqual(current["periods"][0]["fee_rate_percent"], "7.123456")
         self.assertEqual(
@@ -109,10 +111,7 @@ class SkuConfigurationPublicationTests(ConfigurationFixture):
         self.assign("REGISTERED-ONLY", None)
         acquisition = self.acquisition()
         _, _previous = self.finances(
-            [
-                self.transaction("10", sku="HISTORY-ONLY")
-                | {"native_transaction_id": "historical-sku"}
-            ],
+            [self.transaction("10", sku="HISTORY-ONLY") | {"transaction_id": "historical-sku"}],
             acquisition_id=acquisition,
         )
         self.finances(
@@ -124,7 +123,7 @@ class SkuConfigurationPublicationTests(ConfigurationFixture):
                     route="SELBOX",
                     description="Subscription",
                 )
-                | {"native_transaction_id": "historical-sku"}
+                | {"transaction_id": "historical-sku"}
             ],
             acquisition_id=acquisition,
         )
@@ -153,10 +152,10 @@ class SkuConfigurationPublicationTests(ConfigurationFixture):
         company, _ = self.owner("A")
         self.finances(
             [
-                self.transaction("0", sku="A", activity_date="2026-06-15"),
-                self.transaction("10", 4, sku="A", activity_date="2026-06-16"),
-                self.transaction("20", 5, sku="A", activity_date="2026-06-17"),
-                self.transaction("30", 6, sku="A", activity_date="2026-06-16")
+                self.transaction("0", sku="A", posted_date="2026-06-15"),
+                self.transaction("10", 4, sku="A", posted_date="2026-06-16"),
+                self.transaction("20", 5, sku="A", posted_date="2026-06-17"),
+                self.transaction("30", 6, sku="A", posted_date="2026-06-16")
                 | {"marketplace_name": "Amazon.ca"},
             ]
         )
@@ -172,11 +171,11 @@ class SkuConfigurationPublicationTests(ConfigurationFixture):
                 {
                     "sku": "A",
                     "kind": "missing_fee",
-                    "marketplace_name": market,
+                    "marketplace_name": marketplace,
                     "valid_from": "2026-06-16",
                     "valid_to": "2026-06-17",
                 }
-                for market in ("Amazon.com", "Amazon.ca")
+                for marketplace in ("Amazon.com", "Amazon.ca")
             ],
         )
         periods.extend(

@@ -1,18 +1,12 @@
 import type { TableDatasetKey } from "./api/types.ts";
-import { requireCalendarDate } from "./api/filters.ts";
+import { isCalendarDate } from "./api/filters.ts";
 import { isUuid } from "./api/validation.ts";
 import { decodeDatasetView, decodeInventoryView } from "./workspace-view-codec.ts";
 import type { DatasetViewState, InventoryViewState } from "./workspace-view-state.ts";
 import { PAGE_SIZES } from "./view-model.ts";
 
 function locationDate(value: string | null): string {
-  if (!value) return "";
-  try {
-    requireCalendarDate(value);
-    return value;
-  } catch {
-    return "";
-  }
+  return value && isCalendarDate(value) ? value : "";
 }
 
 export function readDatasetLocation(params: URLSearchParams, dataset: TableDatasetKey) {
@@ -27,7 +21,7 @@ export function readDatasetLocation(params: URLSearchParams, dataset: TableDatas
       selectedRowId: params.get("row"),
       filters: {
         marketplaces: params.getAll("marketplace"),
-        types: params.getAll("type"),
+        amountTypes: params.getAll("type"),
         sources: params.getAll("source"),
         feeApplicability: params.getAll("fee"),
       },
@@ -60,7 +54,7 @@ export function writeDatasetLocation(params: URLSearchParams, view: DatasetViewS
   params.set("order", view.sorting[0].desc ? "desc" : "asc");
   for (const [key, values] of [
     ["marketplace", view.filters.marketplaces],
-    ["type", view.filters.types],
+    ["type", view.filters.amountTypes],
     ["source", view.filters.sources],
     ["fee", view.filters.feeApplicability],
     ["company", view.filters.companyIds.filter(isUuid)],

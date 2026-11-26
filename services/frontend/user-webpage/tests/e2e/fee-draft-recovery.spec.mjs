@@ -140,7 +140,7 @@ test("Review changes remains reachable after editing a SKU lower in a long page"
   await setup(page, "administrator", [
     item("S1"),
     ...Array.from({ length: 20 }, (_, i) =>
-      item(`Z-${String(i).padStart(2, "0")}`, { sku_id: version(100 + i) }),
+      item(`Z-${String(i).padStart(2, "0")}`, { key_id: version(100 + i) }),
     ),
   ]);
   await openEditor(page, "Z-19");

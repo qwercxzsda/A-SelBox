@@ -18,7 +18,7 @@ def inventory_payload(acquisition: InventoryAcquisition) -> dict[str, object]:
 
 
 def inventory_from_payload(payload: Mapping[str, object]) -> InventoryAcquisition:
-    archive = document_from_payload(mapping(payload["document"]))
+    archive = document_from_payload(_mapping(payload["document"]))
     if archive.document_sha256 != payload["document_sha256"]:
         raise ValueError("Inventory acquisition and archive document digests disagree.")
     capture_date = payload["capture_date"]
@@ -34,14 +34,14 @@ def inventory_from_payload(payload: Mapping[str, object]) -> InventoryAcquisitio
         report_type=text(payload["report_type"]),
         report_id=text(payload["report_id"]),
         report_document_id=text(payload["report_document_id"]),
-        report_created_at=timestamp(payload["report_created_at"]),
-        downloaded_at=timestamp(payload["downloaded_at"]),
+        report_created_at=_timestamp(payload["report_created_at"]),
+        downloaded_at=_timestamp(payload["downloaded_at"]),
         document=archive,
-        api_metadata=mapping(payload["api_metadata"]),
+        api_metadata=_mapping(payload["api_metadata"]),
     )
 
 
-def mapping(value: object) -> Mapping[str, object]:
+def _mapping(value: object) -> Mapping[str, object]:
     if not isinstance(value, Mapping):
         raise ValueError("Inventory metadata must be an object.")
     return cast(Mapping[str, object], value)
@@ -53,5 +53,5 @@ def text(value: object) -> str:
     return value
 
 
-def timestamp(value: object) -> datetime:
+def _timestamp(value: object) -> datetime:
     return value if isinstance(value, datetime) else parse_amazon_datetime(text(value))

@@ -2,9 +2,8 @@ import { requireCalendarDate, companySelectionValues } from "./filters.ts";
 import { validatePagination } from "./pagination.ts";
 import type { ApiTransport } from "./transport.ts";
 import type { CanonicalRow } from "./types.ts";
-import { requireUuid } from "./validation.ts";
-import { parseExactCount } from "./content-range.ts";
-import { parseCsvBoolean } from "./csv-boolean.ts";
+import { requireUuid, parseExactCount } from "./validation.ts";
+import { parseCsvBoolean } from "./csv.ts";
 
 const PAYOUT_READINESS_PAGE_SIZE = 25;
 const FAILURE_REASONS = ["SETUP_REQUIRED", "SOURCE_REQUIRED", "PROCESSING_FAILED"] as const;
@@ -128,7 +127,7 @@ export function createPayoutReadinessApi(transport: ApiTransport) {
         p_company_id: companyId,
         p_month: monthDate(month),
         ...pageParams(pageIndex),
-        select: "component_count,first_date,last_date,marketplace_name,reason,sku",
+        select: "amount_count,fee_status,first_date,last_date,marketplace_name,sku",
       });
       const result = await transport.readCsvPage(
         accessToken,

@@ -20,7 +20,7 @@ test("read-only transaction navigation round trips without losing reload filters
     companyIds: [companyId],
     skus: ['a,b " SKU'],
     marketplaces: ["Amazon.com"],
-    types: ["PRODUCT_SALES"],
+    amountTypes: ["PRODUCT_SALES"],
     sources: ["FINANCES"],
     feeApplicability: ["applicable"],
   };
@@ -37,8 +37,7 @@ test("report links retain exact historical identity while drafts and amounts sta
   const selected = {
     reportId,
     companyId,
-    startDate: "2026-07-01",
-    endDate: "2026-07-31",
+    month: "2026-07-01",
     currency: "USD",
     marketplaceName: "Amazon.com",
   };
@@ -65,8 +64,7 @@ test("saved report links require marketplace metadata and preserve an explicit u
     const selected = {
       reportId,
       companyId,
-      startDate: "2026-07-01",
-      endDate: "2026-07-31",
+      month: "2026-07-01",
       currency,
       marketplaceName,
     };
@@ -84,8 +82,7 @@ test("saved report links require marketplace metadata and preserve an explicit u
     for (const required of [
       "report",
       "reportCompany",
-      "reportFrom",
-      "reportTo",
+      "reportMonth",
       "reportCurrency",
       "reportMarketplace",
     ]) {
@@ -184,7 +181,7 @@ test("inventory company links reject malformed identifiers and never apply to me
 test("bare URLs keep local state, and malformed report/month identifiers are ignored", () => {
   const saved = { editing: { form: { fee_rate_percent: "4.8" } } };
   assert.equal(locationPreference(origin, admin, "fees", saved), saved);
-  const url = new URL("https://example.test/?tab=payouts&report=invalid&reportFrom=2026-02-30");
+  const url = new URL("https://example.test/?tab=payouts&report=invalid&reportMonth=2026-02-30");
   assert.equal(locationPreference(url, admin, "payout-report-history", {}).selected, null);
 });
 

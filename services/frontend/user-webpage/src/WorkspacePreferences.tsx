@@ -1,14 +1,13 @@
 import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Alert, Portal } from "@mantine/core";
 import { useRouter } from "@tanstack/react-router";
-import type { Identity } from "./auth-session";
-import { createWorkspaceStore } from "./workspace-storage";
-import { browserWorkspaceStorage } from "./workspace-browser-storage";
+import type { Identity } from "./auth-session.ts";
+import { createWorkspaceStore, browserWorkspaceStorage } from "./workspace-storage.ts";
 import {
   WorkspaceContext,
   WorkspaceNavigationRevisionContext,
-} from "./workspace-preferences-context";
-import { createWorkspaceNavigation } from "./workspace-navigation";
+} from "./workspace-preferences-context.ts";
+import { createWorkspaceNavigation } from "./workspace-navigation.ts";
 
 export function WorkspacePreferences({
   identity,

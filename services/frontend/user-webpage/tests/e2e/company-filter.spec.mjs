@@ -29,7 +29,7 @@ async function companyFixture(page) {
     bucket(COMPANY_A, "2026-01-10", "5"),
     bucket(COMPANY_A, "2026-02-05", "10"),
     bucket(COMPANY_A, "2026-02-28", "100.123456789012345678", {
-      serviceFee: "-5.123456789012345678",
+      feeAmount: "-5.123456789012345678",
       companyAmount: "95",
     }),
     bucket(COMPANY_A, "2026-02-28", "20", { currency: "EUR" }),
@@ -48,15 +48,15 @@ async function companyFixture(page) {
       params,
     ).map((row) => ({
       ...row,
-      component_type: "PRINCIPAL",
+      amount_type: "PRINCIPAL",
     }));
   fixture.liveRows = [COMPANY_A, COMPANY_B].flatMap((company, companyIndex) =>
     Array.from({ length: 30 }, (_, index) => ({
       ...liveRow(companyIndex === 0 ? "ALPHA" : "BRAVO", index + 1, company),
-      activity_date: "2026-02-28",
+      posted_date: "2026-02-28",
     })),
   );
-  fixture.liveRows.push({ ...liveRow("UNASSIGNED", 1, null), activity_date: "2026-01-15" });
+  fixture.liveRows.push({ ...liveRow("UNASSIGNED", 1, null), posted_date: "2026-01-15" });
   return fixture;
 }
 
@@ -127,7 +127,7 @@ test("administrator company selections change amounts while shared UTC periods s
   expect(
     fixture.aggregateRequests
       .filter(({ params }) => params.get("company_id") === companyScope(COMPANY_A))
-      .map(({ params }) => params.getAll("activity_at")),
+      .map(({ params }) => params.getAll("posted_at")),
   ).toEqual([
     ["gte.2026-04-20T00:00:00.000000Z", "lt.2026-04-21T00:00:00.000000Z"],
     ["gte.2026-03-01T00:00:00.000000Z", "lt.2026-04-01T00:00:00.000000Z"],
@@ -148,7 +148,7 @@ test("administrator company selections change amounts while shared UTC periods s
   await expect(amount(total, "Reported amount")).toHaveText("115.12 USD");
   await expect(amount(total, "Company amount")).toHaveText("110.00 USD");
   expect(fixture.breakdownRequests.at(-1).params.get("company_id")).toBe(companyScope(COMPANY_A));
-  expect(fixture.breakdownRequests.at(-1).params.getAll("activity_at")).toEqual([
+  expect(fixture.breakdownRequests.at(-1).params.getAll("posted_at")).toEqual([
     "gte.2026-01-01T00:00:00.000000Z",
     "lt.2026-03-01T00:00:00.000000Z",
   ]);
@@ -214,7 +214,7 @@ test("administrator company selections change amounts while shared UTC periods s
       requests.some(
         ({ params }) =>
           params.get("company_id") === null &&
-          params.getAll("activity_at").includes("gte.2026-01-01T00:00:00.000000Z"),
+          params.getAll("posted_at").includes("gte.2026-01-01T00:00:00.000000Z"),
       ),
     ).toBe(true);
   }
@@ -249,7 +249,7 @@ test("company selection resets only the page and clearing it preserves other ref
   expect(scoped.get("source")).toBe('in.("FINANCES")');
   expect(scoped.get("or")).toContain("Amazon");
   expect(scoped.get("order")).toBe(order);
-  expect(scoped.getAll("activity_at")).toEqual([
+  expect(scoped.getAll("posted_at")).toEqual([
     "gte.2026-01-01T00:00:00.000000Z",
     "lt.2026-05-01T00:00:00.000000Z",
   ]);
@@ -271,12 +271,13 @@ test("company selection resets only the page and clearing it preserves other ref
   await expect(page.getByRole("form", { name: "Page 1 of 3", exact: true })).toBeVisible();
   await expect(amount(periods(page).selected, "Reported amount")).toHaveText("1,522.12 USD");
   const clearedCompanyTotal = fixture.aggregateRequests.findLast(
-    ({ args }) => args.p_date_from === "2026-01-01" && args.p_company_ids.length === 0,
+    ({ args }) =>
+      args.p_filter.date_from === "2026-01-01" && args.p_filter.company_ids === undefined,
   );
   expect(clearedCompanyTotal.params.get("source")).toBe('in.("FINANCES")');
   expect(clearedCompanyTotal.params.get("or")).toContain("Amazon");
   expect(fixture.requests.at(-1).params.get("source")).toBe('in.("FINANCES")');
-  expect(fixture.requests.at(-1).params.getAll("activity_at")).toEqual([
+  expect(fixture.requests.at(-1).params.getAll("posted_at")).toEqual([
     "gte.2026-01-01T00:00:00.000000Z",
     "lt.2026-05-01T00:00:00.000000Z",
   ]);
@@ -286,7 +287,7 @@ test("company selection resets only the page and clearing it preserves other ref
   const cleared = fixture.requests.at(-1).params;
   expect(cleared.get("company_id")).toBeNull();
   expect(cleared.get("source")).toBeNull();
-  expect(cleared.getAll("activity_at")).toEqual([]);
+  expect(cleared.getAll("posted_at")).toEqual([]);
   expect(cleared.get("order")).toBe(order);
   await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Amazon");
 
@@ -318,8 +319,8 @@ test("an unresolved company scope hides old totals and its late response cannot 
     const args = request.postDataJSON();
     return (
       !args.p_group_by_type &&
-      args.p_company_ids.length === 1 &&
-      args.p_company_ids[0] === COMPANY_A
+      args.p_filter.company_ids?.length === 1 &&
+      args.p_filter.company_ids[0] === COMPANY_A
     );
   });
   await chooseCompanies(page, ["Company A"]);

@@ -1,36 +1,42 @@
+import type { CurrencyTotal } from "./api/types.ts";
 import { formatMoney } from "./decimal.ts";
-import { FINANCIAL_AMOUNTS } from "./financial-amounts.ts";
+import { FINANCIAL_AMOUNTS, type FinancialAmountField } from "./financial-amounts.ts";
 
-export type TrendAmountField = (typeof FINANCIAL_AMOUNTS)[number][0];
+/** Fee and company amounts leave out the records without a fee rate. */
+export function isKnownSubtotal(field: FinancialAmountField, missingFeeCount: number): boolean {
+  return field !== "sourceAmount" && missingFeeCount > 0;
+}
+
+function knownSubtotalNote(field: FinancialAmountField, missingFeeCount: number): string {
+  return isKnownSubtotal(field, missingFeeCount) ? " (known subtotal)" : "";
+}
 
 export function trendAmountText(
   value: string | null,
   currency: string,
-  field: TrendAmountField,
+  field: FinancialAmountField,
   missingFeeCount: number,
 ): string {
   if (value === null) return "Unknown";
-  const incomplete = field !== "reportedAmount" && missingFeeCount > 0;
-  return `${formatMoney(value, currency)}${incomplete ? " (known subtotal)" : ""}`;
+  return `${formatMoney(value, currency)}${knownSubtotalNote(field, missingFeeCount)}`;
 }
 
 export function trendAmountTitle(
   value: string | null,
   currency: string,
-  field: TrendAmountField,
+  field: FinancialAmountField,
   missingFeeCount: number,
 ): string {
   if (value === null) return "Unknown";
-  return `${value} ${currency}${field !== "reportedAmount" && missingFeeCount > 0 ? " (known subtotal)" : ""}`;
+  return `${value} ${currency}${knownSubtotalNote(field, missingFeeCount)}`;
 }
 
 export function describeTrendAmounts(
-  values: Partial<Record<TrendAmountField, string | null>> | undefined,
+  values: Pick<CurrencyTotal, FinancialAmountField | "missingFeeCount">,
   currency: string,
-  missingFeeCount: number,
 ): string {
   return FINANCIAL_AMOUNTS.map(
     ([field, label]) =>
-      `${label} ${trendAmountText(values?.[field] ?? null, currency, field, missingFeeCount)}`,
+      `${label} ${trendAmountText(values[field], currency, field, values.missingFeeCount)}`,
   ).join("; ");
 }

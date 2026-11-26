@@ -32,9 +32,9 @@ test("administrator Finances retains historical charge rows", async ({ page }) =
       ...financesRow(1, "-5"),
       sku: "FINANCE-CONTROL",
       route: "STORAGE",
-      component_type: "STORAGE_FEES",
+      amount_type: "STORAGE_FEES",
       is_current: "false",
-      activity_eligible: "false",
+      is_activity: "false",
     },
   ];
   await signIn(page);

@@ -1,5 +1,5 @@
-import type { MarketplaceCurrencyTotal } from "./api/types";
-import type { PeriodDefinition, TotalsPeriod } from "./summary-periods";
+import type { MarketplaceCurrencyTotal } from "./api/types.ts";
+import type { PeriodDefinition, TotalsPeriod } from "./summary-periods.ts";
 
 export interface SummaryState {
   definition: PeriodDefinition | null;

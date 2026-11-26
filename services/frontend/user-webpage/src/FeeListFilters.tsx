@@ -1,18 +1,18 @@
 import type { RefObject } from "react";
-import { ColumnMenu } from "./ColumnMenu";
-import { FEE_STATUS_LABELS, type FeeStatus } from "./fee-status";
-import type { FeeViewState } from "./workspace-view-state";
-import { companyLabel } from "./view-model";
-import { filterOptions } from "./filter-options";
-import { CLEARED_FEE_FILTERS } from "./fee-filters";
-import { AppliedFilterChips } from "./AppliedFilterChips";
+import { ColumnMenu } from "./ColumnMenu.tsx";
+import { FEE_STATUS_LABELS, type FeeStatus } from "./fee-status.ts";
+import type { FeeViewState } from "./workspace-view-state.ts";
+import { companyLabel } from "./view-model.ts";
+import { filterOptions } from "./filter-options.ts";
+import { CLEARED_FEE_FILTERS } from "./fee-filters.ts";
+import { AppliedFilterChips } from "./AppliedFilterChips.tsx";
 import {
   codeMenu,
   companyMenu,
   marketplaceMenu,
   selectionChips,
   type SelectionMenu,
-} from "./selection-filters";
+} from "./selection-filters.ts";
 
 type FeeFilters = Pick<FeeViewState, "skus" | "companyIds" | "marketplaces" | "statuses">;
 interface FeeFilterProps {

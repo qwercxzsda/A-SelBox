@@ -9,44 +9,40 @@ test("resolved search preserves OR sets separately from column filters and disti
     const requests = [];
     const client = createApiClient(SETTINGS, async (url, init) => {
       requests.push(JSON.parse(init.body));
-      return responseJson(
-        new URL(url).pathname.endsWith("_count") ? "0" : { rows: [], total_count: "0" },
-      );
+      return responseJson(new URL(url).pathname.endsWith("_count") ? "0" : { rows: [] });
     });
-    const selected = datasetFilters({ skus: ["COLUMN-SKU"], types: ["COLUMN-TYPE"] });
+    const selected = datasetFilters({ skus: ["COLUMN-SKU"], amountTypes: ["COLUMN-TYPE"] });
     const matches = searchValues({
       skus: [" exact SKU ", "SKU_100%", "SKU_100%"],
-      types: ["PRODUCT_REFUNDS"],
+      amountTypes: ["PRODUCT_REFUNDS"],
       marketplaces: ["Amazon.com"],
       sources: dataset === "live" ? ["STORAGE"] : [],
     });
     await client.fetchDatasetPage(
       pageRequest(dataset, { search: "refund", searchValues: matches, filters: selected }),
     );
-    assert.deepEqual(requests[0].p_skus, ["COLUMN-SKU"]);
-    assert.deepEqual(requests[0].p_types, ["COLUMN-TYPE"]);
-    assert.deepEqual(requests[0].p_search_skus, [" exact SKU ", "SKU_100%"]);
-    assert.deepEqual(requests[0].p_search_types, ["PRODUCT_REFUNDS"]);
-    assert.deepEqual(requests[0].p_search_marketplaces, ["Amazon.com"]);
-    assert.equal("p_search" in requests[0], false);
-    assert.equal("p_search_currency" in requests[0], false);
-    assert.equal("p_search_sources" in requests[0], dataset === "live");
+    assert.deepEqual(requests[0].p_filter.skus, ["COLUMN-SKU"]);
+    assert.deepEqual(requests[0].p_filter.amount_types, ["COLUMN-TYPE"]);
+    assert.deepEqual(requests[0].p_filter.search_skus, [" exact SKU ", "SKU_100%"]);
+    assert.deepEqual(requests[0].p_filter.search_amount_types, ["PRODUCT_REFUNDS"]);
+    assert.deepEqual(requests[0].p_filter.search_marketplaces, ["Amazon.com"]);
+    assert.equal("search_currency" in requests[0].p_filter, false);
+    assert.equal("search_sources" in requests[0].p_filter, dataset === "live");
 
     await client.fetchDatasetPage(
       pageRequest(dataset, { search: "no catalog match", searchValues: searchValues() }),
     );
-    for (const field of ["skus", "types", "marketplaces"])
-      assert.deepEqual(requests[1][`p_search_${field}`], []);
+    const searchKeys = ["search_skus", "search_amount_types", "search_marketplaces"];
+    for (const key of searchKeys) assert.deepEqual(requests[1].p_filter[key], []);
     await client.fetchDatasetCount({ dataset, accessToken: "test-access", search: "" });
-    for (const field of ["skus", "types", "marketplaces"])
-      assert.equal(requests[2][`p_search_${field}`], null);
+    assert.deepEqual(requests[2], { p_filter: {} });
   }
 });
 
 test("unresolved or malformed transaction search fails before any HTTP request", async () => {
   const client = createApiClient(SETTINGS, () => assert.fail("Invalid search must not reach HTTP"));
   const invalidValues = [undefined, null, {}, [], searchValues({ skus: Array(1) })];
-  for (const field of ["skus", "types", "marketplaces", "sources"]) {
+  for (const field of ["skus", "amountTypes", "marketplaces", "sources"]) {
     for (const invalid of [null, "A", [null], [""], ["bad\0value"], [123]]) {
       invalidValues.push(searchValues({ [field]: invalid }));
     }

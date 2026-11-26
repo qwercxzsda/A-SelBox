@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiError, fetchWorkspaceRevisions } from "./api";
-import type { Identity, IdentityRefreshOptions } from "./auth-session";
-import { loadErrorDetail } from "./load-error";
+import { ApiError } from "./api/transport.ts";
+import { apiClient } from "./api/client.ts";
+import type { Identity } from "./auth-session.ts";
+import { loadErrorDetail } from "./load-error.ts";
 import {
-  activeRevisionSources,
-  changedRevisionSources,
+  activeWorkspaceAreas,
+  changedWorkspaceAreas,
   needsAutomaticRefresh,
   refreshWorkspaceQueries,
   sameAccount,
-  REVISION_SOURCES,
-  FINANCIAL_REVISION_SOURCES,
-} from "./workspace-revisions";
+  WORKSPACE_AREAS,
+  FINANCIAL_AREAS,
+} from "./workspace-revisions.ts";
 
 interface PendingCheck {
   controller: AbortController;
@@ -21,7 +22,7 @@ interface PendingCheck {
 /** Poll tiny revision tokens; successful data reads run only when dependencies change. */
 export function useWorkspaceRefresh(
   identity: Identity,
-  checkIdentity: (options?: IdentityRefreshOptions) => Promise<boolean>,
+  checkIdentity: (forceCatalog: boolean) => Promise<boolean>,
 ) {
   const client = useQueryClient();
   const baseline = useRef(identity.revisions);
@@ -43,23 +44,23 @@ export function useWorkspaceRefresh(
         pending.current?.controller === controller && !controller.signal.aborted;
       const task = Promise.resolve().then(async () => {
         try {
-          const snapshot = await fetchWorkspaceRevisions({
+          const snapshot = await apiClient().fetchWorkspaceRevisions({
             accessToken: identity.session.access_token,
             userId: identity.session.user.id,
-            sources:
+            areas:
               identity.account.access_role === "unassigned"
                 ? []
                 : identity.account.access_role === "administrator"
-                  ? REVISION_SOURCES
-                  : activeRevisionSources(client),
+                  ? WORKSPACE_AREAS
+                  : activeWorkspaceAreas(client),
             signal: controller.signal,
           });
           if (!current()) return;
           if (!sameAccount(snapshot.account, identity.account)) {
-            await checkIdentity({ forceCatalog: force || retryRequested() });
+            await checkIdentity(force || retryRequested());
             return;
           }
-          const changed = changedRevisionSources(baseline.current, snapshot.revisions);
+          const changed = changedWorkspaceAreas(baseline.current, snapshot.revisions);
           const hasAutomaticRefresh =
             client.getQueryCache().findAll({ type: "active", predicate: needsAutomaticRefresh })
               .length > 0;
@@ -72,8 +73,8 @@ export function useWorkspaceRefresh(
                 forced ||
                 changed.includes("fees") ||
                 (identity.account.access_role === "administrator" &&
-                  changed.some((source) => FINANCIAL_REVISION_SOURCES.includes(source)));
-              if (refreshCatalogs && !(await checkIdentity({ forceCatalog: forced }))) return;
+                  changed.some((area) => FINANCIAL_AREAS.includes(area)));
+              if (refreshCatalogs && !(await checkIdentity(forced))) return;
               if (!current()) return;
               await refreshWorkspaceQueries(client, changed, forced, controller.signal);
             }
@@ -87,7 +88,7 @@ export function useWorkspaceRefresh(
           if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
             // Reuse token renewal/access-removal handling; never trust cached permissions.
             try {
-              await checkIdentity({ forceCatalog: force || retryRequested() });
+              await checkIdentity(force || retryRequested());
             } catch (identityError) {
               if (current()) setUpdateError(loadErrorDetail(identityError));
             }

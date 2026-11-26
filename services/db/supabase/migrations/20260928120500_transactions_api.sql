@@ -1,0 +1,404 @@
+-- The Transactions tab: the filter, the page, the count and the totals.
+
+-- A filter of transactions. The API passes it as one JSON object with these keys, all
+-- optional. The dates select whole UTC days. A list selects by exact value, and an empty
+-- or missing list selects everything (the parsed filter has no list then). The search
+-- lists are the client's text search resolved to exact values: a row matches when any of
+-- them names it, and empty search lists match nothing.
+create type private.transaction_filter as (
+    date_from date, date_to date, company_ids uuid [], skus text [], marketplaces text [],
+    sources text [], amount_types text [], fee_applicable boolean, search_skus text [],
+    search_amount_types text [], search_marketplaces text [], search_sources text [],
+    currency text
+);
+
+-- Resolve the session's permitted companies once, before opening a read plan.
+-- NULL means all companies (and SelBox); an empty array means no visible rows.
+create function private.transaction_company_scope(p_companies uuid[])
+returns uuid[] language sql stable security invoker set search_path = '' as $$
+    select case
+        when private.is_administrator() then nullif(p_companies, '{}'::uuid[])
+        when coalesce(cardinality(p_companies), 0) = 0
+            or private.caller_company_id() = any(p_companies)
+            then array_remove(array[private.caller_company_id()], null)
+        else '{}'::uuid[]
+    end;
+$$;
+
+-- Parse a filter once, before the query. An unknown key or an invalid value fails, and
+-- the companies become those the caller may read: null for all, an empty list for none.
+-- It runs as its owner so that an invoker function can call it; the caller is still the
+-- session's account.
+create function private.transaction_filter(p_filter jsonb) returns private.transaction_filter
+language plpgsql stable security definer set search_path = '' as $$
+declare
+    filter private.transaction_filter;
+    unknown jsonb;
+begin
+    if p_filter is null or jsonb_typeof(p_filter) <> 'object' then
+        raise exception 'The filter must be a JSON object' using errcode = '22023';
+    end if;
+    filter := jsonb_populate_record(filter, p_filter);
+    unknown := p_filter - array(select jsonb_object_keys(to_jsonb(filter)));
+    if unknown <> '{}' then
+        raise exception 'Unknown filter keys: %',
+            (select string_agg(key, ', ' order by key) from jsonb_object_keys(unknown) as key)
+            using errcode = '22023';
+    end if;
+    if not coalesce(isfinite(filter.date_from), true)
+        or not coalesce(isfinite(filter.date_to), true) then
+        raise exception 'Date bounds must be finite calendar dates' using errcode = '22023';
+    end if;
+    if filter.date_from > filter.date_to then
+        raise exception 'The start date must be on or before the end date' using errcode = '22023';
+    end if;
+    perform private.validate_selection(filter.company_ids);
+    perform private.validate_selection(filter.skus);
+    perform private.validate_selection(filter.marketplaces);
+    perform private.validate_selection(filter.sources);
+    perform private.validate_selection(filter.amount_types);
+    perform private.validate_selection(filter.search_skus);
+    perform private.validate_selection(filter.search_amount_types);
+    perform private.validate_selection(filter.search_marketplaces);
+    perform private.validate_selection(filter.search_sources);
+    if filter.currency is not null then
+        perform private.require_value(filter.currency, 'private.currency_code',
+            'Currency must be one of the marketplace currencies');
+    end if;
+    -- Filters compare stored facts. Source vocabularies belong to preprocessing and table
+    -- constraints; an unmatched value simply selects no rows.
+    filter.skus := nullif(filter.skus, '{}');
+    filter.marketplaces := nullif(filter.marketplaces, '{}');
+    filter.sources := nullif(filter.sources, '{}');
+    filter.amount_types := nullif(filter.amount_types, '{}');
+    filter.company_ids := private.transaction_company_scope(filter.company_ids);
+    return filter;
+end;
+$$;
+
+-- The one predicate of the Transactions and Raw data reads. A raw Finances row has no
+-- company and the source FINANCES.
+-- Each indexed column is compared under its own collation, in the selections and in the
+-- search. Otherwise every text parameter takes one collation from the arguments ("C" as
+-- soon as one is a vocabulary domain), and the SKU and type indexes, which use the
+-- database's collation, cannot serve the filter.
+create function private.matches_transaction(
+    p_filter private.transaction_filter, p_posted_at timestamptz, p_company_id uuid, p_sku text,
+    p_marketplace_name text, p_source text, p_amount_type text, p_currency text,
+    p_fee_base numeric
+) returns boolean language sql immutable parallel safe as $$
+    select (p_filter.company_ids is null or p_company_id = any(p_filter.company_ids))
+        and private.within_utc_days(p_posted_at, p_filter.date_from, p_filter.date_to)
+        and (p_filter.currency is null or p_currency = p_filter.currency)
+        and (p_filter.marketplaces is null
+            or p_marketplace_name collate "C" = any(p_filter.marketplaces))
+        and (p_filter.skus is null or p_sku collate "default" = any(p_filter.skus))
+        and (p_filter.sources is null or p_source = any(p_filter.sources))
+        and (p_filter.amount_types is null
+            or p_amount_type collate "default" = any(p_filter.amount_types))
+        and (p_filter.fee_applicable is null
+            or (p_fee_base is not null) = p_filter.fee_applicable)
+        -- Each search list is tested for values first. The planner then sees only the
+        -- lists that have some, and can answer a search from the indexes of their columns.
+        and case
+            when p_filter.search_skus is null and p_filter.search_amount_types is null
+                and p_filter.search_marketplaces is null and p_filter.search_sources is null
+                then true
+            else (coalesce(cardinality(p_filter.search_skus), 0) > 0
+                    and p_sku collate "default" = any(p_filter.search_skus))
+                or (coalesce(cardinality(p_filter.search_amount_types), 0) > 0
+                    and p_amount_type collate "default" = any(p_filter.search_amount_types))
+                or (coalesce(cardinality(p_filter.search_marketplaces), 0) > 0
+                    and p_marketplace_name collate "C" = any(p_filter.search_marketplaces))
+                or (coalesce(cardinality(p_filter.search_sources), 0) > 0
+                    and p_source = any(p_filter.search_sources))
+        end;
+$$;
+
+-- Every output row takes its posting day and instant from an activity header, including
+-- the earliest charge that dates invoice and warehouse rows. The local posting days of
+-- the headers inside the UTC filter therefore bound every row that can match it, even
+-- around midnight; callers still compare each row's exact instant. Without dates the
+-- envelope is one unbounded row; dates that select no header give no row.
+create function private.posting_day_envelope(p_filter private.transaction_filter)
+returns table (first_day date, until_day date, marketplace text)
+language sql stable as $$
+    select min(h.posted_date), max(h.posted_date) + 1,
+        case when cardinality(p_filter.marketplaces) = 1 then p_filter.marketplaces[1] end
+    from private.finances_transactions h
+    where (p_filter.date_from is not null or p_filter.date_to is not null) and h.is_activity
+        and private.within_utc_days(h.posted_at, p_filter.date_from, p_filter.date_to)
+        and (p_filter.marketplaces is null or h.marketplace_name = any(p_filter.marketplaces))
+        and (p_filter.currency is null or h.currency = p_filter.currency)
+    having (p_filter.date_from is null and p_filter.date_to is null) or count(*) > 0;
+$$;
+
+-- Count and aggregate the amounts first. Batch provenance, fee-period rows and
+-- display fields are only needed when returning detailed records.
+-- The direct amounts are their own function: a page seeks its edge among them alone.
+-- Both union branches below state plain base types. PostgreSQL flattens a UNION ALL only
+-- when its branches have identical column types, and only then can it drop unused columns
+-- and count from the direct-amount index alone.
+create function private.direct_transaction_measures(p_filter private.transaction_filter)
+returns table (
+    marketplace_name text, currency text, amount_type text, posted_at timestamptz,
+    posted_date date, company_id uuid, assignment_version_id uuid, source_amount numeric,
+    fee_base numeric
+) language sql stable as $$
+    select t.marketplace_name::text, t.currency::text, a.amount_type::text, t.posted_at,
+        t.posted_date, owner.company_id::uuid, owner.assignment_version_id::uuid,
+        a.amount::numeric, a.fee_base::numeric
+    from private.finances_transactions t
+    join private.source_units u on u.current_version_id = t.version_id and u.source = 'FINANCES'
+    join private.finances_amounts a on a.version_id = t.version_id
+    left join private.current_sku_assignments owner on a.route = 'SKU' and a.sku = owner.sku
+    where t.is_activity and (a.route = 'SELBOX' or (a.route = 'SKU'
+        and owner.company_id is not null))
+        and private.matches_transaction(p_filter, t.posted_at, owner.company_id, a.sku,
+            t.marketplace_name, 'FINANCES', a.amount_type, t.currency, a.fee_base);
+$$;
+
+create function private.filtered_transaction_measures(p_filter private.transaction_filter)
+returns table (
+    marketplace_name text, currency text, amount_type text, posted_at timestamptz,
+    posted_date date, company_id uuid, assignment_version_id uuid, source_amount numeric,
+    fee_base numeric, direct boolean
+) language sql stable as $$
+    select m.*, true
+    from private.direct_transaction_measures(p_filter) m
+    union all
+    select r.marketplace_name, r.currency, r.amount_type, r.posted_at, r.posted_date,
+        r.company_id, null::uuid, r.source_amount, null::numeric, false
+    from private.posting_day_envelope(p_filter) d
+    cross join lateral private.indirect_financial_amounts(null, null, d.first_day, d.until_day,
+        d.marketplace, p_filter.amount_types) r
+    where r.outcome in ('COMPANY', 'SELBOX') and private.matches_transaction(
+        p_filter, r.posted_at, r.company_id, r.sku, r.marketplace_name, r.source, r.amount_type,
+        r.currency, null);
+$$;
+
+create function private.transaction_count(p_filter jsonb) returns text
+language plpgsql stable security definer
+set search_path = ''
+set plan_cache_mode = 'force_custom_plan' as $$
+declare
+    filter private.transaction_filter := private.transaction_filter(p_filter);
+    direct_rows bigint;
+begin
+    if cardinality(filter.company_ids) = 0 then return '0'; end if;
+    -- Give the direct scan its own aggregate plan, without the reference CTEs.
+    select count(*) into direct_rows
+    from private.filtered_transaction_measures(filter) where direct;
+    return (direct_rows + (select count(*) from private.filtered_transaction_measures(filter)
+        where not direct))::text;
+end;
+$$;
+
+create function public.transaction_count(p_filter jsonb default '{}') returns text
+language sql stable security invoker set search_path = ''
+set plan_cache_mode = 'force_custom_plan' as $$
+    select private.transaction_count(p_filter);
+$$;
+
+-- A transaction row of the API: the fields of an outcome that the Transactions tab shows,
+-- with every number and the instant as exact text. The function inlines, so a page
+-- computes only these fields and pays no call per row.
+create function private.transaction_row(p_outcome private.outcome) returns jsonb
+language sql stable parallel safe
+return jsonb_build_object(
+    'source', p_outcome.source,
+    'source_row_id', p_outcome.source_row_id,
+    'source_version_id', p_outcome.source_version_id,
+    'unit_id', p_outcome.unit_id,
+    'preprocess_version', p_outcome.preprocess_version,
+    'seller_namespace', p_outcome.seller_namespace,
+    'marketplace_name', p_outcome.marketplace_name,
+    'posted_date', p_outcome.posted_date,
+    'posted_at', private.utc_text(p_outcome.posted_at),
+    'sku', p_outcome.sku,
+    'amount_type', p_outcome.amount_type,
+    'currency', p_outcome.currency,
+    'base_amount', p_outcome.base_amount::text,
+    'tax_amount', p_outcome.tax_amount::text,
+    'source_amount', p_outcome.source_amount::text,
+    'quantity', p_outcome.quantity::text,
+    'fee_base', p_outcome.fee_base::text,
+    'outcome', p_outcome.outcome,
+    'selbox_group', p_outcome.selbox_group,
+    'company_id', p_outcome.company_id,
+    'key_id', p_outcome.key_id,
+    'assignment_version_id', p_outcome.assignment_version_id,
+    'fee_period_id', p_outcome.fee_period_id,
+    'fee_rate_percent', p_outcome.fee_rate_percent::text,
+    'fee_status', p_outcome.fee_status,
+    'fee_amount', p_outcome.fee_amount::text,
+    'company_amount', p_outcome.company_amount::text
+);
+
+create function private.transaction_page(
+    p_filter jsonb, p_limit integer, p_offset bigint, p_order_by text, p_direction text
+) returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+set plan_cache_mode = 'force_custom_plan' as $$
+declare
+    filter private.transaction_filter;
+    result jsonb;
+    edge date;
+    sort_field text;
+    tie_direction text;
+begin
+    perform private.validate_page_bounds(p_limit, p_offset);
+    if p_direction is null or p_direction not in ('asc', 'desc')
+        or p_order_by is null or p_order_by not in ('date', 'amount') then
+        raise exception 'Invalid page options' using errcode = '22023';
+    end if;
+    filter := private.transaction_filter(p_filter);
+    if cardinality(filter.company_ids) = 0 then
+        return jsonb_build_object('rows', '[]'::jsonb);
+    end if;
+    -- Amount ordering sorts at most 10,001 candidates and fails beyond 10,000.
+    sort_field := case p_order_by when 'date' then 'posted_at' else 'source_amount' end;
+    tie_direction := case when p_order_by = 'date' then p_direction else 'asc' end;
+    -- Reference rows only add rows, so a page in date order ends at or before the
+    -- (limit + offset)-th direct amount the caller can see. The whole UTC days up to that
+    -- amount hold every row of the page; with fewer direct amounts the requested range does.
+    if p_order_by = 'date' and p_offset < 10000 then
+        execute format($edge$
+            select (m.posted_at at time zone 'UTC')::date
+            from private.direct_transaction_measures($1) m
+            order by m.posted_at %s limit 1 offset $2
+        $edge$, p_direction) into edge using filter, p_limit + p_offset - 1;
+        if p_direction = 'desc' then
+            filter.date_from := greatest(filter.date_from, edge);
+        else
+            filter.date_to := least(filter.date_to, edge);
+        end if;
+    end if;
+    execute format($query$
+        with facts as %4$s (
+            select c.* from private.posting_day_envelope($1) d
+            cross join lateral private.company_outcomes(
+                d.first_day, d.until_day, d.marketplace, ($1).amount_types
+            ) c
+            where private.matches_transaction($1, c.posted_at, c.company_id, c.sku,
+                c.marketplace_name, c.source, c.amount_type, c.currency, c.fee_base)
+            %5$s
+        ),
+        page as (select * from facts order by %1$I %2$s, source %3$s,
+            source_row_id %3$s limit $2 offset $3)
+        select case when $4 and (select count(*) from facts) > 10000 then null
+            else jsonb_build_object(
+            'rows', coalesce((select jsonb_agg(private.transaction_row(p)
+                order by %1$I %2$s, source %3$s, source_row_id %3$s) from page p), '[]')) end
+    $query$, sort_field, p_direction, tie_direction,
+        case p_order_by when 'amount' then 'materialized' else 'not materialized' end,
+        case p_order_by when 'amount' then 'limit 10001' else '' end)
+    into result using filter, p_limit, p_offset, p_order_by = 'amount';
+    if result is null then raise exception 'Amount ordering exceeds the row limit'
+        using errcode = '22023',
+        detail = '{"code":"AMOUNT_ORDER_LIMIT","limit":10000}'; end if;
+    return result;
+end;
+$$;
+
+create function public.transaction_page(
+    p_filter jsonb default '{}', p_limit integer default 25, p_offset bigint default 0,
+    p_order_by text default 'date', p_direction text default 'desc'
+) returns jsonb
+language sql stable security invoker set search_path = ''
+set plan_cache_mode = 'force_custom_plan' as $$
+    select private.transaction_page(p_filter, p_limit, p_offset, p_order_by, p_direction);
+$$;
+
+-- Aggregate the caller's permitted company rows within the requested UTC dates.
+-- Exact numeric sums retain the distinction between missing fees and zero.
+create function private.transaction_totals(
+    p_filter jsonb, p_group_by_type boolean, p_granularity text
+) returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+set plan_cache_mode = 'force_custom_plan'
+as $$
+declare
+    filter private.transaction_filter := private.transaction_filter(p_filter);
+    result jsonb;
+begin
+    if filter.date_from is null and filter.date_to is null then
+        raise exception 'At least one date bound is required' using errcode = '22023';
+    end if;
+    if p_group_by_type is null then
+        raise exception 'Grouping preference is required' using errcode = '22023';
+    end if;
+    if p_granularity is not null and p_granularity not in ('day', 'week') then
+        raise exception 'Trend granularity must be day or week' using errcode = '22023';
+    end if;
+    if cardinality(filter.company_ids) = 0 then
+        return jsonb_build_object('rows', '[]'::jsonb);
+    end if;
+    result := (
+        -- Within a rate version, marketplace and local day, the exact percentage is
+        -- linear. Unpriced and account-level groups remain separate for NULL/count semantics.
+        with basis as (
+            select c.marketplace_name, c.currency,
+                case when p_group_by_type or p_granularity is not null then c.amount_type end
+                    as amount_type,
+                date_trunc(p_granularity, c.posted_at at time zone 'UTC')::date as period_start,
+                case when c.fee_base is not null then c.assignment_version_id end as rate_version,
+                case when c.fee_base is not null then c.posted_date end as rate_day,
+                c.company_id is not null as owned,
+                sum(c.source_amount) as source_amount, sum(c.fee_base) as fee_base, count(*)
+                    as row_count
+            from private.filtered_transaction_measures(filter) c group by 1, 2, 3, 4, 5, 6, 7
+        ), totals as (
+            select case when not p_group_by_type or p_granularity is not null
+                then c.marketplace_name end as marketplace_name,
+                c.currency, c.amount_type, c.period_start, sum(c.source_amount)
+                    as source_amount,
+                sum(fee.amount) as fee_amount,
+                sum(case when c.owned then c.source_amount+fee.amount else 0 end) as company_amount,
+                sum(c.row_count) as row_count,
+                coalesce(sum(c.row_count) filter (where fee.amount is not null), 0)
+                    as known_company_count
+            from basis c left join public.sku_fee_periods p
+                on p.assignment_version_id = c.rate_version
+                and p.marketplace_name = c.marketplace_name and p.valid_period @> c.rate_day
+            cross join lateral(select case when c.fee_base is null then 0::numeric
+                else private.calculate_fee_amount(c.fee_base, p.fee_rate_percent) end amount) fee
+            group by 1, 2, 3, 4
+        ),
+        -- One group beyond the limit shows that the limit is exceeded.
+        bounded_groups as materialized (
+            select t.* from totals as t
+            limit 100001
+        )
+        select case when (select count(*) from bounded_groups) <= 100000 then jsonb_build_object(
+            'rows', coalesce((select jsonb_agg(jsonb_build_object(
+                'marketplace_name', p.marketplace_name,
+                'currency', p.currency, 'amount_type', p.amount_type,
+                'period_start', p.period_start,
+                'source_amount', p.source_amount::text, 'fee_amount', p.fee_amount::text,
+                'company_amount', p.company_amount::text, 'row_count', p.row_count::text,
+                'known_company_count', p.known_company_count::text
+            ) order by p.marketplace_name collate "C" nulls first,
+                p.currency collate "C", p.period_start nulls first,
+                p.amount_type collate "C" nulls first)
+                from bounded_groups as p), '[]'::jsonb)
+        ) end
+    );
+    if result is null then
+        raise exception 'Transaction totals exceed 100000 groups; select a shorter date range or narrower filters'
+            using errcode = '22023',
+                detail = '{"code":"TRANSACTION_TOTAL_GROUP_LIMIT","limit":100000}';
+    end if;
+    return result;
+end;
+$$;
+
+create function public.transaction_totals(
+    p_filter jsonb, p_group_by_type boolean default false, p_granularity text default null
+) returns jsonb
+language sql stable security invoker set search_path = ''
+set plan_cache_mode = 'force_custom_plan' as $$
+    select private.transaction_totals(p_filter, p_group_by_type, p_granularity);
+$$;

@@ -1,9 +1,12 @@
 import type { Ref } from "react";
 import { Button, Group, Paper, Text } from "@mantine/core";
-import type { SkuConfigurationChange, SkuConfigurationItem } from "./api";
-import { companyLabel } from "./view-model";
-import { SkuConfigurationChanges } from "./SkuConfigurationChanges";
-import { SkuFeePeriods } from "./SkuFeePeriods";
+import type {
+  SkuConfigurationChange,
+  SkuConfigurationItem,
+} from "./api/sku-configuration-types.ts";
+import { companyLabel } from "./view-model.ts";
+import { SkuConfigurationChanges } from "./SkuConfigurationChanges.tsx";
+import { SkuFeePeriods } from "./SkuFeePeriods.tsx";
 
 export function SkuConfigurationReviewCard({
   draft,

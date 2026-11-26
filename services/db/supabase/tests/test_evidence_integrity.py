@@ -15,13 +15,13 @@ class EvidenceIntegrityTests(SourceModelFixture):
         company, identity = self.owner()
         _, other_identity = self.owner("OTHER")
         self.fee(identity, [("2026-01-01", None, "5")])
-        other_terms = self.fee(other_identity, [("2026-01-01", None, "5")])
+        other_version = self.fee(other_identity, [("2026-01-01", None, "5")])
         self.finances([self.transaction("100")])
         report = self.report(company)
         self.connection.execute("set constraints all immediate")
-        return report, other_identity, other_terms
+        return report, other_identity, other_version
 
-    def test_source_and_terms_parent_mutations_are_rejected_before_fk_checks(self) -> None:
+    def test_source_and_assignment_parent_mutations_are_rejected_before_fk_checks(self) -> None:
         self.published_evidence()
         for schema, table in (
             ("private", "source_acquisitions"),
@@ -44,7 +44,7 @@ class EvidenceIntegrityTests(SourceModelFixture):
                     self.connection.execute(statement)
 
     def test_a_report_cannot_pin_the_same_version_twice_or_under_another_identity(self) -> None:
-        earlier, _ = self.finances([self.transaction("10", activity_date="2026-05-01")])
+        earlier, _ = self.finances([self.transaction("10", posted_date="2026-05-01")])
         other_unit = require_row(
             self.connection.execute(
                 "select unit_id from private.source_batch_units where batch_id=%s", (earlier,)
@@ -81,14 +81,14 @@ class EvidenceIntegrityTests(SourceModelFixture):
                     (wrong_identity, report),
                 )
 
-    def test_report_terms_reject_missing_or_misbound_revision_references(self) -> None:
+    def test_report_assignments_reject_missing_or_misbound_version_references(self) -> None:
         _, third_identity = self.owner("THIRD")
-        report, other_identity, other_terms = self.published_evidence()
-        for report_id, sku_id, terms_id in (
-            (new_id(), other_identity, other_terms),
-            (report, new_id(), other_terms),
+        report, other_identity, other_version = self.published_evidence()
+        for report_id, key_id, version_id in (
+            (new_id(), other_identity, other_version),
+            (report, new_id(), other_version),
             (report, other_identity, new_id()),
-            (report, third_identity, other_terms),
+            (report, third_identity, other_version),
         ):
             with (
                 self.assertRaises(psycopg.errors.ForeignKeyViolation),
@@ -97,7 +97,7 @@ class EvidenceIntegrityTests(SourceModelFixture):
                 self.connection.execute(
                     "insert into private.payout_report_assignment_versions "
                     "(report_id,key_id,version_id) values (%s,%s,%s)",
-                    (report_id, sku_id, terms_id),
+                    (report_id, key_id, version_id),
                 )
         self.assertEqual(
             self.connection.execute(

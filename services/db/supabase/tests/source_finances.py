@@ -23,7 +23,7 @@ from services.sync.src.finances.acquisition_models import (
 )
 from services.sync.src.finances.marketplaces import financial_marketplace_timezone
 from services.sync.src.finances.models import (
-    FinancesComponent,
+    FinancesAmount,
     FinancesSummary,
     FinancesTransaction,
     PreparedFinances,
@@ -52,27 +52,23 @@ def acquisition(
     self: SourceModelFixture,
     *,
     capture_label: str = "capture",
-    digest: str = "a",
     start: str = "2026-06-01",
     end: str = "2026-06-30",
     marketplace: str = "Amazon.com",
     marketplace_id: str = "ATVPDKIKX0DER",
     time_zone: str = "America/Los_Angeles",
     amazon_scope: str = "NA",
-    observed_at: datetime | None = None,
 ) -> str:
     """Prepare an immutable archive manifest locally; preprocessing publishes metadata."""
-    from services.db.supabase.tests.source_fixtures import archive_document, new_id
+    from services.db.supabase.tests.source_fixtures import archived_document_payload, new_id
 
     start_date, end_date = date.fromisoformat(start), date.fromisoformat(end)
     local_start = datetime.combine(start_date, time.min, ZoneInfo(time_zone))
     local_end = datetime.combine(end_date + timedelta(days=1), time.min, ZoneInfo(time_zone))
-    captured_at = observed_at or max(
-        datetime.now(UTC), local_end.astimezone(UTC) + timedelta(minutes=3)
-    )
+    captured_at = max(datetime.now(UTC), local_end.astimezone(UTC) + timedelta(minutes=3))
     identifier = new_id()
     coverage = FinancesCoverageMarketplace(marketplace_id, marketplace, time_zone)
-    document = document_from_payload(archive_document(digest))
+    document = document_from_payload(archived_document_payload())
     operations: tuple[FinancesOperation, ...] = ("transactions", "summary")
     manifest = FinancesAcquisition(
         id=UUID(identifier),
@@ -171,38 +167,38 @@ def _number(value: object) -> Numeric | None:
 def finance_transaction(
     row: dict[str, object], capture: FinancesAcquisition, index: int
 ) -> FinancesTransaction:
-    market = capture.coverage_marketplaces[0]
-    if row.get("marketplace_name") != market.marketplace_name:
+    marketplace = capture.coverage_marketplaces[0]
+    if row.get("marketplace_name") != marketplace.marketplace_name:
         raise ValueError("Fixture transaction marketplace differs from explicit capture scope.")
-    native = str(row.setdefault("native_transaction_id", row["id"]))
+    transaction_id = str(row.setdefault("transaction_id", row["id"]))
     path = row.get("breakdown_path", [])
     if not isinstance(path, list | tuple):
         raise TypeError("Fixture breakdown path must be a sequence.")
     path = cast(list[object] | tuple[object, ...], path)
-    component = FinancesComponent(
-        component_number=1,
-        component_type=str(row["component_type"]),
+    amount = FinancesAmount(
+        amount_number=1,
+        amount_type=str(row["amount_type"]),
         sku=None if row.get("sku") is None else str(row["sku"]),
         amount=Numeric(str(row["amount"])),
         quantity=_number(row.get("quantity")),
         fee_base=_number(row.get("fee_base")),
-        accounting_subtype=cast(str | None, row.get("selbox_group")),
+        selbox_group=cast(str | None, row.get("selbox_group")),
         breakdown_path=tuple(str(part) for part in path),
         route=str(row["route"]),
         amount_part=str(row.get("amount_part", "BASE")),
         asin=cast(str | None, row.get("asin")),
         fnsku=cast(str | None, row.get("fnsku")),
         reference_id=cast(str | None, row.get("reference_id")),
-        reference_month=cast(date | None, row.get("reference_month")),
-        ledger_start_month=cast(date | None, row.get("ledger_start_month")),
-        ledger_end_month=cast(date | None, row.get("ledger_end_month")),
+        covered_month=cast(date | None, row.get("covered_month")),
+        ledger_first_month=cast(date | None, row.get("ledger_first_month")),
+        ledger_last_month=cast(date | None, row.get("ledger_last_month")),
         item_index=0,
         breakdown_indexes=tuple(0 for _ in path),
     )
     return FinancesTransaction(
-        native_transaction_id=native,
-        marketplace_id=market.marketplace_id,
-        marketplace_name=market.marketplace_name,
+        transaction_id=transaction_id,
+        marketplace_id=marketplace.marketplace_id,
+        marketplace_name=marketplace.marketplace_name,
         posted_date=date.fromisoformat(str(row["posted_date"])),
         account_type=str(row.get("account_type", "STANDARD_ORDERS")),
         transaction_type=str(row["transaction_type"]),
@@ -216,10 +212,10 @@ def finance_transaction(
         release_transaction_id=None
         if row.get("release_transaction_id") is None
         else str(row["release_transaction_id"]),
-        activity_eligible=bool(row.get("activity_eligible", True)),
-        source_page_number=1,
-        source_record_number=int(str(row.get("source_record_number", index))),
-        components=(component,),
+        is_activity=bool(row.get("is_activity", True)),
+        document_number=1,
+        record_number=int(str(row.get("record_number", index))),
+        amounts=(amount,),
     )
 
 
@@ -228,19 +224,23 @@ def _summaries(
 ) -> tuple[FinancesSummary, ...]:
     if capture.reconciliation_start_date is None or capture.reconciliation_end_date is None:
         raise ValueError("Summary fixtures require complete reconciliation dates.")
-    market = capture.coverage_marketplaces[0]
-    summary_market = (
-        "Amazon.com" if market.marketplace_name == "Non-Amazon US" else market.marketplace_name
+    marketplace = capture.coverage_marketplaces[0]
+    summary_marketplace_name = (
+        "Amazon.com"
+        if marketplace.marketplace_name == "Non-Amazon US"
+        else marketplace.marketplace_name
     )
-    summary_market_id = "ATVPDKIKX0DER" if summary_market == "Amazon.com" else market.marketplace_id
+    summary_marketplace_id = (
+        "ATVPDKIKX0DER" if summary_marketplace_name == "Amazon.com" else marketplace.marketplace_id
+    )
     scopes = {(row.account_type, row.currency) for row in transactions} or {
         ("STANDARD_ORDERS", "USD")
     }
     releases = {row.release_transaction_id for row in transactions if row.release_transaction_id}
     return tuple(
         FinancesSummary(
-            marketplace_id=summary_market_id,
-            marketplace_name=summary_market,
+            marketplace_id=summary_marketplace_id,
+            marketplace_name=summary_marketplace_name,
             account_type=account,
             currency=currency,
             period_start=capture.reconciliation_start_date,
@@ -253,12 +253,12 @@ def _summaries(
                     and row.currency == currency
                     and row.transaction_type != "Transfer"
                     and row.deferred_transaction_id is None
-                    and row.native_transaction_id not in releases
+                    and row.transaction_id not in releases
                 ),
                 ZERO,
             ),
-            source_page_number=1,
-            source_summary_index=index,
+            document_number=1,
+            record_number=index,
         )
         for index, (account, currency) in enumerate(sorted(scopes), 1)
     )
@@ -282,15 +282,15 @@ def _finances_capture(
         TransactionDatabase(self.connection), capture, prepared, preprocess_version=version
     )
     published = {
-        str(native): (str(component), str(revision))
-        for native, component, revision in self.connection.execute(
-            "select d.native_transaction_id,d.id,d.version_id from "
-            "private.finances_component_details d join private.source_batch_units m "
+        str(transaction_id): (str(amount_id), str(version_id))
+        for transaction_id, amount_id, version_id in self.connection.execute(
+            "select d.transaction_id,d.id,d.version_id from "
+            "private.finances_amount_details d join private.source_batch_units m "
             "using(version_id) "
             "where batch_id=%s",
             (batch_id,),
         )
     }
     for row in rows:
-        row["id"] = published[str(row["native_transaction_id"])][0]
-    return batch_id, published[str(rows[0]["native_transaction_id"])][1] if rows else None
+        row["id"] = published[str(row["transaction_id"])][0]
+    return batch_id, published[str(rows[0]["transaction_id"])][1] if rows else None

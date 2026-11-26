@@ -16,30 +16,30 @@ test("the UTC period shortcut resets list pagination and preserves refinements a
   fixture.liveRows = [
     ...Array.from({ length: 32 }, (_, index) => ({
       ...liveRow("TARGET-FEB", index + 1),
-      activity_date: index === 0 ? "2026-02-01" : "2026-02-28",
+      posted_date: index === 0 ? "2026-02-01" : "2026-02-28",
       source_amount: "1",
     })),
     ...Array.from({ length: 31 }, (_, index) => ({
       ...liveRow("TARGET-MAR", index + 1),
-      activity_date: "2026-03-15",
+      posted_date: "2026-03-15",
       source_amount: "1",
     })),
     {
       ...liveRow("OTHER", 1),
       source: "STORAGE",
       // The Finances posting instant falls on March 15 UTC.
-      activity_date: "2026-03-14",
-      activity_at: "2026-03-15T03:15:00.000000Z",
+      posted_date: "2026-03-14",
+      posted_at: "2026-03-15T03:15:00.000000Z",
       source_amount: "99",
     },
   ];
   fixture.aggregateRows = [
     ...fixture.liveRows.map((row) => ({
-      ...summaryBucket(row.activity_date, row.source_amount),
-      activity_at: row.activity_at,
+      ...summaryBucket(row.posted_date, row.source_amount),
+      posted_at: row.posted_at,
       sku: row.sku,
       source: row.source,
-      component_type: row.component_type,
+      amount_type: row.amount_type,
     })),
     summaryBucket("2026-03-16", "0"),
   ];
@@ -87,7 +87,7 @@ test("the UTC period shortcut resets list pagination and preserves refinements a
   await expect(page.getByRole("form", { name: "Page 1 of 2", exact: true })).toBeVisible();
 
   await expect(amount(selected, "Reported amount")).toHaveText("32.00 USD");
-  expect(fixture.requests.at(-1).params.getAll("activity_at")).toEqual([
+  expect(fixture.requests.at(-1).params.getAll("posted_at")).toEqual([
     "gte.2026-02-01T00:00:00.000000Z",
     "lt.2026-03-01T00:00:00.000000Z",
   ]);
@@ -103,7 +103,7 @@ test("the UTC period shortcut resets list pagination and preserves refinements a
   await expect(amount(day, "Reported amount")).toHaveText("31.00 USD");
   await expect(amount(month, "Reported amount")).toHaveText("32.00 USD");
   const request = fixture.requests.at(-1).params;
-  expect(request.getAll("activity_at")).toEqual([
+  expect(request.getAll("posted_at")).toEqual([
     "gte.2026-03-15T00:00:00.000000Z",
     "lt.2026-03-16T00:00:00.000000Z",
   ]);
@@ -113,9 +113,11 @@ test("the UTC period shortcut resets list pagination and preserves refinements a
   expect(request.get("order")).toBe(ordering);
   await expect(page.getByLabel("Search", { exact: true })).toHaveValue("TARGET");
   const filteredTotals = fixture.aggregateRequests.filter(({ args }) =>
-    args.p_sources.includes("FINANCES"),
+    args.p_filter.sources?.includes("FINANCES"),
   );
-  expect(filteredTotals.map(({ args }) => [args.p_date_from, args.p_date_to])).toEqual(
+  expect(
+    filteredTotals.map(({ args }) => [args.p_filter.date_from, args.p_filter.date_to]),
+  ).toEqual(
     expect.arrayContaining([
       ["2026-03-15", "2026-03-15"],
       ["2026-02-01", "2026-02-28"],
@@ -142,9 +144,9 @@ test("manual dates include endpoints, support open ranges, and expose currencies
   ];
   fixture.liveRows = fixture.aggregateRows.map((row, index) => ({
     ...liveRow("RANGE", index + 1),
-    activity_date: row.activity_date,
+    posted_date: row.posted_date,
     currency: row.currency,
-    source_amount: row.reported_amount,
+    source_amount: row.source_amount,
   }));
   await signIn(page);
   const { summaries, day, month, selected } = periods(page);
@@ -175,7 +177,7 @@ test("manual dates include endpoints, support open ranges, and expose currencies
 
   await expect(amount(selected, "Reported amount", "JPY")).toHaveText("0.00 JPY");
   await expect
-    .poll(() => fixture.requests.at(-1).params.getAll("activity_at"))
+    .poll(() => fixture.requests.at(-1).params.getAll("posted_at"))
     .toEqual(["gte.2026-01-11T00:00:00.000000Z"]);
 
   await expect(amount(selected, "Reported amount")).toHaveText("65.00 USD");
@@ -184,7 +186,7 @@ test("manual dates include endpoints, support open ranges, and expose currencies
 
   await expect(amount(selected, "Reported amount", "JPY")).toHaveText("100.12 JPY");
   await expect
-    .poll(() => fixture.requests.at(-1).params.getAll("activity_at"))
+    .poll(() => fixture.requests.at(-1).params.getAll("posted_at"))
     .toEqual(["lt.2026-01-11T00:00:00.000000Z"]);
   await applySummaryDates(page, "2026-01-20", "2026-01-25");
 

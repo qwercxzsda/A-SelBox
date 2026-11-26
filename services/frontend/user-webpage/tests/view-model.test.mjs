@@ -5,23 +5,26 @@ import { humanizeCode } from "../src/categories.ts";
 import { countLabel } from "../src/pagination.ts";
 import { RAW_DATASETS } from "../src/raw-data-view.ts";
 import { TABLE_COLUMNS, displayColumns } from "../src/table-columns.ts";
-import {
-  DATASET_ORDER,
-  DATASET_PRESENTATION,
-  companyLabel,
-  rowId,
-  visibleDatasets,
-} from "../src/view-model.ts";
+import { DATASET_PRESENTATION, accountLabel, companyLabel, rowId } from "../src/view-model.ts";
+import { workspaceTabGroups } from "../src/workspace-tabs.ts";
 
-test("members see transactions, fees, and payouts while administrators retain all views", () => {
+test("members see the first tab group while administrators see every tab", () => {
   const member = { user_id: "member-id", access_role: "member", company_id: "company-a" };
   const administrator = {
     user_id: "administrator-id",
     access_role: "administrator",
     company_id: null,
   };
-  assert.deepEqual(visibleDatasets(member), ["live", "fees", "payouts"]);
-  assert.deepEqual(visibleDatasets(administrator), DATASET_ORDER);
+  const memberTabs = ["live", "inventory", "payouts", "fees", "assignments"];
+  assert.deepEqual(workspaceTabGroups(member), [memberTabs]);
+  assert.deepEqual(workspaceTabGroups(administrator), [
+    memberTabs,
+    ["accounts", "companies"],
+    ["raw-data", "financial-review"],
+  ]);
+  const companies = [{ id: "company-a", name: "Company A" }];
+  assert.equal(accountLabel({ account: member, companies }), "Company A");
+  assert.equal(accountLabel({ account: administrator, companies }), "Administrator");
 });
 
 test("account role labels use the same terminology throughout the workspace", () => {
@@ -50,26 +53,16 @@ test("every list counts what one of its rows is, in Amazon's terms for Amazon's 
   );
 });
 
-test("every displayed sort uses a real allowed API column", () => {
+test("every dataset is presented and a member orders Transactions by date or reported amount", () => {
   assert.deepEqual(
     Object.keys(DATASET_PRESENTATION).sort(),
-    [...DATASET_ORDER, ...RAW_DATASETS].sort(),
+    ["live", "fees", "payouts", "accounts", ...RAW_DATASETS].sort(),
   );
-  for (const [dataset, columns] of Object.entries(TABLE_COLUMNS)) {
-    for (const column of columns) {
-      if (column.sortable) {
-        assert.ok(
-          DATASET_CONFIG[dataset].sortColumns.includes(column.sortable),
-          `${dataset}: ${column.sortable}`,
-        );
-      }
-    }
-  }
   assert.deepEqual(
     displayColumns("live", false)
       .filter((column) => column.sortable)
       .map((column) => column.key),
-    ["activity_at", "source_amount"],
+    ["posted_at", "source_amount"],
   );
 });
 

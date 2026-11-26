@@ -2,12 +2,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
 import { RouterProvider } from "@tanstack/react-router";
-import { appTheme } from "./design-system";
+import { appTheme } from "./design-system.ts";
 import "@mantine/core/styles.css";
 import "./design-system.css";
 import "./interaction-states.css";
-import "./index.css";
-import { appRouter } from "./router";
+import { appRouter } from "./router.ts";
 
 const rootElement = document.getElementById("root");
 if (rootElement === null) {

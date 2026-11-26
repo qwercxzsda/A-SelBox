@@ -38,7 +38,7 @@ export interface FeeViewState {
   selectedSku: string | null;
   expandedSkus: string[];
   drafts: SkuConfigurationChange[];
-  changeReason: string;
+  memo: string;
   companyIds: (string | null)[];
   marketplaces: string[];
   statuses: FeeStatus[];
@@ -99,7 +99,7 @@ export function createFeeViewState(): FeeViewState {
     selectedSku: null,
     expandedSkus: [],
     drafts: [],
-    changeReason: "",
+    memo: "",
     companyIds: [],
     marketplaces: [],
     statuses: [],

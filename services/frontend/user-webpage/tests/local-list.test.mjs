@@ -9,8 +9,13 @@ const companies = new Map([
 ]);
 const byCompany = { id: (item) => item.company_id, names: companies };
 
-function assignment(id, value, companyId = "company-a") {
-  return Object.freeze({ id, sku: value, company_id: companyId, terms_version_id: `terms-${id}` });
+function assignment(keyId, value, companyId = "company-a") {
+  return Object.freeze({
+    key_id: keyId,
+    sku: value,
+    company_id: companyId,
+    assignment_version_id: `assignment-version-${keyId}`,
+  });
 }
 
 test("identifier sorting preserves exact spelling without changing the loaded list", () => {
@@ -28,7 +33,7 @@ test("identifier sorting preserves exact spelling without changing the loaded li
     [" SKU", "SKU", "SKU ", "é", "sku", "é"],
   );
   assert.deepEqual(
-    rows.map(({ id }) => id),
+    rows.map(({ key_id }) => key_id),
     ["a", "b", "d", "e", "f", "g"],
   );
   assert.deepEqual(searchLocalList([...rows].reverse(), " ", sku), sorted);
@@ -37,7 +42,7 @@ test("identifier sorting preserves exact spelling without changing the loaded li
 test("equal identifiers keep their loaded order", () => {
   const rows = [assignment("first", "SAME"), assignment("second", "SAME"), assignment("x", "A")];
   assert.deepEqual(
-    searchLocalList(rows, "", sku).map(({ id }) => id),
+    searchLocalList(rows, "", sku).map(({ key_id }) => key_id),
     ["x", "first", "second"],
   );
 });

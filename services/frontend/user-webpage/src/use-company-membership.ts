@@ -1,12 +1,14 @@
 import { useState, type RefObject } from "react";
 import { useMutation, useQueryClient, type Query } from "@tanstack/react-query";
-import { setCompanyMembership, type AppAccount, type Company } from "./api";
-import type { PageResult } from "./api/types";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { isUuid } from "./api/validation";
-import { useMountedRef } from "./use-mounted-ref";
-import { useMembershipSaveFeedback, type MembershipFeedback } from "./use-membership-save-feedback";
-import { saveError } from "./save-error";
+import type { AppAccount, Company, PageResult } from "./api/types.ts";
+import { apiClient } from "./api/client.ts";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { isUuid } from "./api/validation.ts";
+import {
+  useMembershipSaveFeedback,
+  type MembershipFeedback,
+} from "./use-membership-save-feedback.ts";
+import { saveError } from "./save-error.ts";
 
 interface MembershipOptions {
   accessToken: string;
@@ -31,7 +33,6 @@ export function useCompanyMembership({
   observedSaveRef,
 }: MembershipOptions) {
   const client = useQueryClient();
-  const mounted = useMountedRef();
   const mutationKey = ["company-membership", account.user_id];
   const { isSaving, observePendingSave } = useMembershipSaveFeedback({
     mutationKey,
@@ -50,7 +51,7 @@ export function useCompanyMembership({
     networkMode: "always",
     retry: false,
     mutationFn: (nextCompanyId: string | null) =>
-      setCompanyMembership({
+      apiClient().setCompanyMembership({
         accessToken,
         account,
         companyId: nextCompanyId,
@@ -59,7 +60,7 @@ export function useCompanyMembership({
       // Clear the original draft even after closing the editor, so a later
       // revocation cannot restore a company whose assignment already completed.
       setCompanyId(account.company_id);
-      if (mounted.current) setConfirmRevocation(false);
+      setConfirmRevocation(false);
       // Update cached roster pages before server verification, including after the drawer closes.
       client.setQueriesData<PageResult>(
         { predicate: (query) => isAccountQuery(query) && query.queryKey[0] === "dataset" },

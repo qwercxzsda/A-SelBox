@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { Alert } from "@mantine/core";
 import { notifyManager, useQueryClient } from "@tanstack/react-query";
-import { useBrowserOnline } from "./use-browser-online";
+import { useBrowserOnline } from "./use-browser-online.ts";
 
 /** Connectivity describes cached reads, never the age of the underlying Amazon capture. */
 export function ConnectionStatus() {

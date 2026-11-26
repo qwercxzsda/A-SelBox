@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID, uuid7
 
 from psycopg import Cursor, sql
+from psycopg.types.json import Jsonb
 
 from ..source_serialization import content_sha256
 from .acquisition import ReferenceRequest
@@ -16,11 +17,8 @@ ROW_TABLES = {
     "INVENTORY_LEDGER": "inventory_ledger_rows",
     "AD_INVOICE": "ad_invoice_lines",
 }
-INFO_TABLES = {
-    "CAMPAIGN": ("campaigns", "campaign_products"),
-    "PROMOTION": ("promotions", "promotion_products"),
-    "SHIPMENT": ("shipments", "shipment_items"),
-}
+# Sources whose answer is one reference record with its products, not versioned units.
+RECORD_SOURCES = frozenset({"CAMPAIGN", "PROMOTION", "SHIPMENT"})
 
 
 def _insert(cursor: Cursor[Any], table: str, rows: Sequence[Mapping[str, object]]) -> None:
@@ -35,6 +33,43 @@ def _insert(cursor: Cursor[Any], table: str, rows: Sequence[Mapping[str, object]
             copy.write_row(tuple(row.get(k) for k in columns))
 
 
+def _unit_version(
+    cursor: Cursor[Any],
+    identity: tuple[str, str, str, str],
+    batch_id: UUID,
+    digest: bytes,
+) -> tuple[UUID, UUID, UUID | None, bool]:
+    """Return the unit, the version with this content, the unit's current version before
+    this observation (none for a new unit) and whether the version is new.
+
+    A new unit is written with its first version and this batch.
+    """
+    version = uuid7()
+    cursor.execute(
+        "insert into private.source_units (source,seller_namespace,amazon_scope,unit_key,"
+        "current_version_id,current_batch_id) values(%s,%s,%s,%s,%s,%s) "
+        "on conflict (unit_key,source,seller_namespace,amazon_scope) do nothing returning id",
+        (*identity, version, batch_id),
+    )
+    created = cursor.fetchone()
+    if created:
+        return created[0], version, None, True
+    cursor.execute(
+        "select id,current_version_id from private.source_units "
+        "where (source,seller_namespace,amazon_scope,unit_key)=(%s,%s,%s,%s) for update",
+        identity,
+    )
+    unit, current_version = cursor.fetchone() or (None, None)
+    if unit is None:
+        raise RuntimeError("Source identity was not stored.")
+    cursor.execute(
+        "select id from private.source_unit_versions where unit_id=%s and content_sha256=%s",
+        (unit, digest),
+    )
+    existing = cursor.fetchone()
+    return unit, existing[0] if existing else version, current_version, not existing
+
+
 def store_unit(
     cursor: Cursor[Any],
     request: ReferenceRequest,
@@ -44,30 +79,13 @@ def store_unit(
     header: Mapping[str, object],
     record_number: int,
 ) -> bool:
+    """Observe one unit in this batch and report whether its current version changed."""
     source = request.source
-    identity = source, request.seller, request.scope, key
-    cursor.execute(
-        "insert into private.source_units (source,seller_namespace,amazon_scope,unit_key) "
-        "values(%s,%s,%s,%s) on conflict do nothing",
-        identity,
-    )
-    cursor.execute(
-        "select id,current_version_id from private.source_units "
-        "where (source,seller_namespace,amazon_scope,unit_key)=(%s,%s,%s,%s) for update",
-        identity,
-    )
-    identity_row = cursor.fetchone()
-    if identity_row is None:
-        raise RuntimeError("Source identity was not stored.")
-    unit, old_version = identity_row[0], identity_row[1]
     digest = bytes.fromhex(content_sha256((header, rows)))
-    cursor.execute(
-        "select id from private.source_unit_versions where unit_id=%s and content_sha256=%s",
-        (unit, digest),
+    unit, version, previous, new_version = _unit_version(
+        cursor, (source, request.seller, request.scope, key), batch_id, digest
     )
-    existing = cursor.fetchone()
-    version = existing[0] if existing else uuid7()
-    if not existing:
+    if new_version:
         cursor.execute(
             "insert into private.source_unit_versions(id,unit_id,source,content_sha256,row_count) "
             "values(%s,%s,%s,%s,%s)",
@@ -75,16 +93,11 @@ def store_unit(
         )
         if source == "AD_INVOICE":
             _insert(cursor, "ad_invoices", [{"version_id": version, **header}])
-        extras = (
-            {"seller_namespace": request.seller, "amazon_scope": request.scope}
-            if source == "INVENTORY_LEDGER"
-            else {}
-        )
         number = "line_number" if source == "AD_INVOICE" else "row_number"
         _insert(
             cursor,
             ROW_TABLES[source],
-            [{"version_id": version, number: i, **extras, **row} for i, row in enumerate(rows, 1)],
+            [{"version_id": version, number: i, **row} for i, row in enumerate(rows, 1)],
         )
     cursor.execute(
         "insert into private.source_batch_units(batch_id,unit_id,version_id,"
@@ -92,48 +105,49 @@ def store_unit(
         "values (%s,%s,%s,1,%s)",
         (batch_id, unit, version, record_number),
     )
-    cursor.execute(
-        "update private.source_units set current_version_id=%s,current_batch_id=%s where id=%s",
-        (version, batch_id, unit),
-    )
-    return version != old_version
+    if previous is not None:
+        cursor.execute(
+            "update private.source_units set current_version_id=%s,current_batch_id=%s where id=%s",
+            (version, batch_id, unit),
+        )
+    return version != previous
 
 
-def store_information(
+def store_reference_record(
     cursor: Cursor[Any],
     request: ReferenceRequest,
     batch_id: UUID,
-    header: Mapping[str, object],
-    rows: Sequence[Mapping[str, object]],
-    *,
-    missing: bool,
+    record: Mapping[str, object] | None,
+    products: Sequence[Mapping[str, object]],
 ) -> None:
-    table, children = INFO_TABLES[request.source]
-    kind = request.source.lower()
+    """Replace what Amazon states about one campaign, promotion or shipment.
+
+    Without a record Amazon does not know the ID, and the stored record is removed.
+    """
     cursor.execute(
-        sql.SQL(
-            "delete from private.{} where seller_namespace=%s and amazon_scope=%s and {}=%s"
-        ).format(sql.Identifier(table), sql.Identifier(kind + "_id")),
-        (request.seller, request.scope, request.native_id),
+        "delete from private.reference_records "
+        "where (kind,seller_namespace,amazon_scope,native_id)=(%s,%s,%s,%s)",
+        (request.source, request.seller, request.scope, request.native_id),
     )
-    if missing:
+    if record is None:
         return
-    identity = uuid7()
-    _insert(
-        cursor,
-        table,
-        [
-            dict(
-                header,
-                id=identity,
-                seller_namespace=request.seller,
-                amazon_scope=request.scope,
-                batch_id=batch_id,
-            )
-        ],
+    record_id = uuid7()
+    cursor.execute(
+        "insert into private.reference_records (id,kind,seller_namespace,amazon_scope,"
+        "native_id,marketplace_name,attributes,batch_id) values(%s,%s,%s,%s,%s,%s,%s,%s)",
+        (
+            record_id,
+            request.source,
+            request.seller,
+            request.scope,
+            request.native_id,
+            record.get("marketplace_name"),
+            Jsonb(record["attributes"]),
+            batch_id,
+        ),
     )
     _insert(
         cursor,
-        children,
-        [{kind + "_row_id": identity, "product_number": i, **row} for i, row in enumerate(rows, 1)],
+        "reference_products",
+        [{"record_id": record_id, "product_number": i, **row} for i, row in enumerate(products, 1)],
     )

@@ -1,19 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import {
-  fetchSkuConfiguration,
-  publishSkuConfiguration,
-  SkuConfigurationError,
-  type SkuConfigurationChange,
-} from "./api";
-import type { Identity } from "./auth-session";
-import type { FeeViewState, ViewStateProps } from "./workspace-view-state";
-import { clearSubmittedDrafts } from "./sku-configuration-form";
-import { feesSaveError, feesSavedNotice } from "./sku-configuration-changes";
+import { SkuConfigurationError } from "./api/rpc-errors.ts";
+import type { SkuConfigurationChange } from "./api/sku-configuration-types.ts";
+import { apiClient } from "./api/client.ts";
+import type { Identity } from "./auth-session.ts";
+import type { FeeViewState, ViewStateProps } from "./workspace-view-state.ts";
+import { clearSubmittedDrafts } from "./sku-configuration-form.ts";
+import { feesSaveError, feesSavedNotice } from "./sku-configuration-changes.ts";
 
 export function useSkuConfiguration(
   identity: Identity,
   onRetry: () => Promise<void>,
-  viewState: FeeViewState,
   onViewStateChange: ViewStateProps<FeeViewState>["onViewStateChange"],
   enabled: boolean,
 ) {
@@ -30,7 +26,8 @@ export function useSkuConfiguration(
       identity.account.access_role,
       identity.account.company_id,
     ],
-    queryFn: ({ signal }) => fetchSkuConfiguration(identity.session.access_token, signal),
+    queryFn: ({ signal }) =>
+      apiClient().fetchSkuConfiguration(identity.session.access_token, signal),
     enabled,
   });
   async function reloadSaved() {
@@ -46,12 +43,12 @@ export function useSkuConfiguration(
   }
   const save = useMutation({
     mutationKey,
-    mutationFn: (submitted: { changes: SkuConfigurationChange[]; changeReason: string }) => {
+    mutationFn: (submitted: { changes: SkuConfigurationChange[]; memo: string }) => {
       onViewStateChange((current) => ({ ...current, savePending: true, savedNotice: null }));
-      return publishSkuConfiguration({
+      return apiClient().publishSkuConfiguration({
         accessToken: identity.session.access_token,
         changes: submitted.changes,
-        changeReason: submitted.changeReason,
+        memo: submitted.memo,
       });
     },
     retry: false,
@@ -59,7 +56,7 @@ export function useSkuConfiguration(
       onViewStateChange((current) => ({
         ...current,
         drafts: clearSubmittedDrafts(current.drafts, submitted.changes),
-        changeReason: current.changeReason === submitted.changeReason ? "" : current.changeReason,
+        memo: current.memo === submitted.memo ? "" : current.memo,
         saveProblem: null,
         requiresReload: false,
         savePending: false,
@@ -94,10 +91,5 @@ export function useSkuConfiguration(
     save,
     isSaving: save.isPending,
     reloadSaved,
-    savedNotice: viewState.savedNotice,
-    refreshFailed: viewState.refreshFailed,
-    clearNotice: () => {
-      onViewStateChange((current) => ({ ...current, savedNotice: null }));
-    },
   };
 }

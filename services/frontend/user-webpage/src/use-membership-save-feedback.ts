@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import { useMutationState, useQueryClient, type MutationKey } from "@tanstack/react-query";
-import { ApiError } from "./api";
-import { saveError, type SaveError } from "./save-error";
+import { ApiError } from "./api/transport.ts";
+import { saveError, type SaveError } from "./save-error.ts";
 
 export type MembershipFeedback =
   | { kind: "success"; message: string }

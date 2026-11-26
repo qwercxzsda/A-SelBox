@@ -14,8 +14,7 @@ test("administrator lists read CSV pages and independent counts without account 
       source_amount: "9007199254740993.000000000000000002",
       fee_amount: "-0.000000000000000001",
       company_amount: "9007199254740993.000000000000000001",
-      start_date: "2026-08-01",
-      end_date: "2026-08-31",
+      month: "2026-08-01",
       created_at: "2026-09-01T00:00:00Z",
     },
   ];

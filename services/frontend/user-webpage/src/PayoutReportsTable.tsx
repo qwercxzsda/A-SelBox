@@ -1,20 +1,19 @@
 import { Fragment, type ReactNode } from "react";
 import { Table } from "@mantine/core";
-import type { CanonicalRow, DatasetFilters } from "./api";
-import type { DatasetSort } from "./api/types";
-import type { Identity } from "./auth-session";
-import { FinanceColumnHeader } from "./FinanceColumnHeader";
-import { PayoutReportHistory } from "./PayoutReportHistory";
-import { PayoutReportRow } from "./PayoutReportRow";
-import { usePayoutReportHistories } from "./use-payout-report-histories";
-import { MonthGroupCell } from "./MonthGroupCell";
-import { TableFrame } from "./TableFrame";
-import { formatRecordMonth } from "./date-display";
-import { displayColumns } from "./table-columns";
-import { companyLabel, DATASET_PRESENTATION, rowId } from "./view-model";
-import { countLabel } from "./pagination";
-import { groupPayoutReports, type PayoutHistoryState } from "./payout-report-view";
-import { payoutMarketplaceLabel, payoutScopeKey } from "./payout-report-scope";
+import type { CanonicalRow, DatasetFilters, DatasetSort } from "./api/types.ts";
+import type { Identity } from "./auth-session.ts";
+import { FinanceColumnHeader } from "./FinanceColumnHeader.tsx";
+import { PayoutReportHistory } from "./PayoutReportHistory.tsx";
+import { PayoutReportRow } from "./PayoutReportRow.tsx";
+import { usePayoutReportHistories } from "./use-payout-report-histories.ts";
+import { MonthGroupCell } from "./MonthGroupCell.tsx";
+import { TableFrame } from "./TableFrame.tsx";
+import { formatRecordMonth } from "./date-display.ts";
+import { displayColumns } from "./table-columns.ts";
+import { companyLabel, DATASET_PRESENTATION, rowId } from "./view-model.ts";
+import { countLabel } from "./pagination.ts";
+import { groupPayoutReports, type PayoutHistoryState } from "./payout-report-view.ts";
+import { payoutMarketplaceLabel, payoutScopeKey } from "./payout-report-scope.ts";
 
 export function PayoutReportsTable({
   identity,
@@ -58,7 +57,7 @@ export function PayoutReportsTable({
   children: ReactNode;
 }) {
   const columns = displayColumns("payouts", identity.account.access_role === "administrator");
-  const reportColumns = columns.filter((column) => column.key !== "start_date");
+  const reportColumns = columns.filter((column) => column.key !== "month");
   const versionColumns = reportColumns.filter(
     (column) => column.key !== "company_id" && column.key !== "marketplace_name",
   );

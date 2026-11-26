@@ -3,7 +3,7 @@ import test from "node:test";
 import { resolveTransactionSearch } from "../src/transaction-search.ts";
 import { createDatasetScope } from "../src/dataset-query-cache.ts";
 
-const empty = { skus: [], types: [], marketplaces: [], sources: [] };
+const empty = { skus: [], amountTypes: [], marketplaces: [], sources: [] };
 
 test("literal search trims and ignores case while preserving exact punctuation and Unicode SKU keys", () => {
   const skus = ['  Test_%*.\\"(SKU)  ', "Other", "ＳＫＵ－１", "Ärger"];
@@ -26,9 +26,11 @@ test("one term collects matches across fields using raw keys and displayed type/
   const found = resolveTransactionSearch("live", "administrator", ["AMAZON-SKU"], "amazon");
   assert.deepEqual(found.skus, ["AMAZON-SKU"]);
   assert.ok(found.marketplaces.includes("Amazon.com"));
-  assert.deepEqual(found.types, []);
+  assert.deepEqual(found.amountTypes, []);
   assert.ok(
-    resolveTransactionSearch("live", "administrator", [], "coupon").types.includes("COUPON_FEES"),
+    resolveTransactionSearch("live", "administrator", [], "coupon").amountTypes.includes(
+      "COUPON_FEES",
+    ),
   );
   assert.deepEqual(
     resolveTransactionSearch("live", "member", [], "monthly storage report").sources,
@@ -38,10 +40,14 @@ test("one term collects matches across fields using raw keys and displayed type/
     "AD_INVOICE",
   ]);
   assert.ok(
-    resolveTransactionSearch("live", "member", [], "Product sales").types.includes("PRODUCT_SALES"),
+    resolveTransactionSearch("live", "member", [], "Product sales").amountTypes.includes(
+      "PRODUCT_SALES",
+    ),
   );
   assert.ok(
-    resolveTransactionSearch("live", "member", [], "PRODUCT_SALES").types.includes("PRODUCT_SALES"),
+    resolveTransactionSearch("live", "member", [], "PRODUCT_SALES").amountTypes.includes(
+      "PRODUCT_SALES",
+    ),
   );
 });
 
@@ -59,9 +65,11 @@ test("member type search respects allocation categories and raw tabs search only
   const term = "Subscription fee";
   assert.deepEqual(resolveTransactionSearch("live", "member", [], term), empty);
   assert.ok(
-    resolveTransactionSearch("live", "administrator", [], term).types.includes("SUBSCRIPTION_FEES"),
+    resolveTransactionSearch("live", "administrator", [], term).amountTypes.includes(
+      "SUBSCRIPTION_FEES",
+    ),
   );
-  assert.deepEqual(resolveTransactionSearch("finances", "administrator", [], term).types, [
+  assert.deepEqual(resolveTransactionSearch("finances", "administrator", [], term).amountTypes, [
     "SUBSCRIPTION_FEES",
   ]);
 });

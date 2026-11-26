@@ -1,12 +1,12 @@
-import { LoginPanel } from "./LoginPanel";
-import { SessionRestorePanel } from "./SessionRestorePanel";
+import { LoginPanel } from "./LoginPanel.tsx";
+import { SessionRestorePanel } from "./SessionRestorePanel.tsx";
 import { lazy, Suspense, useEffect } from "react";
 import { Button, Text } from "@mantine/core";
-import { ErrorAlert } from "./ErrorAlert";
-import { companyLabel } from "./view-model";
-import { useAuth } from "./use-auth";
-import { RecoveryRequestPanel } from "./RecoveryRequestPanel";
-import { PasswordRecoveryPanel } from "./PasswordRecoveryPanel";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { accountLabel } from "./view-model.ts";
+import { useAuth } from "./use-auth.ts";
+import { RecoveryRequestPanel } from "./RecoveryRequestPanel.tsx";
+import { PasswordRecoveryPanel } from "./PasswordRecoveryPanel.tsx";
 import "./App.css";
 
 const AuthenticatedWorkspace = lazy(async () => {
@@ -55,27 +55,19 @@ function App() {
     handlePasswordUpdate,
     requestNewRecoveryLink,
   } = useAuth();
-  const session = identity?.session;
-  const account = identity?.account;
-  const companyNames = new Map(identity?.companies.map((company) => [company.id, company.name]));
-  const accountLabel = !account
-    ? null
-    : account.access_role === "administrator"
-      ? "Administrator"
-      : companyLabel(account.company_id, companyNames);
   useEffect(() => {
-    if (!accountLabel) document.title = "A-SelBox";
-  }, [accountLabel]);
+    if (!identity) document.title = "A-SelBox";
+  }, [identity]);
   return (
     <main className="app-shell">
       <div className="app-frame">
         <header className="topbar">
           <h1 className="app-brand">A-SelBox</h1>
-          {session ? (
+          {identity ? (
             <div className="session-panel">
               <span className="session-identity">
-                <span>{accountLabel}</span>
-                <strong>{session.user.email ?? email}</strong>
+                <span>{accountLabel(identity)}</span>
+                <strong>{identity.session.user.email ?? email}</strong>
               </span>
               <Button
                 variant="default"
@@ -121,10 +113,10 @@ function App() {
           <LoginPanel
             mode={authMode === "sign-up" ? "sign-up" : "sign-in"}
             email={email}
-            errorMessage={authError}
-            statusMessage={authStatus}
+            error={authError}
+            status={authStatus}
             statusTitle={authStatusTitle}
-            isSubmitting={isSubmitting || isSigningOut}
+            pending={isSubmitting || isSigningOut}
             onModeChange={changeAuthMode}
             onEmailChange={setEmail}
             onPasswordChange={setPassword}

@@ -4,6 +4,7 @@ from decimal import Decimal, localcontext
 from itertools import combinations, product
 from typing import cast
 
+from services.db.supabase.tests.reference_fixture import ReferenceFixture
 from services.db.supabase.tests.transaction_fixtures import (
     TRANSACTION_ARRAY_FILTERS,
     TransactionPageFixture,
@@ -20,11 +21,11 @@ class TransactionPageTests(TransactionPageFixture):
             (self.auth_user(), "0"),
         ):
             with self.subTest(user=user):
-                page = self.assert_matches_view(user, p_include_count=True)
-                self.assertEqual(page["total_count"], count)
+                self.assert_matches_view(user)
+                self.assertEqual(self.assert_count_matches_view(user), count)
         rows = cast(list[dict[str, object]], self.page(self.administrator())["rows"])
         self.assertEqual(
-            {row["resolution_status"] for row in rows},
+            {row["fee_status"] for row in rows},
             {"APPLIED", "NOT_APPLICABLE", "MISSING_FEE"},
         )
         precise = next(row for row in rows if row["source_amount"] == "100.123456789012345678901")
@@ -44,13 +45,13 @@ class TransactionPageTests(TransactionPageFixture):
     def test_every_filter_combination_matches_the_live_view(self) -> None:
         company_a, _ = self.financial_fixture()
         filters: dict[str, object] = {
-            "p_date_from": "2026-06-15",
-            "p_date_to": "2026-06-16",
-            "p_company_ids": [company_a],
-            "p_skus": ["SKU"],
-            "p_marketplaces": ["Amazon.com"],
-            "p_sources": ["AD_INVOICE"],
-            "p_types": ["FbaStorageFee"],
+            "date_from": "2026-06-15",
+            "date_to": "2026-06-16",
+            "company_ids": [company_a],
+            "skus": ["SKU"],
+            "marketplaces": ["Amazon.com"],
+            "sources": ["AD_INVOICE"],
+            "amount_types": ["FbaStorageFee"],
         }
         users = (self.administrator(), self.member(company_a))
         for size in range(len(filters) + 1):
@@ -58,7 +59,7 @@ class TransactionPageTests(TransactionPageFixture):
                 options = {name: filters[name] for name in names}
                 for user in users:
                     with self.subTest(user=user, filters=names):
-                        self.assert_matches_view(user, p_limit=3, p_include_count=True, **options)
+                        self.assert_matches_view(user, p_limit=3, **options)
 
     def test_multiselect_empty_arrays_and_unknown_filters_do_not_change_scope(self) -> None:
         company_a, company_b = self.financial_fixture()
@@ -68,53 +69,51 @@ class TransactionPageTests(TransactionPageFixture):
             for empty in empty_selections:
                 with self.subTest(user=user, empty=empty):
                     options = dict.fromkeys(TRANSACTION_ARRAY_FILTERS, empty)
-                    self.assert_matches_view(user, p_date_from=None, p_date_to=None, **options)
+                    self.assert_matches_view(user, date_from=None, date_to=None, **options)
             self.assert_matches_view(
                 user,
-                p_company_ids=[company_a, company_b, company_a],
-                p_skus=["SKU", "OTHER", "GAP", "SKU"],
-                p_marketplaces=["Amazon.com", "Amazon.co.uk"],
-                p_sources=["AD_INVOICE", "FINANCES"],
-                p_types=["FbaStorageFee", "PRODUCT_SALES", "PRODUCT_REFUNDS"],
+                company_ids=[company_a, company_b, company_a],
+                skus=["SKU", "OTHER", "GAP", "SKU"],
+                marketplaces=["Amazon.com", "Amazon.co.uk"],
+                sources=["AD_INVOICE", "FINANCES"],
+                amount_types=["FbaStorageFee", "PRODUCT_SALES", "PRODUCT_REFUNDS"],
             )
-            for filters in ({"p_skus": ["unknown SKU"]}, {"p_marketplaces": ["Amazon.co.uk"]}):
+            for filters in ({"skus": ["unknown SKU"]}, {"marketplaces": ["Amazon.co.uk"]}):
                 self.assertEqual(self.assert_matches_view(user, **filters)["rows"], [])
         self.assertEqual(
-            self.assert_matches_view(member, p_company_ids=[company_b]),
-            {"rows": [], "total_count": "0"},
+            self.assert_matches_view(member, company_ids=[company_b]),
+            {"rows": []},
         )
 
-    def test_date_and_amount_directions_offsets_and_count_modes(self) -> None:
+    def test_date_and_amount_directions_and_offsets(self) -> None:
         company, _ = self.financial_fixture()
-        for user, ordering, direction, offset, include_count in product(
+        for user, ordering, direction, offset in product(
             (self.administrator(), self.member(company)),
             ("date", "amount"),
             ("asc", "desc"),
             (0, 3, 19, 9007199254740991),
-            (False, True),
         ):
-            with self.subTest(user=user, direction=direction, offset=offset, count=include_count):
+            with self.subTest(user=user, ordering=ordering, direction=direction, offset=offset):
                 self.assert_matches_view(
                     user,
                     p_direction=direction,
                     p_limit=3,
                     p_offset=offset,
                     p_order_by=ordering,
-                    p_include_count=include_count,
                 )
 
-    def test_date_probe_retries_past_hidden_rows_in_both_directions(self) -> None:
+    def test_date_edge_skips_hidden_rows_in_both_directions(self) -> None:
         company, _ = self.owner("VISIBLE")
         self.owner("OTHER")
         # Fill both ends of the time index with another company's transactions.
-        # Neither edge contains enough matching rows for the requested offset.
+        # The page's edge is found among the caller's own rows, beyond those ends.
         rows = [
-            self.transaction("1", index + 3, sku="OTHER", activity_date=day)
+            self.transaction("1", index + 3, sku="OTHER", posted_date=day)
             for day in ("2026-06-01", "2026-06-03")
             for index in range(70)
         ]
         rows.extend(
-            self.transaction("5", index + 3, sku="VISIBLE", activity_date="2026-06-02")
+            self.transaction("5", index + 3, sku="VISIBLE", posted_date="2026-06-02")
             for index in range(3)
         )
         self.finances(rows)
@@ -123,43 +122,35 @@ class TransactionPageTests(TransactionPageFixture):
                 with self.subTest(user=user, direction=direction):
                     page = self.assert_matches_view(
                         user,
-                        p_skus=["VISIBLE"],
+                        skus=["VISIBLE"],
                         p_direction=direction,
                         p_offset=1,
                         p_limit=2,
-                        p_include_count=False,
                     )
                     self.assertEqual(len(cast(list[object], page["rows"])), 2)
-                    self.assertIsNone(page["total_count"])
 
     def test_each_selection_applies_before_a_source_is_limited(self) -> None:
         company_a, company_b = self.financial_fixture()
         selections: tuple[dict[str, object], ...] = (
-            {"p_date_from": "2026-07-01"},
-            {"p_date_to": "2026-06-15"},
-            {"p_company_ids": [company_b]},
-            {"p_skus": ["OTHER"]},
-            {"p_marketplaces": ["Amazon.co.uk"]},
-            {"p_sources": ["AD_INVOICE"]},
-            {"p_types": ["FbaStorageFee"]},
-            {"p_fee_applicable": True},
-            {"p_fee_applicable": False},
-            {"p_skus": ["OTHER"], "p_sources": ["AD_INVOICE"]},
+            {"date_from": "2026-07-01"},
+            {"date_to": "2026-06-15"},
+            {"company_ids": [company_b]},
+            {"skus": ["OTHER"]},
+            {"marketplaces": ["Amazon.co.uk"]},
+            {"sources": ["AD_INVOICE"]},
+            {"amount_types": ["FbaStorageFee"]},
+            {"fee_applicable": True},
+            {"fee_applicable": False},
+            {"skus": ["OTHER"], "sources": ["AD_INVOICE"]},
         )
-        for user, ordering, filters, include_count in product(
+        for user, ordering, filters in product(
             (self.administrator(), self.member(company_a), self.member(company_b)),
             ("date", "amount"),
             selections,
-            (False, True),
         ):
-            with self.subTest(filters=filters, count=include_count):
+            with self.subTest(filters=filters, ordering=ordering):
                 self.assert_matches_view(
-                    user,
-                    p_direction="desc",
-                    p_order_by=ordering,
-                    p_limit=1,
-                    p_include_count=include_count,
-                    **filters,
+                    user, p_direction="desc", p_order_by=ordering, p_limit=1, **filters
                 )
 
     def test_zero_fee_base_is_distinct_from_a_non_applicable_fee(self) -> None:
@@ -175,8 +166,8 @@ class TransactionPageTests(TransactionPageFixture):
         )
         page = self.assert_matches_view(self.member(company), p_limit=1000)
         rows = cast(list[dict[str, object]], page["rows"])
-        self.assertEqual(page["total_count"], "3")
-        by_status = {row["resolution_status"]: row for row in rows}
+        self.assertEqual(len(rows), 3)
+        by_status = {row["fee_status"]: row for row in rows}
         self.assertEqual(set(by_status), {"APPLIED", "MISSING_FEE", "NOT_APPLICABLE"})
         self.assertEqual(by_status["APPLIED"]["fee_base"], "0")
         self.assertEqual(Decimal(cast(str, by_status["APPLIED"]["fee_amount"])), Decimal(0))
@@ -193,22 +184,24 @@ class TransactionPageTests(TransactionPageFixture):
             self.member(company_b),
             self.auth_user(),
         ):
-            all_rows = self.assert_matches_view(user, p_limit=1000, p_fee_applicable=None)["rows"]
+            all_rows = self.assert_matches_view(user, p_limit=1000, fee_applicable=None)["rows"]
             partitions: list[dict[str, object]] = []
             for applicable in (True, False):
-                filtered = self.assert_matches_view(user, p_fee_applicable=applicable, p_limit=1000)
+                filtered = self.assert_matches_view(user, fee_applicable=applicable, p_limit=1000)
                 rows = cast(list[dict[str, object]], filtered["rows"])
                 self.assertTrue(all((row["fee_base"] is not None) == applicable for row in rows))
-                self.assertEqual(int(cast(str, filtered["total_count"])), len(rows))
+                self.assertEqual(
+                    int(self.assert_count_matches_view(user, fee_applicable=applicable)),
+                    len(rows),
+                )
                 partitions.extend(rows)
-                for direction, include_count in product(("asc", "desc"), (False, True)):
+                for direction in ("asc", "desc"):
                     self.assert_matches_view(
                         user,
-                        p_fee_applicable=applicable,
+                        fee_applicable=applicable,
                         p_direction=direction,
                         p_limit=1,
                         p_offset=1,
-                        p_include_count=include_count,
                     )
             self.assertEqual(len(partitions), len(cast(list[object], all_rows)))
 
@@ -222,4 +215,45 @@ class TransactionPageTests(TransactionPageFixture):
         rows = cast(list[dict[str, object]], page["rows"])
         self.assertEqual(rows[0]["source_amount"], "100")
         self.assertEqual(Decimal(cast(str, rows[0]["company_amount"])), Decimal("50"))
-        self.assertEqual(page["total_count"], "2")
+        self.assertEqual(self.count(member), "2")
+
+
+class ReferencePageEdgeTests(ReferenceFixture, TransactionPageFixture):
+    def test_sparse_member_page_keeps_reference_rows_inside_its_date_edge(self) -> None:
+        self.assign("A", self.company)
+        self.assign("B", self.other)
+        self.reference("PROMOTION", "promo", [{"sku": "A"}])
+        self.assertEqual(self.one("select private.default_reference_assignments()"), 1)
+
+        def charge(day: int, **fields: object) -> dict[str, object]:
+            return {**fields, "date": f"2026-01-{day:02d}"}
+
+        # The other company holds every row at both ends of the month. The member's company
+        # has four sales, and promotion charges before, between and after them: the edge
+        # counts sales only, and the charges are reference rows.
+        self.insert_finances(
+            [
+                charge(day, route="SKU", sku="B", amount=day)
+                for day in (1, 2, 3, 28, 29, 30)
+                for _ in range(5)
+            ]
+            + [charge(day, route="SKU", sku="A", amount=day) for day in (10, 12, 14, 16)]
+            + [
+                charge(day, route="PROMOTION", key="promo", amount=-day)
+                for day in (9, 11, 13, 15, 17)
+            ]
+        )
+        member = self.member(self.company)
+        self.assertEqual(self.count(member), "9")
+        for user, direction, limit, offset in product(
+            (member, self.administrator()), ("asc", "desc"), (1, 2, 3, 25), (0, 1, 2, 4, 9)
+        ):
+            with self.subTest(user=user, direction=direction, limit=limit, offset=offset):
+                self.assert_matches_view(
+                    user, p_direction=direction, p_limit=limit, p_offset=offset
+                )
+        newest = self.page(member, p_limit=2)
+        self.assertEqual(
+            [row["source_amount"] for row in cast(list[dict[str, object]], newest["rows"])],
+            ["-17", "16"],
+        )

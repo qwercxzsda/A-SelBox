@@ -56,13 +56,10 @@ class EmptyCompanyPayoutTests(SourceModelFixture):
         )
         [(report, _)] = generate_payout_reports(self, company)
         member = self.member(company)
-        for grouped in (False, True):
-            self.assertEqual(
-                self.as_user(
-                    member, "select public.payout_report_totals(%s,%s)", (report, grouped)
-                ),
-                [({"rows": [], "next_offset": None},)],
-            )
+        self.assertEqual(
+            self.as_user(member, "select public.payout_report_totals(%s)", (report,)),
+            [({"rows": [], "has_next": False},)],
+        )
         self.assertEqual(
             self.connection.execute(
                 "select record_count,company_amount from public.company_payout_reports"
@@ -70,6 +67,8 @@ class EmptyCompanyPayoutTests(SourceModelFixture):
             (0, 0),
         )
         self.assertEqual(
-            self.connection.execute("select reason from private.financial_outcomes").fetchone(),
+            self.connection.execute(
+                "select reason from private.calculate_amounts(null, null)"
+            ).fetchone(),
             ("NO_ASSIGNMENT",),
         )

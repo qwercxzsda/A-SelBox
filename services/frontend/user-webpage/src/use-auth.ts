@@ -1,33 +1,25 @@
 import { useCallback, useEffect, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
-import {
-  ApiError,
-  requestPasswordRecovery,
-  updatePassword,
-  signIn,
-  signUp,
-  signOut,
-  type Session,
-} from "./api";
+import { ApiError } from "./api/transport.ts";
+import type { Session } from "./api/types.ts";
+import { apiClient } from "./api/client.ts";
 import {
   browserSessionStore,
   isTemporaryAuthError,
   loadIdentity,
   renewIdentity,
   type Identity,
-  type IdentityRefreshOptions,
-} from "./auth-session";
-import { sessionRefreshDelayMs } from "./session";
-import { loadErrorDetail } from "./load-error";
-import { getErrorMessage } from "./view-model";
-import { sameAccount } from "./workspace-revisions";
-import { clearBrowserWorkspace } from "./workspace-browser-storage";
-import { AuthCallbackError, takeAuthCallback } from "./auth-callback";
-import { bootstrapAuthCallback } from "./auth-callback-storage";
-import { verifyRecoverySession } from "./auth-recovery";
-import { restoreAuthentication } from "./auth-restoration";
-import { clearWorkspaceLocation } from "./workspace-location-cleanup";
+  verifyRecoverySession,
+  restoreAuthentication,
+} from "./auth-session.ts";
+import { sessionRefreshDelayMs } from "./session.ts";
+import { loadErrorDetail } from "./load-error.ts";
+import { sameAccount } from "./workspace-revisions.ts";
+import { clearBrowserWorkspace } from "./workspace-storage.ts";
+import { AuthCallbackError, takeAuthCallback } from "./auth-callback.ts";
+import { bootstrapAuthCallback } from "./auth-callback-storage.ts";
+import { clearWorkspaceLocation } from "./router-search.ts";
 
 type SessionTask = (save: (session: Session) => Session) => Promise<Identity | null>;
 type AuthMode = "sign-in" | "sign-up" | "recover";
@@ -232,7 +224,7 @@ export function useAuth() {
     let saved: Session | null = null;
     try {
       if (authMode === "recover") {
-        await requestPasswordRecovery(
+        await apiClient().requestPasswordRecovery(
           email.trim(),
           `${window.location.origin}${window.location.pathname}`,
         );
@@ -241,12 +233,12 @@ export function useAuth() {
       }
       const received =
         authMode === "sign-up"
-          ? await signUp(
+          ? await apiClient().signUp(
               email.trim(),
               password,
               `${window.location.origin}${window.location.pathname}`,
             )
-          : await signIn(email.trim(), password);
+          : await apiClient().signIn(email.trim(), password);
       if (!current()) return;
       setPassword("");
       if (!received) {
@@ -268,7 +260,9 @@ export function useAuth() {
             error instanceof ApiError &&
             [400, 422].includes(error.status ?? 0)
             ? "Could not create the account. Try signing in."
-            : getErrorMessage(error),
+            : error instanceof Error
+              ? error.message
+              : "Unexpected request failure.",
         );
       }
     } finally {
@@ -285,7 +279,7 @@ export function useAuth() {
     const current = () => mounted.current && generation === operation.current;
     setIsSigningOut(true);
     try {
-      await signOut(accessToken);
+      await apiClient().signOut(accessToken);
     } catch (error) {
       if (current()) setAuthError(`Could not sign out. ${loadErrorDetail(error)}`);
     } finally {
@@ -316,7 +310,7 @@ export function useAuth() {
         recoverySession.user.id,
       );
       if (!current()) return;
-      const updated = await updatePassword(verified.access_token, nextPassword);
+      const updated = await apiClient().updatePassword(verified.access_token, nextPassword);
       if (!current()) return;
       if (updated.id !== verified.user.id)
         throw new AuthCallbackError("The recovery session changed. Request a new link.", true);
@@ -324,9 +318,11 @@ export function useAuth() {
       discardStoredSession();
       setAuthStatusTitle("Password updated");
       setAuthStatus("Sign in with your new password.");
-      void signOut(verified.access_token).catch(() => {
-        /* Local credentials are already cleared. */
-      });
+      void apiClient()
+        .signOut(verified.access_token)
+        .catch(() => {
+          /* Local credentials are already cleared. */
+        });
     } catch (error) {
       if (!current()) return;
       if (
@@ -343,7 +339,7 @@ export function useAuth() {
     }
   }
 
-  async function refreshIdentity(options: IdentityRefreshOptions = {}): Promise<boolean> {
+  async function refreshIdentity(forceCatalog: boolean): Promise<boolean> {
     const previous = latestIdentity.current;
     if (!previous || isSigningOut || pendingAuth.current) return false;
     const generation = operation.current;
@@ -351,7 +347,7 @@ export function useAuth() {
     const current = () =>
       mounted.current && generation === operation.current && load === identityLoad.current;
     try {
-      const next = await loadIdentity(previous.session, { previous, ...options });
+      const next = await loadIdentity(previous.session, { previous, forceCatalog });
       if (!current()) return false;
       // Commit fresh catalogs and their search keys before revision-driven query refetches.
       flushSync(() => {
@@ -363,7 +359,7 @@ export function useAuth() {
       if (isTemporaryAuthError(error)) throw error;
       if (error instanceof ApiError && error.status === 401) {
         await runSessionTask((save) =>
-          renewIdentity(previous.session, save, { previous, ...options }),
+          renewIdentity(previous.session, save, { previous, forceCatalog }),
         );
       } else {
         discardStoredSession();

@@ -1,11 +1,15 @@
 import { useRef } from "react";
 import { Button } from "@mantine/core";
-import type { Assignment } from "./api/assignment-types";
-import type { Identity } from "./auth-session";
-import { AssignmentDetails } from "./AssignmentDetails";
-import { AssignmentEditor } from "./AssignmentEditor";
-import { assignmentContext, newEditorDraft, type AssignmentEditorDraft } from "./assignments-view";
-import { DetailDrawer } from "./DetailDrawer";
+import type { Assignment } from "./api/assignment-types.ts";
+import type { Identity } from "./auth-session.ts";
+import { AssignmentDetails } from "./AssignmentDetails.tsx";
+import { AssignmentEditor } from "./AssignmentEditor.tsx";
+import {
+  assignmentContext,
+  newEditorDraft,
+  type AssignmentEditorDraft,
+} from "./assignments-view.ts";
+import { DetailDrawer } from "./DetailDrawer.tsx";
 import "./EditingDrawer.css";
 
 // Like Fee details: details scroll in the body, the editor keeps a sticky footer.
@@ -45,7 +49,7 @@ export function AssignmentDrawer({
       <Button
         ref={editButton}
         size="xs"
-        aria-label={`Edit ${row.nativeKey}`}
+        aria-label={`Edit ${row.nativeId}`}
         onClick={() => {
           onDraftChange(newEditorDraft(row));
         }}

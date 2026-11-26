@@ -17,7 +17,9 @@ class InventoryVocabularyTests(unittest.TestCase):
             ("INVENTORY_RECOMMENDATIONS", RECOMMENDED_ACTIONS),
         ):
             with self.subTest(name=name):
-                block = re.search(rf"export const {name} = \{{(.*?)\n\}} as const;", source, re.S)
+                block = re.search(
+                    rf"^(?:export )?const {name} = \{{(.*?)\n\}} as const;", source, re.S | re.M
+                )
                 self.assertIsNotNone(block, f"Missing fixed frontend vocabulary: {name}")
                 if block is None:
                     self.fail("Missing frontend vocabulary.")

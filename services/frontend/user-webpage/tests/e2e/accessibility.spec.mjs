@@ -76,14 +76,14 @@ for (const width of [1440, 390]) {
     const fixture = await mockSupabase(page);
     fixture.roles["member-a"] = "administrator";
     fixture.liveRows = [
-      { ...liveRow("TYPE", 1), component_type: "PRODUCT_SALES" },
+      { ...liveRow("TYPE", 1), amount_type: "PRODUCT_SALES" },
       {
         ...liveRow("TYPE", 2),
         source: "STORAGE",
         outcome: "COMPANY",
-        component_type: "STORAGE_FEES",
+        amount_type: "STORAGE_FEES",
       },
-      { ...liveRow("TYPE", 3), component_type: "EXPERIMENTAL_TAX_FEE" },
+      { ...liveRow("TYPE", 3), amount_type: "EXPERIMENTAL_TAX_FEE" },
     ];
     await signIn(page);
     const table = page.getByRole("table", { name: "Financial records", exact: true });
@@ -339,7 +339,7 @@ test("marketplace rows align across the three cards with unequal currencies and 
       marketplace: "Amazon.com.mx",
       currency: "MXN",
       companyAmount: null,
-      serviceFee: null,
+      feeAmount: null,
       knownCompanyCount: 0,
     }),
   ];

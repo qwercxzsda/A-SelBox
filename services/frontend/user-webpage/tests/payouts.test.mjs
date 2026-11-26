@@ -16,11 +16,11 @@ test("payout list and count share company and monthly filters", async () => {
   const client = createApiClient(SETTINGS, async (url, init) => {
     const params = new URL(url).searchParams;
     assert.equal(params.get("company_id"), `in.(${COMPANY_ID})`);
-    assert.deepEqual(params.getAll("start_date"), ["gte.2026-06-01", "lte.2026-06-01"]);
+    assert.deepEqual(params.getAll("month"), ["gte.2026-06-01", "lte.2026-06-01"]);
     if (init.method !== "HEAD")
       assert.equal(
         params.get("order"),
-        "start_date.desc.nullslast,company_id.asc,marketplace_name.asc.nullslast,currency.asc,id.asc",
+        "month.desc.nullslast,company_id.asc,marketplace_name.asc.nullslast,currency.asc,id.asc",
       );
     calls.push(init.method ?? "GET");
     return new Response("id\n", { headers: { "Content-Range": "*/0" } });
@@ -77,18 +77,17 @@ test("payout cache does not reuse another marketplace or amount unit", () => {
 
 function payoutRecord(overrides = {}) {
   return {
-    report_id: COMPANY_ID,
     source: "FINANCES",
     source_row_id: OTHER_COMPANY_ID,
     source_version_id: OTHER_COMPANY_ID,
-    source_identity_id: OTHER_COMPANY_ID,
-    sku_id: OTHER_COMPANY_ID,
-    terms_version_id: OTHER_COMPANY_ID,
+    unit_id: OTHER_COMPANY_ID,
+    key_id: OTHER_COMPANY_ID,
+    assignment_version_id: OTHER_COMPANY_ID,
     fee_period_id: null,
     sku: "Exact SKU",
     marketplace_name: "Amazon.com",
-    activity_date: "2026-06-01",
-    component_type: "PRODUCT_SALES",
+    posted_date: "2026-06-01",
+    amount_type: "PRODUCT_SALES",
     currency: "USD",
     source_amount: "9007199254740993.123456789",
     base_amount: "9007199254740993.123456789",
@@ -98,7 +97,7 @@ function payoutRecord(overrides = {}) {
     fee_rate_percent: null,
     fee_amount: null,
     company_amount: null,
-    resolution_status: "resolved",
+    fee_status: "resolved",
     ...overrides,
   };
 }
@@ -111,7 +110,7 @@ test("Payout records page by saved report and preserve exact values and source i
       p_report_id: COMPANY_ID,
       p_limit: 50,
       p_offset: 50,
-      p_types: null,
+      p_amount_types: null,
     });
     return responseJson({ rows: [payoutRecord()], total_count: "51" });
   });
@@ -123,14 +122,13 @@ test("Payout records page by saved report and preserve exact values and source i
   assert.equal(Object.hasOwn(result.rows[0], "id"), false);
 });
 
-test("record responses reject scope swaps, numeric rounding, duplicate identities and truncated pages", async () => {
+test("record responses reject foreign sources, numeric rounding, duplicate identities and truncated pages", async () => {
   for (const patch of [
-    { report_id: OTHER_COMPANY_ID },
     { source: "OTHER" },
     { source_row_id: "" },
     { source_amount: Number.MAX_SAFE_INTEGER + 1 },
     { fee_base: "NaN" },
-    { activity_date: "2026-02-30" },
+    { posted_date: "2026-02-30" },
     { currency: "bad" },
     { quantity: undefined },
   ]) {
@@ -175,30 +173,29 @@ test("payout type totals page exact groups across namespaces and detail filters 
     calls.push(parsed.pathname);
     if (parsed.pathname.endsWith("/payout_report_totals")) {
       const args = JSON.parse(init.body);
+      assert.deepEqual(Object.keys(args).sort(), ["p_limit", "p_offset", "p_report_id"]);
       assert.equal(args.p_report_id, COMPANY_ID);
-      assert.equal(args.p_group_by_type, true);
       assert.equal(args.p_limit, 1000);
+      const size = args.p_offset === 0 ? 1000 : 1;
       return responseJson({
-        rows: [
-          {
-            currency: "USD",
-            component_type: args.p_offset === 0 ? "PRODUCT_SALES" : "STORAGE_FEES",
-            reported_amount: "9007199254740993.123456789",
-            service_fee: "0",
-            company_amount: "9007199254740993.123456789",
-            row_count: "2",
-            known_company_count: "2",
-          },
-        ],
-        next_offset: args.p_offset === 0 ? 1 : null,
+        rows: Array.from({ length: size }, (_, index) => ({
+          currency: "USD",
+          amount_type: `TYPE-${String(args.p_offset + index).padStart(4, "0")}`,
+          source_amount: "9007199254740993.123456789",
+          fee_amount: "0",
+          company_amount: "9007199254740993.123456789",
+          row_count: "2",
+          known_company_count: "2",
+        })),
+        has_next: args.p_offset === 0,
       });
     }
     assert.equal(parsed.pathname, "/rest/v1/rpc/payout_report_records");
-    assert.deepEqual(JSON.parse(init.body).p_types, ['a"b', "x,y"]);
+    assert.deepEqual(JSON.parse(init.body).p_amount_types, ['a"b', "x,y"]);
     return responseJson({ rows: [], total_count: "0" });
   });
   const totals = await client.fetchPayoutTypeTotals("token", COMPANY_ID, "USD");
-  assert.equal(totals.length, 2);
+  assert.equal(totals.length, 1001);
   assert.equal(totals[0].companyAmount, "9007199254740993.123456789");
   await client.fetchPayoutRecords("token", COMPANY_ID, 0, undefined, ['a"b', "x,y"]);
   assert.equal(calls.length, 3);

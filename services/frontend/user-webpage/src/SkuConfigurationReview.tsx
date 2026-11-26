@@ -1,13 +1,16 @@
 import { useEffect, useRef } from "react";
 import { Alert, Button, Group, Stack, Text, TextInput } from "@mantine/core";
-import type { SkuConfigurationChange, SkuConfigurationItem } from "./api";
-import type { SaveError } from "./save-error";
-import type { SkuFormIssue } from "./sku-configuration-form";
-import { SkuConfigurationReviewCard } from "./SkuConfigurationReviewCard";
-import { DetailDrawer } from "./DetailDrawer";
-import { HelpPopover } from "./HelpPopover";
-import { SavedSettingsAlert } from "./SavedSettingsAlert";
-import { FEE_STATUS_LABELS } from "./fee-status";
+import type {
+  SkuConfigurationChange,
+  SkuConfigurationItem,
+} from "./api/sku-configuration-types.ts";
+import type { SaveError } from "./save-error.ts";
+import type { SkuFormIssue } from "./sku-configuration-form.ts";
+import { SkuConfigurationReviewCard } from "./SkuConfigurationReviewCard.tsx";
+import { DetailDrawer } from "./DetailDrawer.tsx";
+import { HelpPopover } from "./HelpPopover.tsx";
+import { SavedSettingsAlert } from "./SavedSettingsAlert.tsx";
+import { FEE_STATUS_LABELS } from "./fee-status.ts";
 import "./EditingDrawer.css";
 import "./SkuConfigurationDrawer.css";
 
@@ -19,8 +22,8 @@ export function SkuConfigurationReview({
   savedItems,
   companies,
   issues,
-  changeReason,
-  onReasonChange,
+  memo,
+  onMemoChange,
   isSaving,
   blocked,
   saveProblem,
@@ -37,8 +40,8 @@ export function SkuConfigurationReview({
   savedItems: SkuConfigurationItem[];
   companies: Map<string, string>;
   issues: SkuFormIssue[];
-  changeReason: string;
-  onReasonChange: (value: string) => void;
+  memo: string;
+  onMemoChange: (value: string) => void;
   isSaving: boolean;
   blocked: boolean;
   saveProblem: SaveError | null;
@@ -184,10 +187,10 @@ export function SkuConfigurationReview({
           ) : null}
           <TextInput
             label="Reason for changes (optional)"
-            value={changeReason}
+            value={memo}
             disabled={isSaving}
             onChange={(event) => {
-              onReasonChange(event.currentTarget.value);
+              onMemoChange(event.currentTarget.value);
             }}
           />
           <Group justify="space-between">

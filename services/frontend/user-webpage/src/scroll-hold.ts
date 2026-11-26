@@ -1,13 +1,9 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { SCROLL_TOLERANCE, anchorScrollReserves, onScrollAnchor } from "./scroll-reserve";
+import { SCROLL_TOLERANCE, anchorScrollReserves, onScrollAnchor } from "./scroll-reserve.ts";
 
 const INTERACTIONS = ["pointerdown", "keydown", "wheel"] as const;
 
 const topOf = (element: HTMLElement) => element.getBoundingClientRect().top;
-
-function scrollToY(top: number) {
-  window.scrollTo({ top, behavior: "instant" });
-}
 
 interface Anchor {
   /** The list's top on screen. */
@@ -42,7 +38,8 @@ function holdBelow(
     setGap(0);
     const wanted = scrollY + topOf(target) - anchor.top;
     setGap(-wanted);
-    if (Math.abs(Math.max(0, wanted) - scrollY) > SCROLL_TOLERANCE) scrollToY(Math.max(0, wanted));
+    const top = Math.max(0, wanted);
+    if (Math.abs(top - scrollY) > SCROLL_TOLERANCE) window.scrollTo({ top, behavior: "instant" });
     anchorScrollReserves();
   }
   // Runs after layout (resize) and on scroll: the browser's own scroll anchoring may report the

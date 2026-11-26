@@ -1,21 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchPayoutTypeTotals, type CanonicalRow } from "./api";
-import { AmountBreakdown } from "./AmountBreakdown";
-import { PayoutComponents } from "./PayoutComponents";
-import { loadErrorDetail } from "./load-error";
+import type { CanonicalRow } from "./api/types.ts";
+import { apiClient } from "./api/client.ts";
+import { AmountBreakdown } from "./AmountBreakdown.tsx";
+import { PayoutRecords } from "./PayoutRecords.tsx";
+import { loadErrorDetail } from "./load-error.ts";
 
 export function PayoutAmounts({ row, accessToken }: { row: CanonicalRow; accessToken: string }) {
   const reportId = row.id ?? "";
   const currency = row.currency ?? "";
   const query = useQuery({
     queryKey: ["payout-type-totals", reportId],
-    queryFn: ({ signal }) => fetchPayoutTypeTotals(accessToken, reportId, currency, signal),
+    queryFn: ({ signal }) =>
+      apiClient().fetchPayoutTypeTotals(accessToken, reportId, currency, signal),
     staleTime: Infinity,
   });
   const total = {
     currency,
-    reportedAmount: row.source_amount,
-    serviceFee: row.fee_amount,
+    sourceAmount: row.source_amount,
+    feeAmount: row.fee_amount,
     companyAmount: row.company_amount,
     rowCount: query.data?.reduce((count, value) => count + value.rowCount, 0) ?? 0,
     missingFeeCount: 0,
@@ -30,13 +32,13 @@ export function PayoutAmounts({ row, accessToken }: { row: CanonicalRow; accessT
       error={query.error ? loadErrorDetail(query.error) : null}
       onRetry={() => void query.refetch()}
       renderRecords={(selection) => (
-        <PayoutComponents
+        <PayoutRecords
           key={JSON.stringify([selection.types, selection.revision])}
           pageKey={`payout:${reportId}:selection:${String(selection.revision ?? 0)}`}
           reportId={reportId}
           currency={currency}
           accessToken={accessToken}
-          types={selection.types}
+          amountTypes={selection.types}
         />
       )}
     />

@@ -4,15 +4,13 @@ import hashlib
 import logging
 import lzma
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import Protocol, cast
 from urllib.parse import quote, urlsplit
 
 import httpx
 
+from .acquisition_logging import AcquisitionLog
 from .models import SOURCE_ARCHIVE_BUCKET, ArchivedDocument, archive_path
-
-if TYPE_CHECKING:
-    from .acquisition_logging import AcquisitionLog
 
 
 class ArchiveIntegrityError(ValueError):
@@ -24,6 +22,7 @@ class ArchiveStorage(Protocol):
 
     def put(self, bucket: str, object_path: str, content: bytes) -> None:
         """Create the object without replacing an existing different object."""
+        ...
 
     def get(self, bucket: str, object_path: str) -> bytes:
         """Read the complete object, failing when unavailable."""

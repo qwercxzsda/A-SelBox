@@ -10,21 +10,25 @@ from ..reference.publication import preprocess_reference
 from .archive_common import add_archive_arguments, archive_storage_from_args
 from .common import initialize_cli
 
+_LOG = logging.getLogger(__name__)
 
-def main(argv: Sequence[str] | None = None) -> int:
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     add_archive_arguments(parser)
-    args = initialize_cli(parser, argv)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = initialize_cli(build_parser(), argv)
     try:
         with PostgresDatabaseConnection(args.database_url) as database:
             preprocess_reference(database, archive_storage_from_args(args), args.manifest)
+        return 0
     except Exception as error:
-        logging.getLogger(__name__).error(
-            "Reference preprocessing failed [exception_type=%s].", type(error).__name__
-        )
+        _LOG.error("Reference preprocessing failed [exception_type=%s].", type(error).__name__)
         return 1
-    return 0
 
 
 if __name__ == "__main__":

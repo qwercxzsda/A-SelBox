@@ -7,7 +7,6 @@ from decimal import Decimal
 from services.sync.src.reference.reports import prepare_report
 from services.sync.src.reference.run import report_requests
 from services.sync.src.reference.taxes import finance_rate
-from services.sync.tests.support.currencies import CURRENCY_DECIMALS
 from services.sync.tests.support.fakes import FakeDatabaseConnection
 
 END = date(2026, 9, 1)
@@ -34,9 +33,9 @@ STORAGE_BASIS = (
 class WarehouseReportTests(unittest.TestCase):
     def test_removal_identical_lines_count_and_offset_changes_preserve_the_version(self) -> None:
         def parse(rows: str) -> list[dict[str, object]]:
-            return prepare_report(
-                "REMOVAL_ORDER", (REMOVAL + rows).encode(), "JAPAN", MONTH, END, CURRENCY_DECIMALS
-            )["order"]
+            return prepare_report("REMOVAL_ORDER", (REMOVAL + rows).encode(), "JAPAN", MONTH, END)[
+                "order"
+            ]
 
         rows = parse(ORDER + ORDER)
         self.assertEqual(len(rows), 2)
@@ -56,9 +55,9 @@ class WarehouseReportTests(unittest.TestCase):
             order = ORDER.replace("\tReturn\t", f"\t{order_type}\t").replace(
                 "\t\t2\t11\t", f"\t{disposed}\t{shipped}\t11\t"
             )
-            return prepare_report(
-                "REMOVAL_ORDER", (REMOVAL + order).encode(), "JAPAN", MONTH, END, CURRENCY_DECIMALS
-            )["order"][0]
+            return prepare_report("REMOVAL_ORDER", (REMOVAL + order).encode(), "JAPAN", MONTH, END)[
+                "order"
+            ][0]
 
         # Amazon fills disposed-quantity for a Disposal, shipped-quantity for the other two.
         for order_type, disposed, shipped in (
@@ -88,7 +87,7 @@ class WarehouseReportTests(unittest.TestCase):
     def test_ledger_preserves_country_rows_and_excludes_title(self) -> None:
         def parse(rows: str) -> list[dict[str, object]]:
             return prepare_report(
-                "INVENTORY_LEDGER", (LEDGER + rows).encode(), "JAPAN", MONTH, END, CURRENCY_DECIMALS
+                "INVENTORY_LEDGER", (LEDGER + rows).encode(), "JAPAN", MONTH, END
             )["2026-08"]
 
         self.assertEqual(parse(LEDGER_ROW), parse(LEDGER_ROW.replace("old title", "new title")))
@@ -98,13 +97,11 @@ class WarehouseReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse(LEDGER_ROW.replace("\tSKU\t", "\tB098765432\t"))
         self.assertEqual(
-            prepare_report(
-                "INVENTORY_LEDGER", b"", "JAPAN", MONTH, END, CURRENCY_DECIMALS, cancelled=True
-            ),
+            prepare_report("INVENTORY_LEDGER", b"", "JAPAN", MONTH, END, cancelled=True),
             {"2026-08": []},
         )
         with self.assertRaises(ValueError):
-            prepare_report("INVENTORY_LEDGER", b"", "JAPAN", MONTH, END, CURRENCY_DECIMALS)
+            prepare_report("INVENTORY_LEDGER", b"", "JAPAN", MONTH, END)
 
     def test_unknown_tax_pair_rejects_whole_report_including_valid_prior_rows(self) -> None:
         with self.assertRaises(ValueError):
@@ -114,14 +111,13 @@ class WarehouseReportTests(unittest.TestCase):
                 "JAPAN",
                 MONTH,
                 END,
-                CURRENCY_DECIMALS,
             )
         self.assertEqual(finance_rate("Amazon.ca", "DISPOSAL_FEES", True), Decimal("0.07"))
         with self.assertRaises(ValueError):
             finance_rate("Amazon.com.mx", "STORAGE_FEES")
 
     def test_each_account_report_uses_one_request_and_its_own_calendar_period(self) -> None:
-        for loaded, ledger_start in [(False, date(2025, 4, 1)), (True, date(2026, 8, 1))]:
+        for loaded, start_date in [(False, date(2025, 4, 1)), (True, date(2026, 8, 1))]:
             db = FakeDatabaseConnection(fetchone_results=[(loaded,)])
             requests = list(report_requests(db, "seller", "NA", None, None, date(2026, 11, 24)))
             periods = {r.source: (r.start_date, r.end_date) for r in requests}
@@ -129,7 +125,7 @@ class WarehouseReportTests(unittest.TestCase):
             self.assertEqual(
                 periods,
                 {
-                    "INVENTORY_LEDGER": (ledger_start, date(2026, 11, 1)),
+                    "INVENTORY_LEDGER": (start_date, date(2026, 11, 1)),
                     "STORAGE": (date(2026, 8, 1), date(2026, 11, 1)),
                     "AGED_STORAGE": (date(2026, 8, 1), date(2026, 11, 1)),
                     "REMOVAL_ORDER": (date(2025, 11, 24), date(2026, 11, 25)),
@@ -166,9 +162,9 @@ class WarehouseReportTests(unittest.TestCase):
 
         def parse(columns: list[str], data: list[str]) -> list[dict[str, object]]:
             content = "\n".join(("\t".join(columns), "\t".join(data), "\t".join(data)))
-            return prepare_report(
-                "AGED_STORAGE", content.encode(), "SINGAPORE", MONTH, END, CURRENCY_DECIMALS
-            )["2026-08"]
+            return prepare_report("AGED_STORAGE", content.encode(), "SINGAPORE", MONTH, END)[
+                "2026-08"
+            ]
 
         first, second = parse(headers, values)
         self.assertEqual(first, second)
@@ -219,9 +215,7 @@ class WarehouseReportTests(unittest.TestCase):
             } | changes
             row.pop(omit or "", None)
             content = "\t".join(row) + "\n" + "\t".join(row.values()) + "\n"
-            report = prepare_report(
-                "STORAGE", content.encode(), "SINGAPORE", MONTH, END, CURRENCY_DECIMALS
-            )
+            report = prepare_report("STORAGE", content.encode(), "SINGAPORE", MONTH, END)
             return report["2026-08"][0]
 
         row = parse(one_rate)
@@ -303,7 +297,6 @@ class WarehouseReportTests(unittest.TestCase):
             "NA",
             date(2026, 7, 1),
             date(2026, 10, 1),
-            CURRENCY_DECIMALS,
             cancelled=True,
         )
         self.assertEqual(groups, {"2026-07": [], "2026-08": [], "2026-09": []})
@@ -317,6 +310,5 @@ class WarehouseReportTests(unittest.TestCase):
                 "JAPAN",
                 MONTH,
                 END,
-                CURRENCY_DECIMALS,
                 captured_at=start,
             )

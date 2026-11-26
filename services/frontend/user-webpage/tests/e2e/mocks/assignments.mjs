@@ -4,7 +4,7 @@ export const ASSIGNMENT_PATHS = new Set([
   "/rest/v1/rpc/set_reference_assignment",
 ]);
 
-const REVIEW_FIELDS = new Set(["assignment_origin", "warning", "suggested_company_id", "products"]);
+const REVIEW_FIELDS = new Set(["origin", "warning", "suggested_company_id", "products"]);
 
 /** Member items carry no review fields: they reveal other companies' SKU ownership. */
 function memberItem(item) {
@@ -15,7 +15,7 @@ const sameIdentity = (item, args) =>
   item.kind === args.p_kind &&
   item.seller_namespace === args.p_seller_namespace &&
   item.amazon_scope === args.p_amazon_scope &&
-  item.native_key === args.p_native_key;
+  item.native_id === args.p_native_id;
 
 function saveAssignment(fixture, item, args) {
   const count = fixture.assignmentVersions.length + 1;
@@ -35,7 +35,7 @@ function saveAssignment(fixture, item, args) {
     company_id: args.p_company_id,
     key_id: keyId,
     current_version_id: id,
-    assignment_origin: "ADMINISTRATOR",
+    origin: "ADMINISTRATOR",
     warning: args.p_company_id ? null : "NO_ASSIGNMENT",
   });
   for (const source of ["references", "fees"])

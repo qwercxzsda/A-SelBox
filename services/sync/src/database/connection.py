@@ -5,7 +5,7 @@ from typing import Any, Literal, Self
 
 from psycopg_pool import ConnectionPool
 
-from .config import DEFAULT_POOL_MIN_SIZE, DEFAULT_POOL_SIZE
+from .config import CONNECT_TIMEOUT_SECONDS, DEFAULT_POOL_MIN_SIZE, DEFAULT_POOL_SIZE
 
 
 class DatabaseConnection(ABC):
@@ -47,7 +47,9 @@ class PostgresDatabaseConnection(DatabaseConnection):
             open=False,
         )
         try:
-            pool.open()
+            # Wait for the first connection, so an unreachable database stops a run
+            # before it downloads anything from Amazon.
+            pool.open(wait=True, timeout=CONNECT_TIMEOUT_SECONDS)
         except BaseException:
             pool.close()
             raise
@@ -70,6 +72,3 @@ class PostgresDatabaseConnection(DatabaseConnection):
         if self._pool is None:
             raise RuntimeError("PostgresDatabaseConnection must be used as a context manager.")
         return self._pool.connection()
-
-
-__all__ = ["DatabaseConnection", "PostgresDatabaseConnection"]

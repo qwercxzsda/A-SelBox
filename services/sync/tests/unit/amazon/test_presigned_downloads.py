@@ -7,14 +7,13 @@ from functools import partial
 
 import httpx
 
-from ....src.amazon.presigned_downloads import download_presigned_bytes
+from ....src.amazon.reports.presigned_downloads import (
+    ReportDocumentDownloadError,
+    download_presigned_bytes,
+)
 
 _CLOUDFRONT_HOST = "d34o8swod1owfl.cloudfront.net"
 _CLOUDFRONT_URL = f"https://{_CLOUDFRONT_HOST}/document?token=private-value"
-
-
-class _DownloadError(RuntimeError):
-    """Stable test domain error."""
 
 
 def _recording_response(
@@ -78,7 +77,7 @@ class TestPresignedDownloads(unittest.TestCase):
                 stream=httpx.ByteStream(gzip.compress(b"source")[:-2]),
             )
 
-        with self.assertRaises(_DownloadError):
+        with self.assertRaises(ReportDocumentDownloadError):
             self._download(_CLOUDFRONT_URL, handler=handler)
 
     def test_preserves_signed_raw_path_query_and_explicit_https_port(self) -> None:
@@ -113,13 +112,8 @@ class TestPresignedDownloads(unittest.TestCase):
         )
 
         for url in urls:
-            with self.subTest(url=url), self.assertRaises(_DownloadError) as raised:
-                download_presigned_bytes(
-                    url,
-                    resource_name="Test document",
-                    error_factory=_DownloadError,
-                    transport=self._unexpected_transport(),
-                )
+            with self.subTest(url=url), self.assertRaises(ReportDocumentDownloadError) as raised:
+                download_presigned_bytes(url, transport=self._unexpected_transport())
 
             self.assertNotIn(url, str(raised.exception))
 
@@ -137,13 +131,8 @@ class TestPresignedDownloads(unittest.TestCase):
         )
 
         for url in urls:
-            with self.subTest(url=url), self.assertRaises(_DownloadError) as raised:
-                download_presigned_bytes(
-                    url,
-                    resource_name="Test document",
-                    error_factory=_DownloadError,
-                    transport=self._unexpected_transport(),
-                )
+            with self.subTest(url=url), self.assertRaises(ReportDocumentDownloadError) as raised:
+                download_presigned_bytes(url, transport=self._unexpected_transport())
 
             self.assertNotIn("private-value", str(raised.exception))
 
@@ -152,7 +141,9 @@ class TestPresignedDownloads(unittest.TestCase):
             with self.subTest(status_code=status_code):
                 requests: list[httpx.Request] = []
 
-                with self.assertRaisesRegex(_DownloadError, "returned a redirect") as raised:
+                with self.assertRaisesRegex(
+                    ReportDocumentDownloadError, "returned a redirect"
+                ) as raised:
                     self._download(
                         _CLOUDFRONT_URL,
                         handler=partial(
@@ -174,7 +165,7 @@ class TestPresignedDownloads(unittest.TestCase):
                 request=request,
             )
 
-        with self.assertRaises(_DownloadError) as transport_raised:
+        with self.assertRaises(ReportDocumentDownloadError) as transport_raised:
             self._download(_CLOUDFRONT_URL, handler=failing_handler)
 
         transport_error = repr(transport_raised.exception)
@@ -186,7 +177,7 @@ class TestPresignedDownloads(unittest.TestCase):
         def forbidden_handler(_request: httpx.Request) -> httpx.Response:
             return httpx.Response(403, content=b"private response body")
 
-        with self.assertRaises(_DownloadError) as status_raised:
+        with self.assertRaises(ReportDocumentDownloadError) as status_raised:
             self._download(_CLOUDFRONT_URL, handler=forbidden_handler)
 
         status_error = repr(status_raised.exception)
@@ -195,38 +186,13 @@ class TestPresignedDownloads(unittest.TestCase):
         self.assertNotIn(_CLOUDFRONT_HOST, status_error)
         self.assertIsNone(status_raised.exception.__context__)
 
-    def test_validates_local_configuration_before_http(self) -> None:
-        invalid_arguments: tuple[tuple[str, float], ...] = (
-            ("", 1.0),
-            ("Test document", 0.0),
-            ("Test document", float("inf")),
-        )
-
-        for resource_name, timeout_seconds in invalid_arguments:
-            with (
-                self.subTest(resource_name=resource_name, timeout_seconds=timeout_seconds),
-                self.assertRaises(ValueError),
-            ):
-                download_presigned_bytes(
-                    _CLOUDFRONT_URL,
-                    resource_name=resource_name,
-                    error_factory=_DownloadError,
-                    timeout_seconds=timeout_seconds,
-                    transport=self._unexpected_transport(),
-                )
-
     def _download(
         self,
         url: str,
         *,
         handler: Callable[[httpx.Request], httpx.Response],
     ) -> bytes:
-        return download_presigned_bytes(
-            url,
-            resource_name="Test document",
-            error_factory=_DownloadError,
-            transport=httpx.MockTransport(handler),
-        )
+        return download_presigned_bytes(url, transport=httpx.MockTransport(handler))
 
     def _unexpected_transport(self) -> httpx.BaseTransport:
         requests: list[httpx.Request] = []

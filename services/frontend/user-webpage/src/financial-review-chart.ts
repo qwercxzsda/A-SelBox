@@ -20,19 +20,18 @@ export const REASON_COLORS: Record<ReviewReason, string> = {
   NO_ID_ON_CHARGE: "#9c4f96",
 };
 
-export interface DifferenceSegment {
+interface DifferenceSegment {
   reason: ReviewReason;
   amount: string;
   top: number;
   height: number;
 }
 
-export interface DifferencePoint {
+interface DifferencePoint {
   /** YYYY-MM */
   month: string;
   difference: string;
   runningDifference: string;
-  monthlyY: number;
   runningY: number;
   segments: DifferenceSegment[];
 }
@@ -111,7 +110,6 @@ export function projectDifferenceChart(
       month: month.month,
       difference: month.totals.difference.amount,
       runningDifference: month.runningDifference,
-      monthlyY: y(month.totals.difference.amount),
       runningY: y(month.runningDifference),
       segments: segments.map(({ reason, amount, start, end }) => ({
         reason,

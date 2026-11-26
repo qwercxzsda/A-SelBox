@@ -1,22 +1,23 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import {
-  fetchLatestTransactionDate,
-  fetchTransactionPeriodTotals,
-  type MarketplaceCurrencyTotal,
-} from "./api";
+import type {
+  DatasetFilters,
+  MarketplaceCurrencyTotal,
+  TransactionSearchValues,
+  TransactionSummaryScope,
+} from "./api/types.ts";
+import { apiClient } from "./api/client.ts";
 import {
   summaryPeriods,
   selectedPeriod,
   type DateRange,
   type PeriodDefinition,
-} from "./summary-periods";
-import type { MarketplaceSummary, SummaryState } from "./summary-types";
-import type { DatasetFilters, TransactionSummaryScope, TransactionSearchValues } from "./api/types";
-import type { Identity } from "./auth-session";
-import { loadErrorDetail } from "./load-error";
-import { normalizeDatasetFilters } from "./dataset-filters";
-import { summaryMarketplaces, sortMarketplaceSummaries } from "./summary-marketplaces";
-import { resolveTransactionSearch } from "./transaction-search";
+} from "./summary-periods.ts";
+import type { MarketplaceSummary, SummaryState } from "./summary-types.ts";
+import type { Identity } from "./auth-session.ts";
+import { loadErrorDetail } from "./load-error.ts";
+import { normalizeDatasetFilters } from "./dataset-filters.ts";
+import { summaryMarketplaces, sortMarketplaceSummaries } from "./summary-marketplaces.ts";
+import { resolveTransactionSearch } from "./transaction-search.ts";
 
 function periodQueryOptions(
   identity: Identity,
@@ -39,7 +40,7 @@ function periodQueryOptions(
     enabled: range !== null,
     queryFn: ({ signal }: { signal: AbortSignal }) => {
       if (range === null) throw new Error("Select a period to load totals.");
-      return fetchTransactionPeriodTotals({
+      return apiClient().fetchTransactionPeriodTotals({
         accessToken: session.access_token,
         dateFrom: range.from,
         dateTo: range.to,
@@ -90,7 +91,7 @@ export function useTransactionSummaries(
       account.company_id,
     ],
     queryFn: ({ signal }) =>
-      fetchLatestTransactionDate({ accessToken: session.access_token, signal }),
+      apiClient().fetchLatestTransactionDate({ accessToken: session.access_token, signal }),
   });
   const periods = { ...summaryPeriods(latest.data ?? null), selected: selectedPeriod(dateRange) };
   const dayQuery = useQuery(

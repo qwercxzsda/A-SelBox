@@ -1,19 +1,20 @@
 import "./Cell.css";
-import type { CanonicalRow } from "./api";
-import { invoiceStatusLabel, regionLabel } from "./amazon-codes";
-import { humanizeCode } from "./categories";
-import { TransactionTypeValue } from "./TransactionTypeValue";
-import { formatExactDecimal, formatExactMoney, formatMoney } from "./decimal";
-import { formatRecordMonth } from "./date-display";
-import { parseCsvBoolean } from "./api/csv-boolean";
-import { ListRowName } from "./ListRowName";
-import { RecordTimestamp } from "./RecordTimestamp";
-import type { ColumnDefinition } from "./table-columns";
-import { companyLabel } from "./view-model";
-import { TransactionTime } from "./TransactionTime";
+import type { CanonicalRow } from "./api/types.ts";
+import { invoiceStatusLabel, regionLabel } from "./amazon-codes.ts";
+import { humanizeCode } from "./categories.ts";
+import { TransactionTypeValue } from "./TransactionTypeValue.tsx";
+import { formatExactDecimal, formatExactMoney, formatMoney } from "./decimal.ts";
+import { formatRecordMonth } from "./date-display.ts";
+import { parseCsvBoolean } from "./api/csv.ts";
+import { ListRowName } from "./ListRowName.tsx";
+import { RecordTimestamp } from "./RecordTimestamp.tsx";
+import type { ColumnDefinition } from "./table-columns.ts";
+import { companyLabel } from "./view-model.ts";
+import { TransactionTime } from "./TransactionTime.tsx";
+import { MutedValue } from "./StackedValue.tsx";
 
 function codeLabel(key: string, value: string): string {
-  if (key === "activity_eligible") return value === "true" ? "Included" : "Excluded";
+  if (key === "is_activity") return value === "true" ? "Included" : "Excluded";
   return humanizeCode(value);
 }
 
@@ -44,8 +45,8 @@ export function TableCellValue(props: TableCellValueProps) {
 }
 
 function SingleCellValue({ column, companies, row }: TableCellValueProps) {
-  if (column.key === "activity_at") return <TransactionTime row={row} />;
-  if (row.resolution_status === "NOT_APPLICABLE" && column.key === "fee_rate_percent") {
+  if (column.key === "posted_at") return <TransactionTime row={row} />;
+  if (row.fee_status === "NOT_APPLICABLE" && column.key === "fee_rate_percent") {
     return (
       <span className="muted-value" title="Fee not applicable">
         -
@@ -58,11 +59,11 @@ function SingleCellValue({ column, companies, row }: TableCellValueProps) {
       if (row.outcome === "SELBOX") return "SelBox";
       return row.access_role === "administrator" ? "All companies" : "Unassigned";
     }
-    return <span className="muted-value">—</span>;
+    return <MutedValue />;
   }
   switch (column.kind) {
     case "code":
-      if (column.key === "component_type") return <TransactionTypeValue value={value} />;
+      if (column.key === "amount_type") return <TransactionTypeValue value={value} />;
       return (
         <span className={value.startsWith("MISSING_") ? "missing-value" : undefined}>
           {codeLabel(column.key, value)}

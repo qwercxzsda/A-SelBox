@@ -1,12 +1,16 @@
 import type { CanonicalRow } from "./api/types.ts";
-import { isMarketplace } from "./api/marketplaces.ts";
+import {
+  isMarketplace,
+  isJsonObject,
+  isUuid,
+  requireCurrency,
+  requireUuid,
+} from "./api/validation.ts";
 import { requireCalendarDate } from "./api/filters.ts";
-import { isJsonObject, isUuid, requireCurrency, requireUuid } from "./api/validation.ts";
 
 export interface PayoutReportScope {
   companyId: string;
-  startDate: string;
-  endDate: string;
+  month: string;
   marketplaceName: string | null;
   currency: string | null;
 }
@@ -35,12 +39,9 @@ export function payoutMarketplaceLabel(row: CanonicalRow): string {
 export function requirePayoutScope(value: unknown): asserts value is PayoutReportScope {
   if (!isJsonObject(value)) throw new Error("A payout report scope is required");
   requireUuid(value.companyId, "company");
-  if (typeof value.startDate !== "string" || typeof value.endDate !== "string")
-    throw new Error("A valid date is required");
-  requireCalendarDate(value.startDate);
-  requireCalendarDate(value.endDate);
-  if (value.startDate > value.endDate)
-    throw new Error("The start date must be on or before the end date");
+  if (typeof value.month !== "string" || !value.month.endsWith("-01"))
+    throw new Error("A valid report month is required");
+  requireCalendarDate(value.month);
   if (value.currency !== null) requireCurrency(value.currency);
   if (!isPayoutMarketplace(value.marketplaceName))
     throw new Error("Choose a valid payout report marketplace");
@@ -49,8 +50,7 @@ export function requirePayoutScope(value: unknown): asserts value is PayoutRepor
 export function payoutVersionSelection(row: CanonicalRow): PayoutVersionSelection {
   return {
     companyId: row.company_id ?? "",
-    startDate: row.start_date ?? "",
-    endDate: row.end_date ?? "",
+    month: row.month ?? "",
     currency: row.currency,
     marketplaceName: payoutMarketplace(row),
     reportId: row.id ?? "",
@@ -66,8 +66,7 @@ export function decodePayoutVersionSelection(value: unknown): PayoutVersionSelec
   }
   return {
     companyId: value.companyId,
-    startDate: value.startDate,
-    endDate: value.endDate,
+    month: value.month,
     currency: value.currency,
     reportId: value.reportId,
     marketplaceName: value.marketplaceName,
@@ -75,11 +74,5 @@ export function decodePayoutVersionSelection(value: unknown): PayoutVersionSelec
 }
 
 export function payoutScopeKey(row: CanonicalRow): string {
-  return JSON.stringify([
-    row.company_id,
-    row.start_date,
-    row.end_date,
-    payoutMarketplace(row),
-    row.currency,
-  ]);
+  return JSON.stringify([row.company_id, row.month, payoutMarketplace(row), row.currency]);
 }

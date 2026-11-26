@@ -1,18 +1,18 @@
 import { requireCalendarDate } from "./api/filters.ts";
 import { chartLines, chartScale } from "./amount-trend-projection.ts";
 import { compareDecimals, sumExactDecimals, differenceExact } from "./decimal.ts";
-
-import { transactionTypeGroup } from "./transaction-type-family-catalog.ts";
-import { TRANSACTION_TYPE_GROUPS, type TypeGroupId } from "./transaction-type-families.ts";
+import {
+  TRANSACTION_TYPE_GROUPS,
+  transactionTypeGroup,
+  type TypeGroupId,
+} from "./transaction-type-families.ts";
 import type { CurrencyTotal, TransactionTrendGranularity } from "./api/types.ts";
 import type { DateRange } from "./summary-periods.ts";
-import { summaryDateLabel } from "./summary-date-label.ts";
-import type { FINANCIAL_AMOUNTS } from "./financial-amounts.ts";
+import type { FinancialAmountField } from "./financial-amounts.ts";
 
-type TrendAmountField = (typeof FINANCIAL_AMOUNTS)[number][0];
 type TransactionTrendValues = Pick<
   CurrencyTotal,
-  TrendAmountField | "rowCount" | "missingFeeCount"
+  FinancialAmountField | "rowCount" | "missingFeeCount"
 >;
 
 export interface TransactionTrendAmount extends TransactionTrendValues {
@@ -20,10 +20,9 @@ export interface TransactionTrendAmount extends TransactionTrendValues {
   type: string;
 }
 
-export type { TransactionTrendGranularity } from "./api/types.ts";
-
 interface TrendGroupAmount extends TransactionTrendValues {
   id: TypeGroupId;
+  label: string;
 }
 
 export interface TransactionTrendPoint extends TransactionTrendValues {
@@ -34,11 +33,11 @@ export interface TransactionTrendPoint extends TransactionTrendValues {
 }
 
 function sumTrendValues(rows: readonly TransactionTrendAmount[]): TransactionTrendValues {
-  const sum = (field: TrendAmountField) =>
+  const sum = (field: FinancialAmountField) =>
     rows.length ? sumExactDecimals(rows.map((row) => row[field])) : "0";
   return {
-    reportedAmount: sum("reportedAmount"),
-    serviceFee: sum("serviceFee"),
+    sourceAmount: sum("sourceAmount"),
+    feeAmount: sum("feeAmount"),
     companyAmount: sum("companyAmount"),
     rowCount: rows.reduce((total, row) => total + row.rowCount, 0),
     missingFeeCount: rows.reduce((total, row) => total + row.missingFeeCount, 0),
@@ -77,10 +76,8 @@ export function transactionTrendPoints(
     (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${first}T00:00:00Z`).getTime()) / 86_400_000;
   const periodCount = Math.floor(duration / step) + 1;
   if (periodCount > 5000) throw new Error("Choose a shorter date range (up to 5,000 periods).");
-  const groups = new Set(rows.map((row) => transactionTypeGroup(row.type).id));
-  const groupIds = TRANSACTION_TYPE_GROUPS.filter((group) => groups.has(group.id)).map(
-    (group) => group.id,
-  );
+  const present = new Set(rows.map((row) => transactionTypeGroup(row.type).id));
+  const groups = TRANSACTION_TYPE_GROUPS.filter((group) => present.has(group.id));
   const byPeriod = new Map<string, TransactionTrendAmount[]>();
   for (const row of rows) {
     requireCalendarDate(row.periodStart);
@@ -102,19 +99,17 @@ export function transactionTrendPoints(
       from: start < from ? from : start,
       to: end > to ? to : end,
       ...sumTrendValues(periodRows),
-      groups: groupIds.map((id) => {
-        const matching = periodRows.filter((row) => transactionTypeGroup(row.type).id === id);
-        return {
-          id,
-          ...sumTrendValues(matching),
-        };
-      }),
+      groups: groups.map(({ id, label }) => ({
+        id,
+        label,
+        ...sumTrendValues(periodRows.filter((row) => transactionTypeGroup(row.type).id === id)),
+      })),
     });
   }
   return points;
 }
 
-const GROUP_VISUALS: Record<TypeGroupId, string> = {
+const GROUP_COLORS: Record<TypeGroupId, string> = {
   sales: "#2563eb",
   selling: "#d97706",
   fulfillment: "#7c3aed",
@@ -125,20 +120,20 @@ const GROUP_VISUALS: Record<TypeGroupId, string> = {
 };
 
 interface GroupContribution {
-  part: "reported" | "serviceFee";
+  part: "reported" | "feeAmount";
   amount: string;
 }
 
 /** Split only known company amounts; unresolved reported rows do not inflate the chart. */
 function groupContributions(group: TrendGroupAmount): GroupContribution[] {
   if (group.companyAmount === null) return [];
-  if (group.serviceFee === null || compareDecimals(group.serviceFee, "0") === 0)
+  if (group.feeAmount === null || compareDecimals(group.feeAmount, "0") === 0)
     return [{ part: "reported", amount: group.companyAmount }];
-  const reported = differenceExact(group.companyAmount, group.serviceFee);
+  const reported = differenceExact(group.companyAmount, group.feeAmount);
   if (reported === null) throw new Error("Known trend contributions require exact amounts");
   return [
     { part: "reported", amount: reported },
-    { part: "serviceFee", amount: group.serviceFee },
+    { part: "feeAmount", amount: group.feeAmount },
   ];
 }
 
@@ -155,7 +150,7 @@ export function projectTransactionTrend(points: readonly TransactionTrendPoint[]
           const end = sumExactDecimals([start, amount]) ?? "0";
           if (amount.startsWith("-")) negative = end;
           else positive = end;
-          return { ...group, part, amount, start, end };
+          return { group, part, amount, start, end };
         }),
       );
     });
@@ -164,18 +159,12 @@ export function projectTransactionTrend(points: readonly TransactionTrendPoint[]
     );
     const { y, ticks } = chartScale([
       ...known.map((point) => point.amount),
-      ...stacks.flatMap((groups) => groups.flatMap((group) => [group.start, group.end])),
+      ...stacks.flatMap((segments) => segments.flatMap(({ start, end }) => [start, end])),
     ]);
     return {
       zero: y("0"),
       ticks,
-      groups: points[0].groups.map(({ id }) => ({
-        id,
-        label: TRANSACTION_TYPE_GROUPS.find((group) => group.id === id)?.label ?? id,
-        color: GROUP_VISUALS[id],
-        dash: "",
-        lines: [] as string[],
-      })),
+      groups: points[0].groups.map(({ id }) => ({ id, color: GROUP_COLORS[id] })),
       lines: chartLines(
         known.map((point) => point.index),
         known.map((point) => y(point.amount)),
@@ -183,33 +172,19 @@ export function projectTransactionTrend(points: readonly TransactionTrendPoint[]
       ),
       points: points.map((point, index) => ({
         ...point,
-        amount: point.companyAmount,
         lineY: point.companyAmount === null ? null : y(point.companyAmount),
-        segments: stacks[index].map((group) => ({
-          id: `${group.id}:${group.part}`,
+        segments: stacks[index].map(({ group, part, amount, start, end }) => ({
+          id: `${group.id}:${part}`,
           familyId: group.id,
-          part: group.part,
-          amount: group.amount,
-          missingFeeCount: group.missingFeeCount,
-          top: Math.min(y(group.start), y(group.end)),
-          height: Math.abs(y(group.start) - y(group.end)),
-          lineY: null,
+          part,
+          amount,
+          group,
+          top: Math.min(y(start), y(end)),
+          height: Math.abs(y(start) - y(end)),
         })),
       })),
     };
   } catch {
     return null;
   }
-}
-
-/** A trend period's days, YYYY-MM-DD like every other day value. */
-export function transactionTrendDateLabel(
-  point: Pick<TransactionTrendPoint, "from" | "to">,
-): string {
-  return summaryDateLabel(point);
-}
-
-/** Axis ticks show MM-DD, the visible part of the period's YYYY-MM-DD name. */
-export function transactionTrendShortLabel(date: string): string {
-  return date.slice(5);
 }

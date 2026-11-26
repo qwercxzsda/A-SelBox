@@ -1,18 +1,18 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { Button, Group, Paper, Skeleton, Stack, Text } from "@mantine/core";
-import type { CurrencyTotal, TransactionTypeTotal } from "./api/types";
-import { groupTransactionTypes, totalTransactionTypes } from "./type-breakdown-groups";
-import { TypeBreakdownRows } from "./TypeBreakdownRows";
-import { TypeBreakdownAmounts } from "./TypeBreakdownAmounts";
-import { FinancialAmounts, MissingFeeRateNote } from "./FinancialAmounts";
-import { countLabel } from "./pagination";
-import { LoadingStatus } from "./LoadingStatus";
-import { DetailSection } from "./DetailSection";
-import { ErrorAlert } from "./ErrorAlert";
-import { HelpPopover } from "./HelpPopover";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { decodeRecordSelection } from "./detail-view-state";
-import type { TypeGroupId } from "./transaction-type-families";
+import type { CurrencyTotal, TransactionTypeTotal } from "./api/types.ts";
+import { groupTransactionTypes, totalTransactionTypes } from "./type-breakdown-groups.ts";
+import { TypeBreakdownRows } from "./TypeBreakdownRows.tsx";
+import { TypeBreakdownAmounts } from "./TypeBreakdownAmounts.tsx";
+import { FinancialAmounts, MissingFeeRateNote } from "./FinancialAmounts.tsx";
+import { countLabel } from "./pagination.ts";
+import { LoadingStatus } from "./LoadingStatus.tsx";
+import { DetailSection } from "./DetailSection.tsx";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { HelpPopover } from "./HelpPopover.tsx";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { decodeRecordSelection } from "./detail-view-state.ts";
+import type { TypeGroupId } from "./transaction-type-families.ts";
 import "./TypeBreakdown.css";
 
 export interface RecordSelection {

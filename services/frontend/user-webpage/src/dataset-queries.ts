@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
-import { ApiError, fetchDatasetCount, fetchDatasetPage } from "./api.ts";
+import { ApiError } from "./api/transport.ts";
+import { apiClient, type ApiClient } from "./api/client.ts";
 import type { PageResult } from "./api/types.ts";
 import {
   acceptDatasetCount,
@@ -14,7 +15,7 @@ import { isPolledDataset } from "./workspace-revisions.ts";
 export function datasetQueryOptions(
   identity: DatasetQueryIdentity,
   options: DatasetPageOptions,
-  fetchPage = fetchDatasetPage,
+  fetchPage: ApiClient["fetchDatasetPage"] = (request) => apiClient().fetchDatasetPage(request),
 ) {
   const scope = createDatasetScope(identity, options);
   const { sort, pageSize, pageIndex } = options;
@@ -33,7 +34,6 @@ export function datasetQueryOptions(
           searchValues: scope.searchValues,
           accessToken: identity.session.access_token,
           signal,
-          includeCount: false,
         });
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 416) throw error;
@@ -63,7 +63,7 @@ export function datasetQueryOptions(
 export function datasetCountQueryOptions(
   identity: DatasetQueryIdentity,
   options: DatasetCountOptions,
-  fetchCount = fetchDatasetCount,
+  fetchCount: ApiClient["fetchDatasetCount"] = (request) => apiClient().fetchDatasetCount(request),
 ) {
   const scope = createDatasetScope(identity, options);
   return queryOptions({

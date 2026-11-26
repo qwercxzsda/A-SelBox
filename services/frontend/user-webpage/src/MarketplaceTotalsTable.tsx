@@ -1,10 +1,14 @@
 import { Skeleton, UnstyledButton, VisuallyHidden } from "@mantine/core";
-import type { MarketplaceCurrencyTotal } from "./api";
-import { formatAmount, formatMoney } from "./decimal";
-import { missingFeeRateCount } from "./financial-amounts";
-import { countLabel } from "./pagination";
-import type { MarketplaceSummary, OpenSummaryBreakdown, SummaryState } from "./summary-types";
-import { TOTALS_PERIOD_LABELS, type PeriodDefinition, type TotalsPeriod } from "./summary-periods";
+import type { MarketplaceCurrencyTotal } from "./api/types.ts";
+import { formatAmount, formatMoney } from "./decimal.ts";
+import { missingFeeRateCount } from "./financial-amounts.ts";
+import { countLabel } from "./pagination.ts";
+import type { MarketplaceSummary, OpenSummaryBreakdown, SummaryState } from "./summary-types.ts";
+import {
+  TOTALS_PERIOD_LABELS,
+  type PeriodDefinition,
+  type TotalsPeriod,
+} from "./summary-periods.ts";
 
 function Amount({ value, currency }: { value: string | null; currency: string }) {
   return (
@@ -40,11 +44,11 @@ function TotalRow({
           {countLabel(total.rowCount, "records")}
         </small>
       </th>
-      <td className="totals-number" data-amount-field="reportedAmount">
-        <Amount value={total.reportedAmount} currency={total.currency} />
+      <td className="totals-number" data-amount-field="sourceAmount">
+        <Amount value={total.sourceAmount} currency={total.currency} />
       </td>
-      <td className="totals-number" data-amount-field="serviceFee">
-        <Amount value={total.serviceFee} currency={total.currency} />
+      <td className="totals-number" data-amount-field="feeAmount">
+        <Amount value={total.feeAmount} currency={total.currency} />
       </td>
       <td className="totals-number totals-company-amount">
         <UnstyledButton

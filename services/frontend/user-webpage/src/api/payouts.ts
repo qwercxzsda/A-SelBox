@@ -1,27 +1,24 @@
 import { requireCalendarDate, textSelectionValues } from "./filters.ts";
 import { decodeTypeTotals } from "./aggregates.ts";
-import { readOffsetRpcRows } from "./rpc-pagination.ts";
-import { DETAIL_PAGE_SIZE, LOOKUP_PAGE_SIZE, validatePagination } from "./pagination.ts";
-import { isJsonObject, requireCurrency, requireUuid } from "./validation.ts";
+import { readAllRpcPages, DETAIL_PAGE_SIZE, validatePagination } from "./pagination.ts";
+import { isJsonObject, requireCurrency, requireUuid, parseExactCount } from "./validation.ts";
 import type { ApiTransport } from "./transport.ts";
 import type { CanonicalRow, PageResult } from "./types.ts";
 import { TRANSACTION_SOURCES } from "../filter-options.ts";
-import { parseExactCount } from "./content-range.ts";
 import { sumExactDecimals } from "../decimal.ts";
 
 const PAYOUT_RECORD_COLUMNS = [
-  "report_id",
   "source_row_id",
   "source_version_id",
-  "source_identity_id",
-  "sku_id",
-  "terms_version_id",
+  "unit_id",
+  "key_id",
+  "assignment_version_id",
   "fee_period_id",
   "source",
   "sku",
   "marketplace_name",
-  "activity_date",
-  "component_type",
+  "posted_date",
+  "amount_type",
   "currency",
   "base_amount",
   "tax_amount",
@@ -31,10 +28,10 @@ const PAYOUT_RECORD_COLUMNS = [
   "fee_rate_percent",
   "fee_amount",
   "company_amount",
-  "resolution_status",
+  "fee_status",
 ] as const;
 
-function decodePayoutRecords(value: unknown, reportId: string, offset: number): PageResult {
+function decodePayoutRecords(value: unknown, offset: number): PageResult {
   if (!isJsonObject(value) || !Array.isArray(value.rows))
     throw new Error("Payout records returned invalid rows");
   const totalCount = parseExactCount(value.total_count);
@@ -51,13 +48,12 @@ function decodePayoutRecords(value: unknown, reportId: string, offset: number): 
       row[column] = field;
     }
     if (
-      row.report_id !== reportId ||
       row.source === null ||
       !TRANSACTION_SOURCES.some((source) => source === row.source) ||
       !row.source_row_id
     )
-      throw new Error("Payout records returned an invalid identity or scope");
-    requireCalendarDate(row.activity_date ?? "");
+      throw new Error("Payout records returned an invalid identity");
+    requireCalendarDate(row.posted_date ?? "");
     requireCurrency(row.currency);
     for (const field of [
       "source_amount",
@@ -68,7 +64,7 @@ function decodePayoutRecords(value: unknown, reportId: string, offset: number): 
       "company_amount",
     ])
       if (row[field] !== null) sumExactDecimals([row[field]]);
-    const identity = `${row.report_id}:${row.source}:${row.source_row_id}`;
+    const identity = `${row.source}:${row.source_row_id}`;
     if (identities.has(identity)) throw new Error("Payout records repeated a source identity");
     identities.add(identity);
     return row;
@@ -83,12 +79,12 @@ export function createPayoutApi(transport: ApiTransport) {
       reportId: string,
       pageIndex: number,
       signal?: AbortSignal,
-      types: string[] = [],
+      amountTypes: string[] = [],
     ) {
       requireUuid(reportId, "report");
       validatePagination(pageIndex, DETAIL_PAGE_SIZE);
       const offset = pageIndex * DETAIL_PAGE_SIZE;
-      const selectedTypes = textSelectionValues("component_type", types);
+      const selectedTypes = textSelectionValues("amount_type", amountTypes);
       const value = await transport.postRpc(
         accessToken,
         "payout_report_records",
@@ -96,12 +92,12 @@ export function createPayoutApi(transport: ApiTransport) {
           p_report_id: reportId,
           p_limit: DETAIL_PAGE_SIZE,
           p_offset: offset,
-          p_types: selectedTypes.length ? selectedTypes : null,
+          p_amount_types: selectedTypes.length ? selectedTypes : null,
         },
         "Payout details",
         signal,
       );
-      return decodePayoutRecords(value, reportId, offset);
+      return decodePayoutRecords(value, offset);
     },
     async fetchPayoutTypeTotals(
       accessToken: string,
@@ -110,17 +106,12 @@ export function createPayoutApi(transport: ApiTransport) {
       signal?: AbortSignal,
     ) {
       requireUuid(reportId, "report");
-      return readOffsetRpcRows(
-        (offset) =>
+      return readAllRpcPages(
+        (offset, limit) =>
           transport.postRpc(
             accessToken,
             "payout_report_totals",
-            {
-              p_report_id: reportId,
-              p_group_by_type: true,
-              p_limit: LOOKUP_PAGE_SIZE,
-              p_offset: offset,
-            },
+            { p_report_id: reportId, p_limit: limit, p_offset: offset },
             "Payout amounts by type",
             signal,
           ),

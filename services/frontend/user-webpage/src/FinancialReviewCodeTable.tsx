@@ -4,14 +4,14 @@ import {
   asSelboxGroup,
   type ReviewReason,
   type SelboxGroup,
-} from "./api/financial-review";
-import { AppliedFilterChips } from "./AppliedFilterChips";
-import { REVIEW_REASON_LABELS, SELBOX_GROUP_LABELS } from "./categories";
-import { formatExactAmount } from "./decimal";
-import { DetailTable } from "./DetailTable";
-import { REASON_COLORS } from "./financial-review-chart";
-import type { ReviewBreakdown } from "./financial-review-model";
-import { StackedValue } from "./StackedValue";
+} from "./api/financial-review.ts";
+import { AppliedFilterChips } from "./AppliedFilterChips.tsx";
+import { REVIEW_REASON_LABELS, SELBOX_GROUP_LABELS } from "./categories.ts";
+import { formatExactAmount } from "./decimal.ts";
+import { DetailTable } from "./DetailTable.tsx";
+import { REASON_COLORS } from "./financial-review-chart.ts";
+import type { ReviewBreakdown } from "./financial-review-model.ts";
+import { StackedValue } from "./StackedValue.tsx";
 
 export type ReviewCode = ReviewReason | SelboxGroup;
 

@@ -41,8 +41,8 @@ test("fee column filters intersect company, required marketplaces and status and
       item("S4", { periods: [], requirements: [japan] }),
     ].map((row, index) => ({
       ...row,
-      sku_id: version(index + 1),
-      terms_version_id: version(index + 11),
+      key_id: version(index + 1),
+      assignment_version_id: version(index + 11),
     })),
   );
   await expect(page.getByRole("checkbox", { name: "Needs setup only", exact: true })).toHaveCount(
@@ -85,8 +85,8 @@ test("SKU selection uses exact values, intersects other filters, and restores ac
       ...Array.from({ length: 28 }, (_, index) => item(`Z-${String(index + 1).padStart(2, "0")}`)),
     ].map((configuration, index) => ({
       ...configuration,
-      sku_id: version(index + 1),
-      terms_version_id: version(index + 101),
+      key_id: version(index + 1),
+      assignment_version_id: version(index + 101),
     })),
   );
   await toggleFeePeriods(page, "S1");
@@ -170,8 +170,8 @@ test("members filter only their authorized SKU catalog", async ({ page }) => {
     [item("S1"), item("S-OWN"), item("S-OTHER", { company_id: OTHER_COMPANY })].map(
       (configuration, index) => ({
         ...configuration,
-        sku_id: version(index + 1),
-        terms_version_id: version(index + 101),
+        key_id: version(index + 1),
+        assignment_version_id: version(index + 101),
       }),
     ),
   );

@@ -4,7 +4,8 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { createWorkspaceNavigation } from "../src/workspace-navigation.ts";
 import { createWorkspaceStore } from "../src/workspace-storage.ts";
 import { createDatasetViewState, createInventoryViewState } from "../src/workspace-view-state.ts";
-import { decodeDatasetViews, decodeWorkspaceTab } from "../src/workspace-view-codec.ts";
+import { decodeWorkspaceTab } from "../src/workspace-tabs.ts";
+import { decodeDatasetViews } from "../src/workspace-view-codec.ts";
 
 const account = { user_id: "reviewer", access_role: "administrator", company_id: null };
 

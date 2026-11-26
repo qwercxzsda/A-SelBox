@@ -1,12 +1,12 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CanonicalRow } from "./api";
-import type { Identity } from "./auth-session";
-import { payoutHistoryQueryOptions, payoutVersionQueryOptions } from "./payout-report-queries";
-import type { PayoutHistoryState } from "./payout-report-view";
-import { payoutScopeKey, payoutVersionSelection } from "./payout-report-scope";
-import { rowId } from "./view-model";
-import { useDrawerFocusReturn } from "./use-drawer-focus-return";
+import type { CanonicalRow } from "./api/types.ts";
+import type { Identity } from "./auth-session.ts";
+import { payoutHistoryQueryOptions, payoutVersionQueryOptions } from "./payout-report-queries.ts";
+import type { PayoutHistoryState } from "./payout-report-view.ts";
+import { payoutScopeKey, payoutVersionSelection } from "./payout-report-scope.ts";
+import { rowId } from "./view-model.ts";
+import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
 
 /** Keep report identity across list refreshes without persisting fetched financial values. */
 export function usePayoutReportSelection({

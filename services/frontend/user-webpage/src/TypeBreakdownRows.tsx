@@ -1,18 +1,18 @@
 import { useId, useLayoutEffect, useRef } from "react";
-import { FinancialAmounts, MissingFeeRateNote } from "./FinancialAmounts";
+import { FinancialAmounts, MissingFeeRateNote } from "./FinancialAmounts.tsx";
 import { Accordion, Button, Group, Table, Text } from "@mantine/core";
-import type { TransactionTypeTotal } from "./api/types";
-import { sourceCodeLabel } from "./categories";
-import { formatMoney } from "./decimal";
-import type { TransactionTypeGroup } from "./type-breakdown-groups";
+import type { TransactionTypeTotal } from "./api/types.ts";
+import { sourceCodeLabel } from "./categories.ts";
+import { formatMoney } from "./decimal.ts";
+import type { TransactionTypeGroup } from "./type-breakdown-groups.ts";
 
-import { FINANCIAL_AMOUNTS, financialAmountLabel } from "./financial-amounts";
-import { countLabel } from "./pagination";
-import type { RecordSelection } from "./AmountBreakdown";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { decodeDetailStrings } from "./detail-view-state";
-import { TypeBreakdownAmounts } from "./TypeBreakdownAmounts";
-import type { TypeGroupId } from "./transaction-type-families";
+import { FINANCIAL_AMOUNTS, financialAmountLabel } from "./financial-amounts.ts";
+import { countLabel } from "./pagination.ts";
+import type { RecordSelection } from "./AmountBreakdown.tsx";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { decodeDetailStrings } from "./detail-view-state.ts";
+import { TypeBreakdownAmounts } from "./TypeBreakdownAmounts.tsx";
+import type { TypeGroupId } from "./transaction-type-families.ts";
 
 type SelectRecords = (selection: RecordSelection) => void;
 

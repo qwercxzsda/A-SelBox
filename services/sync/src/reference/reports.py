@@ -4,13 +4,13 @@ import csv
 import io
 import re
 from collections import defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from ..amazon.datetimes import parse_amazon_datetime
-from ..amazon.product_codes import validate_product
+from ..amazon.product_codes import CUSTOMER_ORDER_ID, validate_product
 from ..source_serialization import content_sha256
 from .periods import shift_months
 from .taxes import marketplace_for_country, report_tax
@@ -248,9 +248,9 @@ def _storage(source: str, r: dict[str, str]) -> tuple[str, dict[str, Any]]:
             "quantity_charged": r.get("qty-charged") or None,
         }
     validate_product(fnsku=r["fnsku"], asin=r["asin"], sku=r.get("sku"))
-    market = marketplace_for_country(country)
+    marketplace_name = marketplace_for_country(country)
     return key[:7], {
-        "marketplace_name": market,
+        "marketplace_name": marketplace_name,
         "country_code": country,
         "asin": r["asin"],
         "ledger_first_month": month,
@@ -264,7 +264,7 @@ def _removal(r: dict[str, str]) -> tuple[str, dict[str, Any]]:
     if (
         end < start
         or not r["order-id"]
-        or re.fullmatch(r"[0-9]{3}-[0-9]{7}-[0-9]{7}", r["order-id"])
+        or CUSTOMER_ORDER_ID.fullmatch(r["order-id"])
         or r["order-type"] not in _REMOVAL_QUANTITIES
         or r["order-status"] not in {"Pending", "Completed", "Cancelled"}
     ):
@@ -296,9 +296,7 @@ def _removal(r: dict[str, str]) -> tuple[str, dict[str, Any]]:
     }
 
 
-def _money_row(
-    source: str, scope: str, r: dict[str, str], currency_decimals: Mapping[str, int]
-) -> tuple[str, dict[str, Any]]:
+def _money_row(source: str, scope: str, r: dict[str, str]) -> tuple[str, dict[str, Any]]:
     key, row = _removal(r) if source == "REMOVAL_ORDER" else _storage(source, r)
     field = {
         "STORAGE": "estimated_monthly_storage_fee",
@@ -311,9 +309,7 @@ def _money_row(
         currency and not re.fullmatch("[A-Z]{3}", currency)
     ):
         raise ValueError("Invalid report currency or amount.")
-    base, tax = report_tax(
-        scope, source, row.get("country_code"), currency, amount, currency_decimals
-    )
+    base, tax = report_tax(scope, source, row.get("country_code"), currency, amount)
     printed = Decimal(r[field]) if r[field] else None
     row.update(
         fnsku=r["fnsku"],
@@ -331,7 +327,6 @@ def prepare_report(
     scope: str,
     start: date,
     end: date,
-    currency_decimals: Mapping[str, int],
     *,
     cancelled: bool = False,
     positions: dict[str, int] | None = None,
@@ -357,7 +352,7 @@ def prepare_report(
         key, row = (
             _ledger(original)
             if source == "INVENTORY_LEDGER"
-            else _money_row(source, scope, original, currency_decimals)
+            else _money_row(source, scope, original)
         )
         if source == "REMOVAL_ORDER":
             seen = datetime.fromisoformat(row["requested_at"])

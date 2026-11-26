@@ -1,9 +1,9 @@
-import { AmountTrendPlot, type AmountTrendPoint } from "./AmountTrendPlot";
-import type { ReviewReason } from "./api/financial-review";
-import { REVIEW_REASON_LABELS } from "./categories";
-import { formatRecordMonth } from "./date-display";
-import { formatExactMoney } from "./decimal";
-import { REASON_COLORS, type DifferenceChart } from "./financial-review-chart";
+import { AmountTrendPlot, type AmountTrendPoint } from "./AmountTrendPlot.tsx";
+import type { ReviewReason } from "./api/financial-review.ts";
+import { REVIEW_REASON_LABELS } from "./categories.ts";
+import { formatRecordMonth } from "./date-display.ts";
+import { formatExactMoney } from "./decimal.ts";
+import { REASON_COLORS, type DifferenceChart } from "./financial-review-chart.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -29,7 +29,6 @@ export function FinancialReviewChartPlot({
       familyId: reason,
       top,
       height,
-      lineY: null,
       description: `${REVIEW_REASON_LABELS[reason]}: ${money(amount)}`,
       actionLabel: `Show ${REVIEW_REASON_LABELS[reason]} in ${label}`,
     }));
@@ -38,12 +37,10 @@ export function FinancialReviewChartPlot({
       shortLabel: MONTHS[index],
       // The visible month abbreviation starts the name, as speech input expects.
       accessibleLabel: `${MONTHS[index]}: Open ${label}`,
-      opensDialog: true,
       description: [
         `${label}: Monthly difference ${money(point.difference)}; Running difference ${money(point.runningDifference)}`,
         ...segments.map(({ description }) => description),
       ].join("\n"),
-      amountY: point.monthlyY,
       lineY: point.runningY,
       segments,
     };
@@ -52,12 +49,7 @@ export function FinancialReviewChartPlot({
     <AmountTrendPlot
       points={points}
       gapLabels={MONTHS}
-      series={chart.reasons.map((reason) => ({
-        id: reason,
-        color: REASON_COLORS[reason],
-        dash: "",
-        lines: [],
-      }))}
+      series={chart.reasons.map((reason) => ({ id: reason, color: REASON_COLORS[reason] }))}
       lines={chart.lines}
       zero={chart.zero}
       ticks={chart.ticks}
@@ -70,7 +62,6 @@ export function FinancialReviewChartPlot({
       onSelectSegment={(month, reason) => {
         onSelect(month, chart.reasons.find((code) => code === reason) ?? null);
       }}
-      keyboardNavigation
     />
   );
 }

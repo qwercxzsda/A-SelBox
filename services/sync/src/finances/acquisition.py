@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 from uuid import uuid7
 
 from ..amazon.finances.client import FINANCES_API_VERSION, FinancesClient, FinancesOperation
-from ..amazon.scopes import validate_amazon_scope
+from ..amazon.marketplaces import validate_amazon_scope
 from ..archives.acquisition_logging import AcquisitionLog
 from ..archives.storage import ArchiveStorage, archive_document
 from ..seller_namespaces import validate_seller_namespace
@@ -46,7 +46,7 @@ def download_finances_acquisition(
     scope = validate_amazon_scope(amazon_scope)
     if type(max_pages) is not int or max_pages < 1:
         raise ValueError("Finances page limit must be a positive integer.")
-    if len({market.marketplace_id for market in marketplaces}) != len(marketplaces):
+    if len({marketplace.marketplace_id for marketplace in marketplaces}) != len(marketplaces):
         raise ValueError("Finances coverage marketplaces must be unique.")
     validate_coverage_scope(scope, tuple(marketplaces))
     with AcquisitionLog(

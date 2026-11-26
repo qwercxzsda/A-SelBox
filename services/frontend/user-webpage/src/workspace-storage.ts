@@ -1,9 +1,7 @@
 import type { AppAccount } from "./api/types.ts";
+import { readRuntimeConfig } from "./api/runtime-config.ts";
 
-export type WorkspaceStorage = Pick<
-  Storage,
-  "getItem" | "setItem" | "removeItem" | "key" | "length"
->;
+type WorkspaceStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 const MAX_VALUE_LENGTH = 2_000_000;
 
 export function workspaceStoragePrefix(supabaseUrl: string): string {
@@ -99,4 +97,18 @@ export function createWorkspaceStore(
       }
     },
   };
+}
+
+export function browserWorkspaceStorage(): { storage: WorkspaceStorage | null; prefix: string } {
+  try {
+    const { supabaseUrl } = readRuntimeConfig(import.meta.env, window.location.origin);
+    return { storage: window.sessionStorage, prefix: workspaceStoragePrefix(supabaseUrl) };
+  } catch {
+    return { storage: null, prefix: "" };
+  }
+}
+
+export function clearBrowserWorkspace(): void {
+  const { storage, prefix } = browserWorkspaceStorage();
+  clearWorkspaceStorage(storage, prefix);
 }

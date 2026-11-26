@@ -43,7 +43,7 @@ function aggregateMarketplace(row: Record<string, unknown>): string {
 }
 
 function aggregateType(row: Record<string, unknown>): string {
-  const value = row.component_type;
+  const value = row.amount_type;
   if (typeof value !== "string" || !value.trim() || value.includes("\0"))
     throw new Error("Aggregation returned an invalid transaction type");
   return value;
@@ -52,7 +52,7 @@ function aggregateType(row: Record<string, unknown>): string {
 export function decodeMarketplaceCurrencyTotals(rows: unknown[]): MarketplaceCurrencyTotal[] {
   return rows.map((value) => {
     const row = requireTotalRow(value);
-    if (row.component_type !== undefined && row.component_type !== null)
+    if (row.amount_type !== undefined && row.amount_type !== null)
       throw new Error("Aggregation returned an invalid marketplace currency group");
     return { marketplace: aggregateMarketplace(row), ...decodeTotalFields(row) };
   });
@@ -69,8 +69,8 @@ function decodeTotalFields(row: Record<string, unknown>): CurrencyTotal {
   if (knownCount > rowCount) throw new Error("Aggregation returned inconsistent record counts");
   return {
     currency,
-    reportedAmount: aggregateAmount(row, "reported_amount"),
-    serviceFee: aggregateAmount(row, "service_fee"),
+    sourceAmount: aggregateAmount(row, "source_amount"),
+    feeAmount: aggregateAmount(row, "fee_amount"),
     companyAmount: aggregateAmount(row, "company_amount"),
     rowCount,
     missingFeeCount: rowCount - knownCount,

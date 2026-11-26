@@ -47,7 +47,6 @@ export function createAccountHandlers(fixture) {
         return reply(session);
       }
       if (url.pathname === "/auth/v1/logout") {
-        fixture.logoutRequests += 1;
         await fixture.beforeLogout();
         return reply({});
       }
@@ -61,9 +60,7 @@ export function createAccountHandlers(fixture) {
         return reply({ id: user, email: `${user}@example.test` });
       }
       if (url.pathname === "/rest/v1/rpc/workspace_revisions") {
-        const sources = (
-          url.searchParams.get("p_sources") ?? "{finances,references,fees,inventory}"
-        )
+        const areas = (url.searchParams.get("p_areas") ?? "{finances,references,fees,inventory}")
           .replace(/[{}]/g, "")
           .split(",")
           .filter(Boolean);
@@ -77,13 +74,12 @@ export function createAccountHandlers(fixture) {
                 company_id: role === "member" ? fixture.companyIds[user] : null,
               }
             : null,
-          revisions: Object.fromEntries(sources.map((source) => [source, revisionValues[source]])),
+          revisions: Object.fromEntries(areas.map((area) => [area, revisionValues[area]])),
         };
-        const entry = { user, accessToken, sources, response, completed: false, failure: null };
+        const entry = { user, accessToken, areas, response, completed: false, failure: null };
         fixture.revisionRequests.push(entry);
         track(request, entry);
         await fixture.beforeRevisions(entry);
-        if (fixture.revisionNetworkFailure) return route.abort("internetdisconnected");
         if (!role) return reply({ message: "Account fixture unavailable" }, 403);
         const status = fixture.revisionStatusForRequest?.(entry) ?? fixture.revisionStatus;
         if (status !== 200) return reply({ message: "Revision fixture unavailable" }, status);
@@ -95,20 +91,17 @@ export function createAccountHandlers(fixture) {
         fixture.membershipRequests.push(entry);
         await fixture.beforeMembership(entry);
         if (fixture.membershipStatus !== 200)
-          return reply(
-            { message: "Membership update unavailable", ...fixture.membershipError },
-            fixture.membershipStatus,
-          );
-        const target = body.target_user_id;
+          return reply({ message: "Membership update unavailable" }, fixture.membershipStatus);
+        const target = body.p_user_id;
         if (fixture.roles[user] !== "administrator" || fixture.roles[target] === "administrator")
           return reply({ message: "Administrator access cannot be changed here" }, 403);
         if (
-          body.expected_access_role !== fixture.roles[target] ||
-          body.expected_company_id !==
+          body.p_expected_access_role !== fixture.roles[target] ||
+          body.p_expected_company_id !==
             (fixture.roles[target] === "member" ? fixture.companyIds[target] : null)
         )
           return reply({ message: "The user's membership has changed" }, 409);
-        const company = body.target_company_id;
+        const company = body.p_company_id;
         fixture.roles[target] = company === null ? "unassigned" : "member";
         fixture.companyIds[target] = company;
         return reply([
@@ -129,7 +122,7 @@ export function createAccountHandlers(fixture) {
           return reply({ message: "Administrator access required" }, 403);
         if (fixture.companyCreationStatus !== 200)
           return reply({ message: "Company creation unavailable" }, fixture.companyCreationStatus);
-        const name = body.company_name.trim();
+        const name = body.p_name.trim();
         if (!name) return reply({ message: "A company name is required" }, 400);
         const existing = Object.entries(fixture.companyNames).find(
           ([, candidate]) => candidate.toLowerCase() === name.toLowerCase(),
@@ -152,9 +145,7 @@ export function createAccountHandlers(fixture) {
         await fixture.beforeCompanyDeletion(entry);
         if (fixture.roles[user] !== "administrator")
           return reply({ message: "Administrator access required" }, 403);
-        if (fixture.companyDeletionStatus !== 200)
-          return reply({ message: "Private deletion failure" }, fixture.companyDeletionStatus);
-        const id = body.target_company_id;
+        const id = body.p_company_id;
         const blockers = fixture.companyDeletionBlockers[id] ?? [];
         if (blockers.length)
           return reply(
@@ -182,8 +173,6 @@ export function createAccountHandlers(fixture) {
       }
       if (url.pathname === "/rest/v1/companies") {
         await fixture.beforeCompanies({ user, accessToken });
-        if (fixture.companiesStatus !== 200)
-          return reply({ message: "Companies fixture unavailable" }, fixture.companiesStatus);
         const companies =
           fixture.companyCatalogRows ??
           (fixture.roles[user] === "administrator"
@@ -208,8 +197,6 @@ export function createAccountHandlers(fixture) {
       }
       if (url.pathname === "/rest/v1/company_skus") {
         await fixture.beforeAssignments({ user, accessToken });
-        if (fixture.assignmentsStatus !== 200)
-          return reply({ message: "Assignments fixture unavailable" }, fixture.assignmentsStatus);
         const offset = Number(url.searchParams.get("offset"));
         const rows = fixture.assignments.slice(
           offset,

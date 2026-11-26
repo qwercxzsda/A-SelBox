@@ -25,22 +25,28 @@ class SummaryRpcTests(LocalWorkflowCase):
         member_id, member_token = self.create_member(first)
         _, administrator_token = self.create_administrator()
         _, outsider_token = self.create_auth_user()
-        dates: dict[str, object] = {"p_date_from": "2026-08-01", "p_date_to": "2026-08-02"}
+        period: dict[str, object] = {"date_from": "2026-08-01", "date_to": "2026-08-02"}
+        dates: dict[str, object] = {"p_filter": period}
 
         for token, expected_count, reported, expected_amount, type_count, expected_skus in (
             (member_token, "2", "0", "2", 2, [fixture_sku(self.seller)]),
             (administrator_token, "4", "0", "4", 2, sorted([fixture_sku(self.seller), "OTHER"])),
         ):
-            # This archive's authoritative components are its sales and refunds.
+            # This archive's authoritative amounts are its sales and refunds.
             records = self.stack.request(
                 "POST", "/rest/v1/rpc/transaction_page", token=token, json=dates
             )
             self.assertEqual(records.status_code, 200)
-            self.assertEqual(records.json()["total_count"], expected_count)
+            self.assertEqual(len(records.json()["rows"]), int(expected_count))
+            count = self.stack.request(
+                "POST", "/rest/v1/rpc/transaction_count", token=token, json=dates
+            )
+            self.assertEqual(count.status_code, 200)
+            self.assertEqual(count.json(), expected_count)
             for select in ("source_amount.sum()", "currency,source_amount.sum()", "count()"):
                 rejected = self.stack.request(
                     "GET",
-                    "/rest/v1/live_company_components",
+                    "/rest/v1/company_payout_reports",
                     token=token,
                     params={"select": select},
                 )
@@ -51,17 +57,17 @@ class SummaryRpcTests(LocalWorkflowCase):
             )
             self.assertEqual(response.status_code, 200)
             payload = response.json()
-            self.assertEqual(payload["group_count"], "1")
+            self.assertEqual(set(payload), {"rows"})
             self.assertEqual(len(payload["rows"]), 1)
             row = payload["rows"][0]
             self.assertEqual(row["marketplace_name"], "Amazon.com")
             self.assertEqual(row["currency"], "USD")
-            self.assertIsNone(row["component_type"])
+            self.assertIsNone(row["amount_type"])
             self.assertEqual(row["row_count"], expected_count)
             self.assertEqual(row["known_company_count"], expected_count)
-            for field in ("reported_amount", "service_fee", "company_amount"):
+            for field in ("source_amount", "fee_amount", "company_amount"):
                 self.assertIsInstance(row[field], str)
-            self.assertEqual(Decimal(row["reported_amount"]), Decimal(reported))
+            self.assertEqual(Decimal(row["source_amount"]), Decimal(reported))
             self.assertEqual(Decimal(row["company_amount"]), Decimal(expected_amount))
             types: set[str] = set()
             grouped_count = 0
@@ -73,12 +79,11 @@ class SummaryRpcTests(LocalWorkflowCase):
             )
             self.assertEqual(response.status_code, 200)
             payload = response.json()
-            self.assertEqual(payload["group_count"], str(type_count))
             self.assertEqual(len(payload["rows"]), type_count)
             for grouped in payload["rows"]:
                 self.assertIsNone(grouped["marketplace_name"])
-                self.assertNotIn(grouped["component_type"], types)
-                types.add(grouped["component_type"])
+                self.assertNotIn(grouped["amount_type"], types)
+                types.add(grouped["amount_type"])
                 grouped_count += int(grouped["row_count"])
             self.assertEqual(grouped_count, int(expected_count))
 
@@ -99,33 +104,33 @@ class SummaryRpcTests(LocalWorkflowCase):
                 "POST",
                 "/rest/v1/rpc/transaction_page",
                 token=token,
-                json={"p_limit": 1, "p_include_count": False},
+                json={"p_limit": 1},
             )
             self.assertEqual(plain_rows.status_code, 200)
             self.assertEqual(len(plain_rows.json()["rows"]), 1)
 
         for filters in (
-            {"p_company_ids": [second]},
-            {"p_skus": ["missing"]},
-            {"p_marketplaces": ["Amazon.co.uk"]},
+            {"company_ids": [second]},
+            {"skus": ["missing"]},
+            {"marketplaces": ["Amazon.co.uk"]},
         ):
             empty = self.stack.request(
                 "POST",
                 "/rest/v1/rpc/transaction_totals",
                 token=member_token,
-                json={**dates, **filters},
+                json={"p_filter": {**period, **filters}},
             )
             self.assertEqual(empty.status_code, 200)
-            self.assertEqual(empty.json(), {"rows": [], "group_count": "0"})
+            self.assertEqual(empty.json(), {"rows": []})
         invalid = self.stack.request(
-            "POST", "/rest/v1/rpc/transaction_totals", token=member_token, json={}
+            "POST", "/rest/v1/rpc/transaction_totals", token=member_token, json={"p_filter": {}}
         )
         self.assertEqual(invalid.status_code, 400)
         self.assertEqual(invalid.json()["code"], "22023")
 
         self.set_membership(administrator_token, member_id, None).raise_for_status()
         empty_responses: tuple[tuple[str, dict[str, object], dict[str, object]], ...] = (
-            ("transaction_totals", dates, {"rows": [], "group_count": "0"}),
+            ("transaction_totals", dates, {"rows": []}),
         )
         for token in (member_token, outsider_token):
             denied = self.stack.request(
@@ -161,11 +166,9 @@ class SummaryRpcTests(LocalWorkflowCase):
         # rows are needed to prove that the scalar JSON array is not row-capped.
         with self.database.connection() as connection, connection.transaction():
             connection.execute(
-                "select private.publish_sku_terms(jsonb_build_object("
-                "'id',private.uuid7(),'sku_id',private.uuid7(),"
-                "'sku',requested.sku,'company_id',%s::uuid,"
-                "'expected_current_version_id',null,'change_reason','Complete catalog test',"
-                "'periods','[]'::jsonb)) from unnest(%s::text[]) as requested(sku)",
+                "select private.write_assignment_version('SKU', null, null, requested.sku, "
+                "%s::uuid, null, 'Complete catalog test') "
+                "from unnest(%s::text[]) as requested(sku)",
                 (company, skus),
             ).fetchall()
         _, member = self.create_member(company)

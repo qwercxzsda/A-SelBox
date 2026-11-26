@@ -11,9 +11,11 @@ from zoneinfo import ZoneInfo
 from ..amazon.datetimes import as_utc
 from ..amazon.finances.client import FINANCES_API_VERSION, FinancesOperation
 from ..amazon.financial_channels import financial_channel_ids
-from ..amazon.identifiers import validate_marketplace_id
-from ..amazon.marketplaces import get_credential_scope
-from ..amazon.scopes import validate_amazon_scope
+from ..amazon.marketplaces import (
+    get_credential_scope,
+    validate_amazon_scope,
+    validate_marketplace_id,
+)
 from ..archives.models import ArchivedDocument
 from ..frozen_values import freeze_mapping
 from ..seller_namespaces import validate_seller_namespace
@@ -110,15 +112,15 @@ class FinancesAcquisition:
             self.posted_after, self.posted_before, observed_at=self.capture_started_at
         )
         if not self.marketplace_ids or len(set(self.marketplace_ids)) != len(self.marketplace_ids):
-            raise ValueError("Finances coverage marketplace inventory must be nonempty and unique.")
+            raise ValueError("Finances coverage marketplaces must be nonempty and unique.")
         for marketplace_id in self.marketplace_ids:
             validate_marketplace_id(marketplace_id)
         summary_available = self.api_metadata.get("summary_available")
         if type(summary_available) is not bool:
             raise ValueError("Finances acquisition must declare Summary availability.")
         coverage = self.coverage_marketplaces
-        if tuple(market.marketplace_id for market in coverage) != self.marketplace_ids:
-            raise ValueError("Finances coverage metadata differs from its marketplace inventory.")
+        if tuple(marketplace.marketplace_id for marketplace in coverage) != self.marketplace_ids:
+            raise ValueError("Finances coverage metadata differs from its marketplace list.")
         validate_coverage_scope(self.amazon_scope, coverage)
         expected = reconciliation_interval(
             coverage, self.posted_after, self.posted_before, observed_at=self.capture_started_at
@@ -149,7 +151,7 @@ class FinancesAcquisition:
                 raise ValueError("Finances page timestamps are outside acquisition bounds.")
             chains[page.operation].append(page)
         if set(chains) != ({"transactions", "summary"} if summary_available else {"transactions"}):
-            raise ValueError("Finances page inventory does not match its completion declarations.")
+            raise ValueError("Finances pages do not match their completion declarations.")
         for operation, pages in chains.items():
             if [page.page_number for page in pages] != list(range(1, len(pages) + 1)):
                 raise ValueError("Finances pages must be consecutively ordered.")
@@ -192,11 +194,11 @@ class FinancesAcquisition:
 
     @property
     def coverage_marketplaces(self) -> tuple[FinancesCoverageMarketplace, ...]:
-        inventory = self.api_metadata.get("coverage_marketplaces")
-        if not isinstance(inventory, list | tuple):
+        listed = self.api_metadata.get("coverage_marketplaces")
+        if not isinstance(listed, list | tuple):
             raise ValueError("Finances acquisition requires its coverage marketplace metadata.")
         result: list[FinancesCoverageMarketplace] = []
-        for entry in cast(list[object] | tuple[object, ...], inventory):
+        for entry in cast(list[object] | tuple[object, ...], listed):
             if not isinstance(entry, Mapping):
                 raise ValueError("Finances coverage metadata must contain marketplace objects.")
             value = cast(Mapping[str, object], entry)
@@ -220,5 +222,5 @@ def validate_coverage_scope(
 ) -> None:
     scope = get_credential_scope(scope_name)
     allowed = set(scope.marketplace_ids) | financial_channel_ids(scope.name)
-    if any(market.marketplace_id not in allowed for market in marketplaces):
+    if any(marketplace.marketplace_id not in allowed for marketplace in marketplaces):
         raise ValueError("Finances coverage marketplace is outside the credential scope.")

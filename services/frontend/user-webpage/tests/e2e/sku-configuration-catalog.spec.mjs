@@ -16,8 +16,8 @@ test("large catalogs preserve global setup diagnostics without blocking unrelate
 }) => {
   const missing = Array.from({ length: 1205 }, (_, index) =>
     item(`UNASSIGNED-${String(index).padStart(4, "0")}`, {
-      sku_id: null,
-      terms_version_id: null,
+      key_id: null,
+      assignment_version_id: null,
       company_id: null,
       periods: [],
       requirements: [],

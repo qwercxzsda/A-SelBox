@@ -17,10 +17,10 @@ function transaction(prefix, index, amount, category, fee, date = "2026-10-10") 
   const row = {
     ...liveRow(prefix, index, category === "SELBOX" ? null : COMPANY),
     outcome: category === "SELBOX" ? "SELBOX" : "COMPANY",
-    activity_date: date,
-    activity_at: category === "STORAGE" ? undefined : `${date}T12:00:00.000000Z`,
+    posted_date: date,
+    posted_at: category === "STORAGE" ? undefined : `${date}T12:00:00.000000Z`,
     source: category === "STORAGE" ? "STORAGE" : "FINANCES",
-    component_type:
+    amount_type:
       category === "STORAGE"
         ? "STORAGE_FEES"
         : category === "SELBOX"
@@ -32,7 +32,7 @@ function transaction(prefix, index, amount, category, fee, date = "2026-10-10") 
       category === "SELBOX" ? "0" : fee === null ? null : String(Number(amount) + Number(fee)),
     fee_base: category === "FINANCES" ? amount : null,
     fee_rate_percent: category === "FINANCES" && fee !== null ? "5" : null,
-    resolution_status:
+    fee_status:
       fee === null ? "MISSING_FEE" : category === "FINANCES" ? "APPLIED" : "NOT_APPLICABLE",
   };
   return timestampedTransaction(row);
@@ -40,14 +40,14 @@ function transaction(prefix, index, amount, category, fee, date = "2026-10-10") 
 
 function aggregate(row) {
   return {
-    ...summaryBucket(row.activity_date, row.source_amount, {
+    ...summaryBucket(row.posted_date, row.source_amount, {
       marketplace: row.marketplace_name,
       currency: row.currency,
-      serviceFee: row.fee_amount,
+      feeAmount: row.fee_amount,
       companyAmount: row.company_amount,
       knownCompanyCount: row.company_amount === null ? 0 : 1,
     }),
-    activity_at: row.activity_at,
+    posted_at: row.posted_at,
     source: row.source,
     sku: row.sku,
     company_id: row.company_id,
@@ -55,10 +55,10 @@ function aggregate(row) {
 }
 
 function breakdown(row) {
-  return typeBucket(row.component_type, row.source_amount, {
+  return typeBucket(row.amount_type, row.source_amount, {
     marketplace: row.marketplace_name,
     currency: row.currency,
-    serviceFee: row.fee_amount,
+    feeAmount: row.fee_amount,
     companyAmount: row.company_amount,
     knownCompanyCount: row.company_amount === null ? 0 : 1,
   });
@@ -79,7 +79,7 @@ for (const width of [1440, 390]) {
       transaction("ACCOUNT-DEBT", 3, "50", "SELBOX", "0", "2026-10-15"),
       {
         ...transaction("ACCOUNT-SUBSCRIPTION", 4, "-10", "SELBOX", "0", "2026-10-16"),
-        component_type: "SUBSCRIPTION_FEES",
+        amount_type: "SUBSCRIPTION_FEES",
       },
       {
         ...transaction("ACCOUNT-CANADA", 5, "60", "SELBOX", "0", "2026-10-17"),
@@ -149,7 +149,7 @@ for (const width of [1440, 390]) {
     await expect(records).toContainText("PRODUCT-SALE-001");
     await expect(records).toContainText("STORAGE-COST-002");
     await expect(records).toContainText("ACCOUNT-DEBT");
-    expect(fixture.summaryRecordRequests.at(-1).args.p_types).toEqual([]);
+    expect(fixture.summaryRecordRequests.at(-1).args.p_filter.amount_types).toBeUndefined();
 
     await dialog.getByRole("button", { name: "Sales & refunds details", exact: true }).click();
     await dialog.getByRole("button", { name: "View Sales & refunds records", exact: true }).click();

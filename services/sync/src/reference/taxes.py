@@ -1,6 +1,5 @@
 """Checked fee rates and the tax treatments printed by Amazon's warehouse reports."""
 
-from collections.abc import Mapping
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from ..numeric import NUMERIC_PRECISION_BOUND
@@ -63,13 +62,11 @@ _REMOVAL_CURRENCIES = {
 }
 
 
-def finance_rate(
-    marketplace_name: str, component_type: str, customer_order: bool = False
-) -> Decimal:
+def finance_rate(marketplace_name: str, amount_type: str, customer_order: bool = False) -> Decimal:
     kind = (
         "CUSTOMER_RETURN_DISPOSAL"
-        if component_type == "DISPOSAL_FEES" and customer_order
-        else component_type
+        if amount_type == "DISPOSAL_FEES" and customer_order
+        else amount_type
     )
     try:
         return _RATES[kind, marketplace_name]
@@ -79,26 +76,26 @@ def finance_rate(
 
 def validate_finance_tax(
     marketplace_name: str,
-    component_type: str,
+    amount_type: str,
     base: Decimal,
     tax: Decimal,
     unit: Decimal,
     *,
     customer_order: bool = False,
 ) -> None:
-    """Check Amazon's signed fee components without changing their amounts."""
+    """Check Amazon's signed fee amounts without changing their amounts."""
     if base == ZERO:
         if tax != ZERO:
             raise ValueError("A zero cost charge cannot carry tax.")
         return
 
-    rate = finance_rate(marketplace_name, component_type, customer_order=customer_order)
+    rate = finance_rate(marketplace_name, amount_type, customer_order=customer_order)
     # Allow room for the rate and currency decimals even at the source precision bound.
     with localcontext(prec=NUMERIC_PRECISION_BOUND + 8):
         expected = base * rate
         unit_expectation = expected
         tolerance = unit
-        if component_type in {"STORAGE_FEES", "AGED_STORAGE_FEES"} and tax == tax.quantize(unit):
+        if amount_type in {"STORAGE_FEES", "AGED_STORAGE_FEES"} and tax == tax.quantize(unit):
             # Allow two minor units around the rounded expectation for storage bills.
             unit_expectation = expected.quantize(unit, rounding=ROUND_HALF_UP)
             tolerance = 2 * unit
@@ -106,7 +103,7 @@ def validate_finance_tax(
         within_relative = abs(tax - expected) <= abs(base) * Decimal("0.002")
     same_direction = tax == ZERO or (rate != ZERO and tax.is_signed() == base.is_signed())
     if not same_direction or not (within_unit or within_relative):
-        raise ValueError("Finances charge tax differs from its observed market and fee rule.")
+        raise ValueError("Finances charge tax differs from its observed marketplace and fee rule.")
 
 
 def marketplace_for_country(country: str) -> str:
@@ -121,9 +118,8 @@ def report_tax(
     country: str | None,
     currency: str | None,
     amount: Decimal,
-    currency_decimals: Mapping[str, int],
 ) -> tuple[Decimal, Decimal]:
-    unit = currency_unit(currency, currency_decimals) if currency else None
+    unit = currency_unit(currency) if currency else None
     if not amount:
         return ZERO, ZERO
     if unit is None:

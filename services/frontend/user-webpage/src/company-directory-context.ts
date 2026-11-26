@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
-import type { Company, CreateCompanyResult, DeleteCompanyResult } from "./api";
+import type { Company } from "./api/types.ts";
+import type { CreateCompanyResult, DeleteCompanyResult } from "./api/companies.ts";
 
 interface CompanyDirectory {
   companies: Company[];

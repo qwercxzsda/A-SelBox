@@ -15,7 +15,6 @@ from services.sync.src.finances.preprocess import prepare_finances_acquisition
 from services.sync.src.finances.query_windows import transaction_query_parameters
 from services.sync.src.finances.validation import validate_finances_candidate
 from services.sync.tests.support.archives import MemoryArchiveStorage
-from services.sync.tests.support.currencies import CURRENCY_DECIMALS
 from services.sync.tests.support.finances import finances_acquisition, native_transaction
 
 CHANNELS = (
@@ -42,11 +41,11 @@ def candidate(
             cast(dict[str, object], row["totalAmount"])["currencyCode"] = "EUR"
             rows.append(row)
     acquisition = finances_acquisition(storage, rows)
-    markets = coverage_marketplaces("EU", (retail_id, channel_id))
+    marketplaces = coverage_marketplaces("EU", (retail_id, channel_id))
     start, end = acquisition.reconciliation_start_date, acquisition.reconciliation_end_date
     if start is None or end is None:
         raise ValueError("Fixture requires a reconciliation interval")
-    zone = ZoneInfo(markets[0].time_zone)
+    zone = ZoneInfo(marketplaces[0].time_zone)
     after = datetime.combine(start, time.min, zone)
     before = datetime.combine(end + timedelta(days=1), time.min, zone)
     parameters = transaction_query_parameters(
@@ -85,11 +84,11 @@ def candidate(
         marketplace_ids=(retail_id, channel_id),
         api_metadata={
             "summary_available": True,
-            "coverage_marketplaces": [asdict(m) for m in markets],
+            "coverage_marketplaces": [asdict(m) for m in marketplaces],
         },
         documents=(replace(acquisition.documents[0], request_parameters=parameters), summary_page),
     )
-    return acquisition, prepare_finances_acquisition(acquisition, storage, CURRENCY_DECIMALS)
+    return acquisition, prepare_finances_acquisition(acquisition, storage)
 
 
 class SummaryMarketplaceTests(unittest.TestCase):

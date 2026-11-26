@@ -71,7 +71,7 @@ def _mapping(value: object) -> Mapping[str, object]:
 
 def _sequence(value: object) -> list[object] | tuple[object, ...]:
     if not isinstance(value, list | tuple):
-        raise TypeError("Finances manifest inventory must be an array.")
+        raise TypeError("Finances manifest lists must be arrays.")
     return cast(list[object] | tuple[object, ...], value)
 
 

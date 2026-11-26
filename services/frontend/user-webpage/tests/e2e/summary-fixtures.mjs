@@ -1,21 +1,21 @@
-export function summaryBucket(activityDate, reportedAmount, options) {
-  return { activity_date: activityDate, ...aggregateValues(reportedAmount, options) };
+export function summaryBucket(activityDate, sourceAmount, options) {
+  return { posted_date: activityDate, ...aggregateValues(sourceAmount, options) };
 }
 
-export function typeBucket(type, reportedAmount, options) {
+export function typeBucket(type, sourceAmount, options) {
   return {
-    component_type: type,
-    ...aggregateValues(reportedAmount, options),
+    amount_type: type,
+    ...aggregateValues(sourceAmount, options),
   };
 }
 
 function aggregateValues(
-  reportedAmount,
+  sourceAmount,
   {
     currency = "USD",
     marketplace = "Amazon.com",
-    serviceFee = "0",
-    companyAmount = reportedAmount,
+    feeAmount = "0",
+    companyAmount = sourceAmount,
     rowCount = 1,
     knownCompanyCount = rowCount,
   } = {},
@@ -23,8 +23,8 @@ function aggregateValues(
   return {
     marketplace_name: marketplace,
     currency,
-    reported_amount: reportedAmount,
-    service_fee: serviceFee,
+    source_amount: sourceAmount,
+    fee_amount: feeAmount,
     company_amount: companyAmount,
     row_count: String(rowCount),
     known_company_count: String(knownCompanyCount),
@@ -59,8 +59,8 @@ export function summaryPeriods(page, marketplace = "Amazon.com") {
 
 export function summaryAmount(scope, label, currency = "USD") {
   const field = {
-    "Reported amount": "reportedAmount",
-    "Service fee": "serviceFee",
+    "Reported amount": "sourceAmount",
+    "Service fee": "feeAmount",
     "Company amount": "companyAmount",
     "Known company amount": "companyAmount",
   }[label];

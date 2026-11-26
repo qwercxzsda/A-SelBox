@@ -6,10 +6,10 @@ from decimal import Decimal
 from typing import LiteralString, cast
 from uuid import UUID, uuid7
 
-from psycopg.types.json import Jsonb
+from psycopg import sql
 
-from services.db.supabase.tests.integration_support import DatabaseTestCase
 from services.db.supabase.tests.local_database import require_row
+from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
 # Finances charges default to Amazon.com; the North American scope also covers these.
 _MARKETPLACE_IDS = {"Amazon.com": "US", "Amazon.ca": "CA", "Amazon.com.mx": "MX"}
@@ -38,7 +38,9 @@ def _storage_row(row: Mapping[str, object]) -> dict[str, object]:
     return {**split, **stored}
 
 
-class ReferenceFixture(DatabaseTestCase):
+class ReferenceFixture(SourceModelFixture):
+    """Reference reports and Finances rows inserted directly, for two companies."""
+
     def setUp(self) -> None:
         super().setUp()
         self.set_mature_cutoff_date(date(2026, 11, 1))
@@ -51,51 +53,9 @@ class ReferenceFixture(DatabaseTestCase):
         self.seller = "test-seller"
         self.observed_at = datetime.now(UTC)
 
-    def one(self, query: LiteralString, params: tuple[object, ...] = ()) -> object:
+    def one(self, query: LiteralString | sql.Composed, params: tuple[object, ...] = ()) -> object:
         row = self.connection.execute(query, params).fetchone()
         return require_row(row)[0]
-
-    def account(self, role: str, company: object = None) -> str:
-        """Create an Auth user with the given application role."""
-        user = str(uuid7())
-        self.connection.execute("insert into auth.users(id) values(%s)", (user,))
-        self.connection.execute(
-            "update public.app_accounts set access_role=%s,company_id=%s where user_id=%s",
-            (role, company, user),
-        )
-        return user
-
-    def as_user(
-        self, user: str, query: LiteralString, params: tuple[object, ...] = ()
-    ) -> list[tuple[object, ...]]:
-        """Run one query as the user's authenticated role, then restore the owner."""
-        with self.connection.transaction():
-            self.connection.execute("select set_config('request.jwt.claim.sub',%s,true)", (user,))
-            self.connection.execute("set local role authenticated")
-            rows = self.connection.execute(query, params).fetchall()
-            self.connection.execute("reset role")
-            return rows
-
-    def assign_sku(self, sku: str, company: object, rate: int | None = None) -> object:
-        payload = {
-            "id": str(uuid7()),
-            "sku_id": str(uuid7()),
-            "sku": sku,
-            "company_id": str(company),
-            "change_reason": "Assign SKU",
-            "periods": []
-            if rate is None
-            else [
-                {
-                    "id": str(uuid7()),
-                    "marketplace_name": "Amazon.com",
-                    "valid_from": "2025-01-01",
-                    "valid_to": None,
-                    "fee_rate_percent": rate,
-                }
-            ],
-        }
-        return self.one("select private.publish_sku_terms(%s)", (Jsonb(payload),))
 
     def reference(
         self,
@@ -112,7 +72,7 @@ class ReferenceFixture(DatabaseTestCase):
         An invoice also takes its status.
         """
         from services.sync.src.reference.acquisition import ReferenceRequest
-        from services.sync.src.reference.store import store_information, store_unit
+        from services.sync.src.reference.store import store_reference_record, store_unit
 
         named = source in {"CAMPAIGN", "AD_INVOICE", "PROMOTION", "SHIPMENT"}
         start = None if named else date(2026, 1, 1)
@@ -122,7 +82,7 @@ class ReferenceFixture(DatabaseTestCase):
         )
         acquisition, batch = uuid7(), uuid7()
         observed = when or self.observed_at
-        info = source in {"CAMPAIGN", "PROMOTION", "SHIPMENT"}
+        is_record = source in {"CAMPAIGN", "PROMOTION", "SHIPMENT"}
         self.connection.execute(
             """insert into private.source_acquisitions(id,source,seller_namespace,amazon_scope,
                 asked_from,
@@ -145,14 +105,14 @@ class ReferenceFixture(DatabaseTestCase):
             "insert into private.source_preprocess_batches(id,acquisition_id,preprocess_version,"
             "unit_count,row_count) "
             "values(%s,%s,'1',%s,%s)",
-            (batch, acquisition, int(not info), len(rows)),
+            (batch, acquisition, int(not is_record), len(rows)),
         )
         with self.connection.cursor() as cursor:
-            if info:
-                record: dict[str, object] = {source.lower() + "_id": key}
+            if is_record:
+                record: dict[str, object] = {"attributes": {}}
                 if source != "SHIPMENT":
                     record["marketplace_name"] = marketplace
-                store_information(cursor, request, batch, record, rows, missing=False)
+                store_reference_record(cursor, request, batch, record, rows)
                 return batch
             header: dict[str, object] = {}
             if source == "STORAGE":
@@ -171,14 +131,15 @@ class ReferenceFixture(DatabaseTestCase):
                     "tax_amount_due": 0,
                     "tax_rate_stated": 0,
                     "tax_rate_percent": 0,
-                    "line_count": len(rows),
                 }
             store_unit(cursor, request, batch, key, rows, header, 1)
         return self.one(
             "select version_id from private.source_batch_units where batch_id=%s", (batch,)
         )
 
-    def finance(self, charges: list[dict[str, object]], *, seller: str | None = None) -> None:
+    def insert_finances(
+        self, charges: list[dict[str, object]], *, seller: str | None = None
+    ) -> None:
         """Store each charge as one current Finances transaction of a North American account.
 
         A charge with an "amounts" list has one Finances amount per entry, each entry
@@ -221,9 +182,9 @@ class ReferenceFixture(DatabaseTestCase):
         marketplace = str(charge.get("marketplace", "Amazon.com"))
         self.connection.execute(
             """insert into private.source_units(id,source,seller_namespace,amazon_scope,
-                unit_key)
-                values(%s,'FINANCES',%s,'NA',%s)""",
-            (native, seller, str(native)),
+                unit_key,current_version_id,current_batch_id)
+                values(%s,'FINANCES',%s,'NA',%s,%s,%s)""",
+            (native, seller, str(native), version, batch),
         )
         self.connection.execute(
             "insert into private.source_unit_versions(id,unit_id,source,content_sha256,"
@@ -276,8 +237,4 @@ class ReferenceFixture(DatabaseTestCase):
         self.connection.execute(
             "insert into private.source_batch_units values(%s,%s,%s,1,%s)",
             (batch, native, version, number),
-        )
-        self.connection.execute(
-            "update private.source_units set current_version_id=%s,current_batch_id=%s where id=%s",
-            (version, batch, native),
         )

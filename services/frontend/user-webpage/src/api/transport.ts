@@ -1,6 +1,6 @@
-import { parseTotalCount } from "./content-range.ts";
+import { parseTotalCount } from "./validation.ts";
 import { parseCsv } from "./csv.ts";
-import { validateApiConfig, type ApiClientConfig } from "./client-config.ts";
+import { validateApiConfig, type ApiClientConfig } from "./runtime-config.ts";
 import type { PageResult } from "./types.ts";
 import { publicRpcError } from "./rpc-errors.ts";
 import {

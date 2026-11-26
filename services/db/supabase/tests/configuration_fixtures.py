@@ -6,8 +6,8 @@ from typing import Literal, TypedDict, cast
 import psycopg
 from psycopg.types.json import Jsonb
 
-from services.db.supabase.tests.financial_fixtures import FinancialFixture
 from services.db.supabase.tests.local_database import require_row
+from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
 
 class ConfigurationPeriod(TypedDict):
@@ -33,9 +33,9 @@ class ConfigurationIssue(TypedDict):
 
 class ConfigurationItem(TypedDict):
     sku: str
-    sku_id: str | None
+    key_id: str | None
     company_id: str | None
-    terms_version_id: str | None
+    assignment_version_id: str | None
     periods: list[ConfigurationPeriod]
     requirements: list[RequiredFeeRange]
     issues: list[ConfigurationIssue]
@@ -43,7 +43,7 @@ class ConfigurationItem(TypedDict):
 
 class PublishedSku(TypedDict):
     sku: str
-    terms_version_id: str
+    assignment_version_id: str
 
 
 class ConfigurationPublication(TypedDict):
@@ -51,7 +51,7 @@ class ConfigurationPublication(TypedDict):
     changed_count: int
 
 
-class ConfigurationFixture(FinancialFixture):
+class ConfigurationFixture(SourceModelFixture):
     def configuration(self, user: str) -> list[ConfigurationItem]:
         result = self.as_user(user, "select public.sku_configuration()")[0][0]
         self.assertIsInstance(result, dict)
@@ -105,7 +105,7 @@ class ConfigurationFixture(FinancialFixture):
         return {
             "sku": sku,
             "company_id": company,
-            "expected_current_version_id": None if selected is None else selected[0],
+            "expected_version_id": None if selected is None else selected[0],
             "periods": [] if periods is None else periods,
         }
 
@@ -130,11 +130,11 @@ class ConfigurationFixture(FinancialFixture):
                 "select jsonb_build_object("
                 "'skus',(select jsonb_agg(to_jsonb(s) order by s.id) from "
                 "public.assignment_keys s),"
-                "'terms',(select jsonb_agg(to_jsonb(v) order by v.id) "
+                "'assignment_versions',(select jsonb_agg(to_jsonb(v) order by v.id) "
                 "from public.assignment_versions v),"
                 "'periods',(select jsonb_agg(to_jsonb(p) order by p.id) "
                 "from public.sku_fee_periods p),"
-                "'revisions',(select jsonb_agg(to_jsonb(r) order by r.source,r.scope_company_id) "
+                "'revisions',(select jsonb_agg(to_jsonb(r) order by r.area,r.company_id) "
                 "from private.workspace_revision_tokens r))"
             ).fetchone()
         )[0]

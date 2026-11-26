@@ -33,7 +33,7 @@ export function decodePayoutHistoryState(value: unknown): PayoutHistoryState {
 export function groupPayoutReports(rows: CanonicalRow[]) {
   const groups = new Map<string, CanonicalRow[]>();
   for (const row of rows) {
-    const month = row.start_date ?? "";
+    const month = row.month ?? "";
     const group = groups.get(month);
     if (group) group.push(row);
     else groups.set(month, [row]);

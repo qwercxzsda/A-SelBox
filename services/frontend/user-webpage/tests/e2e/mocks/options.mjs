@@ -19,8 +19,6 @@ export async function respondWithOptions(fixture, { request, url, user, reply, t
   if (fixture.roles[user] !== "administrator")
     return reply({ code: "42501", message: "Administrator access required" }, 403);
   await fixture.beforeOptions(entry);
-  if (fixture.optionStatus !== 200)
-    return reply({ message: "SKU catalog unavailable" }, fixture.optionStatus);
   const rows = [
     ...(fixture.liveRows ??
       Array.from({ length: fixture.totalCount }, (_, index) =>

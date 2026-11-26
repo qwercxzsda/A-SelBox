@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { Alert, Button, PasswordInput, Stack, Text, Title } from "@mantine/core";
-import { AuthPanel } from "./AuthPanel";
+import { AuthPanel } from "./AuthPanel.tsx";
 
 export function PasswordRecoveryPanel({
   email,

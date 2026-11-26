@@ -15,6 +15,7 @@ import { respondWithPayoutReadiness } from "./mocks/payout-readiness.mjs";
 import { REVIEW_PATHS, respondWithFinancialReview } from "./mocks/financial-review.mjs";
 import { respondWithSkuConfiguration } from "./mocks/sku-configuration.mjs";
 import { ASSIGNMENT_PATHS, respondWithAssignments } from "./mocks/assignments.mjs";
+import { rpcCallError } from "./mocks/rpc-signatures.mjs";
 
 export function deferred() {
   let resolve;
@@ -50,6 +51,11 @@ export async function mockSupabase(page) {
     const context = { request, url, user, accessToken, route, track, ...createReplies(route) };
     if (request.method() === "OPTIONS") return context.reply({});
     fixture.events.push({ endpoint: url.pathname, user });
+    const callError = rpcCallError(request, url);
+    if (callError) {
+      fixture.rejectedCalls.push({ endpoint: url.pathname, ...callError });
+      return context.reply(callError.body, callError.status);
+    }
     if (
       ["/rest/v1/rpc/payout_readiness", "/rest/v1/rpc/payout_setup_blockers"].includes(url.pathname)
     )
@@ -99,8 +105,7 @@ export async function mockSupabase(page) {
       throw new Error(`Unexpected test API request: ${url.pathname}`);
     const args = request.postDataJSON();
     url.search = transactionPageParams(args).toString();
-    if (args.p_limit === 1 && args.p_include_count === false)
-      return respondWithLatestDate(fixture, context);
+    if (args.p_limit === 1) return respondWithLatestDate(fixture, context);
     return respondWithTransactions(fixture, context, args);
   });
   await page.goto("/");

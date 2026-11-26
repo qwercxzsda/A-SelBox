@@ -3,8 +3,8 @@ import { filterRecordRows } from "./record-fixtures.mjs";
 
 export function sumAggregateRows(rows) {
   return {
-    reported_amount: sumExactDecimals(rows.map((row) => row.reported_amount)),
-    service_fee: sumExactDecimals(rows.map((row) => row.service_fee)),
+    source_amount: sumExactDecimals(rows.map((row) => row.source_amount)),
+    fee_amount: sumExactDecimals(rows.map((row) => row.fee_amount)),
     company_amount: sumExactDecimals(rows.map((row) => row.company_amount)),
     row_count: rows.reduce((count, row) => count + BigInt(row.row_count), 0n).toString(),
     known_company_count: rows
@@ -14,7 +14,7 @@ export function sumAggregateRows(rows) {
 }
 
 export function periodBucketTotals(rows, params) {
-  const bounds = params.getAll("activity_at");
+  const bounds = params.getAll("posted_at");
   if (!bounds.some((bound) => /^(gte|lte|lt)\./.test(bound))) {
     throw new Error("Browser summary requests must have a date bound");
   }

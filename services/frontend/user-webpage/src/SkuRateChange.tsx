@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 import { Alert, Button, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
-import type { SkuConfigurationPeriod } from "./api";
-import { planFeeRateChange, type FeeRateChangeDraft } from "./sku-rate-change";
-import { SkuFeePeriods } from "./SkuFeePeriods";
-import { RATE_CHANGE_FROM_LABEL } from "./fee-period-labels";
+import type { SkuConfigurationPeriod } from "./api/sku-configuration-types.ts";
+import { planFeeRateChange, type FeeRateChangeDraft } from "./sku-rate-change.ts";
+import { SkuFeePeriods } from "./SkuFeePeriods.tsx";
+import { RATE_CHANGE_FROM_LABEL } from "./fee-period-labels.ts";
 
 export function SkuRateChange({
   sku,

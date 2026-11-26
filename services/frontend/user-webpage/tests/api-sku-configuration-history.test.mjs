@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createApiClient, ApiError } from "../src/api/client.ts";
+import { createApiClient } from "../src/api/client.ts";
+import { ApiError } from "../src/api/transport.ts";
 import { SETTINGS } from "./api-fixtures.mjs";
 
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -44,21 +45,21 @@ test("each fee history page receives its versions and their exact periods in one
     calls.push(args);
     const end = args.p_offset + args.p_limit;
     return Response.json({
-      versions: versions.slice(args.p_offset, end),
+      rows: versions.slice(args.p_offset, end),
       has_next: versions.length > end,
     });
   });
   const first = await client.fetchSkuConfigurationHistory("test-access", sku);
   assert.equal(first.hasNext, true);
   assert.deepEqual(
-    first.versions.map((v) => v.version_number),
+    first.rows.map((v) => v.version_number),
     [12, 11, 10, 9, 8, 7, 6, 5, 4, 3],
   );
-  assert.deepEqual(first.versions[0].periods, versions[0].periods);
+  assert.deepEqual(first.rows[0].periods, versions[0].periods);
   const last = await client.fetchSkuConfigurationHistory("test-access", sku, 1);
   assert.equal(last.hasNext, false);
   assert.deepEqual(
-    last.versions.map((v) => v.version_number),
+    last.rows.map((v) => v.version_number),
     [2, 1],
   );
   assert.deepEqual(calls, [
@@ -73,14 +74,14 @@ test("empty and zero-period saved versions stay distinct", async () => {
     [version(1, { company_id: null, fee_period_count: "0", memo: "", periods: [] })],
   ]) {
     const client = createApiClient(SETTINGS, async () =>
-      Response.json({ versions, has_next: false }),
+      Response.json({ rows: versions, has_next: false }),
     );
     const result = await client.fetchSkuConfigurationHistory("access", sku);
-    assert.equal(result.versions.length, versions.length);
+    assert.equal(result.rows.length, versions.length);
     if (versions.length) {
-      assert.equal(result.versions[0].memo, "");
-      assert.deepEqual(result.versions[0].periods, []);
-      assert.equal(result.versions[0].company_id, null);
+      assert.equal(result.rows[0].memo, "");
+      assert.deepEqual(result.rows[0].periods, []);
+      assert.equal(result.rows[0].company_id, null);
     }
   }
 });
@@ -107,10 +108,10 @@ test("saved history rejects malformed pages, foreign versions and incomplete or 
   for (const bad of [
     null,
     {},
-    { versions: [], has_next: true },
-    { versions: [version(1)], has_next: "true" },
-    { versions: Array.from({ length: 11 }, (_, i) => version(11 - i)), has_next: false },
-    ...badRows.map((versions) => ({ versions, has_next: false })),
+    { rows: [], has_next: true },
+    { rows: [version(1)], has_next: "true" },
+    { rows: Array.from({ length: 11 }, (_, i) => version(11 - i)), has_next: false },
+    ...badRows.map((versions) => ({ rows: versions, has_next: false })),
   ]) {
     const client = createApiClient(SETTINGS, async () => Response.json(bad));
     await assert.rejects(client.fetchSkuConfigurationHistory("access", sku));

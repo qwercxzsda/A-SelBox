@@ -66,13 +66,13 @@
   white-space: nowrap;
 }
 
-.table-card [data-column="activity_at"] {
+.table-card [data-column="posted_at"] {
   width: var(--date-column-width);
   min-width: var(--date-column-width);
   max-width: var(--date-column-width);
 }
 
-.table-card [data-column="component_type"] {
+.table-card [data-column="amount_type"] {
   width: var(--type-column-width);
   min-width: var(--type-column-width);
   max-width: var(--type-column-width);

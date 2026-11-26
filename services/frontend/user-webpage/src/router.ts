@@ -1,10 +1,10 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
-import App from "./App";
+import App from "./App.tsx";
 import {
   parseWorkspaceSearch,
   stringifyWorkspaceSearch,
   validateWorkspaceSearch,
-} from "./router-search";
+} from "./router-search.ts";
 
 // App's auth bootstrap removes callback tokens before the router reads the initial URL.
 // The workspace lives in search parameters; retain support for deployments below any pathname.

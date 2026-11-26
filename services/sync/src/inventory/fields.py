@@ -56,7 +56,7 @@ def prepare_inventory_item(
     item: dict[str, object] = {"sku": source["sku"], "source_line_number": line}
     for target, field, kind in FIELD_MAP:
         try:
-            item[target] = parse_metric(source.get(field.casefold(), ""), kind)
+            item[target] = _parse_metric(source.get(field.casefold(), ""), kind)
         except ValueError:
             if kind in _CATEGORICAL_VALUES:
                 raise ValueError(
@@ -72,7 +72,7 @@ def prepare_inventory_item(
     return item
 
 
-def parse_metric(value: str, kind: MetricKind) -> object:
+def _parse_metric(value: str, kind: MetricKind) -> object:
     """Return NULL for missing values and reject unsupported source categories."""
     cleaned = value.strip()
     if cleaned.casefold() in _MISSING:

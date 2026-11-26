@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "@mantine/core";
-import { fetchAdInvoiceLines, type CanonicalRow } from "./api";
-import { adProgramLabel, invoiceLineKindLabel } from "./amazon-codes";
-import type { Identity } from "./auth-session";
-import { formatExactAmount, sumExactDecimals } from "./decimal";
-import type { DetailColumn } from "./detail-columns";
-import { DetailTable } from "./DetailTable";
-import { ErrorAlert } from "./ErrorAlert";
-import { loadErrorDetail } from "./load-error";
+import type { CanonicalRow } from "./api/types.ts";
+import { apiClient } from "./api/client.ts";
+import { adProgramLabel, invoiceLineKindLabel } from "./amazon-codes.ts";
+import type { Identity } from "./auth-session.ts";
+import { formatExactAmount, sumExactDecimals } from "./decimal.ts";
+import { type DetailColumn, DetailTable } from "./DetailTable.tsx";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { loadErrorDetail } from "./load-error.ts";
 
 function lineCell(row: CanonicalRow, column: DetailColumn, currency: string) {
   if (column.kind === "amount") return formatExactAmount(row[column.key] ?? null, currency);
@@ -56,7 +56,11 @@ export function AdInvoiceLines({
   const query = useQuery({
     queryKey: ["ad-invoice-lines", identity.session.user.id, versionId, lineCount],
     queryFn: ({ signal }) =>
-      fetchAdInvoiceLines(identity.session.access_token, { versionId, lineCount }, signal),
+      apiClient().fetchAdInvoiceLines(
+        identity.session.access_token,
+        { versionId, lineCount },
+        signal,
+      ),
     // A version's lines never change; a newer invoice version is a different row.
     staleTime: Infinity,
   });

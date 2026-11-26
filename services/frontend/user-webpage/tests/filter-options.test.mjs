@@ -60,7 +60,7 @@ test("options deduplicate exact keys, format labels, and retain selections outsi
   assert.deepEqual(filterOptions("source", ["STORAGE"]), [
     { value: "STORAGE", label: "Monthly storage report", title: undefined },
   ]);
-  assert.deepEqual(filterOptions("component_type", [], ["PRODUCT_SALES"]), [
+  assert.deepEqual(filterOptions("amount_type", [], ["PRODUCT_SALES"]), [
     { value: "PRODUCT_SALES", label: "Product sales", title: "PRODUCT_SALES" },
   ]);
 });

@@ -5,7 +5,7 @@ import { sortBy } from "./table-actions.mjs";
 import { openWorkspaceTab } from "./raw-data-fixtures.mjs";
 
 for (const [dataset, tab, dateColumn, amountColumn] of [
-  ["live", "Transactions", "activity_date", "source_amount"],
+  ["live", "Transactions", "posted_date", "source_amount"],
   ["finances", "Finances", "posted_date", "amount"],
 ]) {
   test(`${tab} sorts signed reported amounts with page RPCs and preserves RPC ordering through search`, async ({
@@ -61,7 +61,6 @@ for (const [dataset, tab, dateColumn, amountColumn] of [
         p_order_by: "amount",
         p_direction: direction,
         p_offset: 0,
-        p_include_count: false,
       });
       expect(countRequests()).toBe(initialCounts);
     }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DATASET_CONFIG, isTableDataset } from "../src/api/config.ts";
-import { parseTotalCount } from "../src/api/content-range.ts";
+import { parseTotalCount } from "../src/api/validation.ts";
 import { parseCsv } from "../src/api/csv.ts";
 import { mapDatasetRows } from "../src/api/row-mappers.ts";
 import { buildSearchFilter } from "../src/api/search.ts";
@@ -47,8 +47,8 @@ test("search uses visible transaction text and excludes hidden or computed field
     "access_role",
     "company_id",
     "source_row_id",
-    "activity_date",
-    "activity_at",
+    "posted_date",
+    "posted_at",
     "posted_date",
     "fee_rate_percent",
     "source_amount",
@@ -64,14 +64,14 @@ test("search uses visible transaction text and excludes hidden or computed field
   }
   assert.deepEqual(DATASET_CONFIG.live.searchColumns, [
     "sku",
-    "component_type",
+    "amount_type",
     "source",
     "marketplace_name",
   ]);
   for (const dataset of ["finances"])
     assert.deepEqual(DATASET_CONFIG[dataset].searchColumns, [
       "sku",
-      "component_type",
+      "amount_type",
       "marketplace_name",
     ]);
   assert.deepEqual(DATASET_CONFIG.accounts.searchColumns, ["email"]);

@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 import { mockSupabase, signIn } from "./fixtures.mjs";
 
 function populateReports(fixture, month = "2026-06", currency) {
-  const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0));
   fixture.payoutRows = Array.from({ length: 55 }, (_, index) => {
     const companyId = `0198b50b-701a-7000-8000-${String(index + 1).padStart(12, "0")}`;
     fixture.companyNames[companyId] = `QA Company ${String(index + 1).padStart(2, "0")}`;
@@ -10,8 +9,7 @@ function populateReports(fixture, month = "2026-06", currency) {
       id: `0198b50b-701a-7000-9000-${String(index + 1).padStart(12, "0")}`,
       company_id: companyId,
       currency: currency ?? (index % 2 ? "JPY" : "USD"),
-      start_date: `${month}-01`,
-      end_date: end.toISOString().slice(0, 10),
+      month: `${month}-01`,
       created_at: "2026-09-27T13:20:10Z",
       source_amount: "100",
       fee_amount: "-5",

@@ -1,11 +1,12 @@
 import type { RefObject } from "react";
-import { DATASET_CONFIG, type DatasetFilters, type TableDatasetKey } from "./api";
-import type { DatasetConfig } from "./api/config";
-import { humanizeCode, sourceCodeLabel } from "./categories";
-import { activeFilterCount, normalizeDatasetFilters } from "./dataset-filters";
-import { formatRecordMonth } from "./date-display";
-import { companyLabel } from "./view-model";
-import { AppliedFilterChips } from "./AppliedFilterChips";
+import { DATASET_CONFIG, type DatasetConfig } from "./api/config.ts";
+import type { DatasetFilters, TableDatasetKey } from "./api/types.ts";
+import { humanizeCode, sourceCodeLabel } from "./categories.ts";
+import { activeFilterCount, normalizeDatasetFilters } from "./dataset-filters.ts";
+import { formatRecordMonth } from "./date-display.ts";
+import { companyLabel } from "./view-model.ts";
+import { feeApplicabilityLabels } from "./filter-options.ts";
+import { AppliedFilterChips } from "./AppliedFilterChips.tsx";
 
 interface AppliedFilter {
   label: string;
@@ -27,7 +28,7 @@ export function AppliedTableFilters({
   companies: Map<string, string>;
   typeLabels?: string[];
   onChange: (filters: Partial<DatasetFilters>) => void;
-  focusTarget?: RefObject<HTMLElement | null>;
+  focusTarget: RefObject<HTMLElement | null>;
 }) {
   if (activeFilterCount(filters) === 0) return null;
   const { dateFilter }: DatasetConfig = DATASET_CONFIG[dataset];
@@ -55,18 +56,15 @@ export function AppliedTableFilters({
     { label: "Source", values: filters.sources.map(humanizeCode), clear: { sources: [] } },
     {
       label: "Type",
-      values: typeLabels ?? filters.types.map(sourceCodeLabel),
+      values: typeLabels ?? filters.amountTypes.map(sourceCodeLabel),
       summary: typeLabels?.length
         ? `${typeLabels[0]}${typeLabels.length > 1 ? ` +${String(typeLabels.length - 1)}` : ""}`
         : undefined,
-      clear: { types: [] },
+      clear: { amountTypes: [] },
     },
     {
       label: "Fee rate",
-      values:
-        filters.feeApplicability.length === 1
-          ? [filters.feeApplicability[0] === "applicable" ? "Applicable" : "Not applicable"]
-          : [],
+      values: feeApplicabilityLabels(filters.feeApplicability),
       clear: { feeApplicability: [] },
     },
   ];

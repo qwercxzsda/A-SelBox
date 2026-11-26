@@ -34,8 +34,8 @@ export interface AppAccount {
   company_id: string | null;
 }
 
-export type RevisionSource = "references" | "finances" | "fees" | "inventory" | "payouts";
-export type WorkspaceRevisions = Partial<Record<RevisionSource, string>>;
+export type WorkspaceArea = "references" | "finances" | "fees" | "inventory" | "payouts";
+export type WorkspaceRevisions = Partial<Record<WorkspaceArea, string>>;
 
 export interface WorkspaceRevisionSnapshot {
   account: AppAccount;
@@ -45,15 +45,15 @@ export interface WorkspaceRevisionSnapshot {
 export interface FetchWorkspaceRevisionsOptions {
   accessToken: string;
   userId: string;
-  sources: readonly RevisionSource[];
+  areas: readonly WorkspaceArea[];
   signal?: AbortSignal;
 }
 
 export interface SkuAssignment {
-  id: string;
+  key_id: string;
   sku: string;
   company_id: string;
-  terms_version_id: string;
+  assignment_version_id: string;
 }
 
 // CSV and the transaction RPC keep numerics exact and SQL NULL distinct from empty text.
@@ -69,7 +69,7 @@ export interface DatasetSort {
   direction: SortDirection;
 }
 
-export type DatasetFilterField = "sku" | "marketplace_name" | "source" | "component_type";
+export type DatasetFilterField = "sku" | "marketplace_name" | "source" | "amount_type";
 
 export interface DatasetFilters {
   companyIds: string[];
@@ -78,14 +78,14 @@ export interface DatasetFilters {
   skus: string[];
   marketplaces: string[];
   sources: string[];
-  types: string[];
+  amountTypes: string[];
   feeApplicability: string[];
 }
 
 export interface TransactionSearchValues {
   skus: string[];
   marketplaces: string[];
-  types: string[];
+  amountTypes: string[];
   sources: string[];
 }
 
@@ -99,7 +99,6 @@ export interface FetchDatasetPageOptions {
   searchValues?: TransactionSearchValues | null;
   sort: DatasetSort;
   filters?: DatasetFilters;
-  includeCount?: boolean;
   currency?: string;
 }
 
@@ -110,8 +109,8 @@ export type FetchDatasetCountOptions = Pick<
 
 export interface CurrencyTotal {
   currency: string;
-  reportedAmount: DecimalString | null;
-  serviceFee: DecimalString | null;
+  sourceAmount: DecimalString | null;
+  feeAmount: DecimalString | null;
   companyAmount: DecimalString | null;
   rowCount: number;
   missingFeeCount: number;

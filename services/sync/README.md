@@ -9,7 +9,7 @@ Run from the repository root in the `A-SelBox` conda environment. Use the servic
 ```sh
 conda run -n A-SelBox python -m services.sync.src.cli.sync_sources \
   --scope NA --manifest-directory output/source-manifests \
-  --env-file /Users/mgmg/GitRepos/A-SelBox/services/sync/.env
+  --env-file /path/to/main-checkout/services/sync/.env
 ```
 
 Omit `--scope` to run all five accounts, or repeat it to select several. Use `--seller-namespace` for a separate seller. Python loads credentials through dotenv, preserving existing environment values. Without `--env-file` the default is `services/sync/.env` in the checkout running the command. Use `--no-load-dotenv` for a process with its own environment.
@@ -33,7 +33,7 @@ Keep the local manifests alongside the private `source-archives` storage bucket.
 
 ```sh
 conda run -n A-SelBox python -m services.sync.src.cli.preprocess_reference \
-  output/source-manifests/storage_fee-UUID.json
+  output/source-manifests/storage-UUID.json
 conda run -n A-SelBox python -m services.sync.src.cli.preprocess_finances \
   output/source-manifests/finances-UUID.json
 ```

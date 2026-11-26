@@ -1,19 +1,20 @@
+import { paginateLocalList } from "./local-list.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Group, Text } from "@mantine/core";
-import type { Company } from "./api";
-import type { Identity } from "./auth-session";
-import { CompanyCreateModal } from "./CompanyCreateModal";
-import { useCompanyDirectory } from "./company-directory-context";
-import { ListToolbar } from "./ListToolbar";
-import { ListPageNavigation } from "./ListPageNavigation";
-import { revealSection } from "./reveal-section";
-import { lastPageIndex, showsBottomPager } from "./pagination";
-import { CompanyTable } from "./CompanyTable";
-import { CompanyDetails } from "./CompanyDetails";
-import { DetailDrawer } from "./DetailDrawer";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { useDrawerFocusReturn } from "./use-drawer-focus-return";
-import { WorkspaceHeader } from "./WorkspaceHeader";
+import type { Company } from "./api/types.ts";
+import type { Identity } from "./auth-session.ts";
+import { CompanyCreateModal } from "./CompanyCreateModal.tsx";
+import { useCompanyDirectory } from "./company-directory-context.ts";
+import { ListToolbar } from "./ListToolbar.tsx";
+import { ListPageNavigation } from "./ListPageNavigation.tsx";
+import { revealSection } from "./reveal-section.ts";
+import { showsBottomPager } from "./pagination.ts";
+import { CompanyTable } from "./CompanyTable.tsx";
+import { CompanyDetails } from "./CompanyDetails.tsx";
+import { DetailDrawer } from "./DetailDrawer.tsx";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
+import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
 import {
   COMPANY_RETURN_TABS,
   decodeCompanyList,
@@ -21,7 +22,7 @@ import {
   orderCompanies,
   type CompanyListState,
   type CompanyReturnTab,
-} from "./companies-view";
+} from "./companies-view.ts";
 import "./Companies.css";
 
 export function Companies({
@@ -30,14 +31,14 @@ export function Companies({
   onReturn,
   onShowMembers,
   onShowTransactions,
-  updating = false,
+  updating,
 }: {
   identity: Identity;
   returnTo: CompanyReturnTab | null;
   onReturn: () => void;
   onShowMembers: (companyId: string) => void;
   onShowTransactions: (sku: string) => void;
-  updating?: boolean;
+  updating: boolean;
 }) {
   const { companies, isCreating } = useCompanyDirectory();
   const [notice, setNotice] = useState<string | null>(null);
@@ -78,10 +79,11 @@ export function Companies({
     assignments,
     state,
   );
-  const pageCount = lastPageIndex(filtered.length, state.pageSize) + 1;
-  const pageIndex = Math.min(state.pageIndex, pageCount - 1);
-  const start = pageIndex * state.pageSize;
-  const visible = filtered.slice(start, start + state.pageSize);
+  const {
+    visibleItems: visible,
+    pageIndex,
+    pageCount,
+  } = paginateLocalList(filtered, state.pageIndex, state.pageSize);
   const selected = companies.find(({ id }) => id === state.selected) ?? null;
   const detailsFocus = useDrawerFocusReturn({
     opened: selected !== null && !creating,
@@ -183,12 +185,6 @@ export function Companies({
           canPrevious: pageIndex > 0,
           canNext: pageIndex < pageCount - 1,
           ariaLabel: "Companies pagination",
-          onPrevious: () => {
-            change({ pageIndex: pageIndex - 1 });
-          },
-          onNext: () => {
-            change({ pageIndex: pageIndex + 1 });
-          },
           onPageChange: (pageIndex) => {
             change({ pageIndex });
           },

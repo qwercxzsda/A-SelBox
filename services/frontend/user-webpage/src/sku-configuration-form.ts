@@ -1,12 +1,8 @@
+import { isCalendarDate } from "./api/filters.ts";
+import { isMarketplace } from "./api/validation.ts";
 import { isFeeRate } from "./api/sku-configuration-codec.ts";
 import { FEE_DATE_ERROR, FEE_PERIOD_ORDER_ERROR } from "./fee-period-labels.ts";
-import {
-  feeCoverageGaps,
-  indexFeePeriods,
-  isCalendarDate,
-  isMarketplace,
-  overlappingFeePeriods,
-} from "./sku-fee-coverage.ts";
+import { feeCoverageGaps, indexFeePeriods, overlappingFeePeriods } from "./sku-fee-coverage.ts";
 import type {
   SkuConfigurationChange,
   SkuConfigurationItem,
@@ -29,9 +25,9 @@ export interface SkuFormIssue {
 export function newSkuItem(sku = ""): SkuConfigurationItem {
   return {
     sku,
-    sku_id: null,
+    key_id: null,
     company_id: null,
-    terms_version_id: null,
+    assignment_version_id: null,
     periods: [],
     requirements: [],
     issues: [],
@@ -57,7 +53,7 @@ export function createSkuDraft(item: SkuConfigurationItem): SkuConfigurationChan
   return {
     sku: item.sku,
     company_id: item.company_id,
-    expected_current_version_id: item.terms_version_id,
+    expected_version_id: item.assignment_version_id,
     periods: [
       ...item.periods.map((period) => ({ ...period })),
       ...gaps
@@ -88,7 +84,7 @@ export function sameSkuDraft(
   return (
     draft.sku === snapshot.sku &&
     draft.company_id === snapshot.company_id &&
-    draft.expected_current_version_id === snapshot.expected_current_version_id &&
+    draft.expected_version_id === snapshot.expected_version_id &&
     sameFeePeriods(draft.periods, snapshot.periods)
   );
 }
@@ -244,7 +240,7 @@ export function resolveSkuConfiguration(
   );
   for (const draft of drafts) {
     const saved = savedBySku.get(draft.sku);
-    if ((saved?.terms_version_id ?? null) !== draft.expected_current_version_id)
+    if ((saved?.assignment_version_id ?? null) !== draft.expected_version_id)
       issues.push({
         sku: draft.sku,
         message: "Saved settings changed. Review the latest settings before saving.",

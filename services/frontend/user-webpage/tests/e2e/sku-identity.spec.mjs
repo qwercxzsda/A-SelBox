@@ -23,10 +23,10 @@ for (const [role, dataset, tab] of SCOPES) {
       ...(dataset === "live" ? liveRow("SOURCE", index) : financesRow(index)),
       seller_namespace: index === 1 ? "N1" : "N2",
       sku: index <= 2 ? "S1" : "S2",
-      sku_id: assignmentId(index <= 2 ? 1 : 2),
+      key_id: assignmentId(index <= 2 ? 1 : 2),
       source_amount: String(index * 10),
       amount: String(index * 10),
-      component_type: "PRODUCT_SALES",
+      amount_type: "PRODUCT_SALES",
     }));
     fixture[dataset === "live" ? "liveRows" : "financesRows"] = rows;
     await signIn(page);
@@ -41,7 +41,7 @@ for (const [role, dataset, tab] of SCOPES) {
     await expect(table.getByRole("cell", { name: "S1", exact: true })).toHaveCount(2);
     await expect(table.getByRole("cell", { name: "S2", exact: true })).toHaveCount(0);
     await expect(table).not.toContainText(/namespace|\bN[12]\b/i);
-    expect(fixture.requests.at(-1).args.p_skus).toEqual(["S1"]);
+    expect(fixture.requests.at(-1).args.p_filter.skus).toEqual(["S1"]);
     expect(Object.keys(fixture.requests.at(-1).args).some((key) => /namespace/.test(key))).toBe(
       false,
     );
@@ -72,7 +72,7 @@ for (const [role, dataset, tab] of SCOPES) {
     }
 
     await page.getByLabel("Search", { exact: true }).fill("S1");
-    await expect.poll(() => fixture.requests.at(-1).args.p_search_skus).toEqual(["S1"]);
+    await expect.poll(() => fixture.requests.at(-1).args.p_filter.search_skus).toEqual(["S1"]);
     await expect(table.getByRole("row")).toHaveCount(3);
 
     if (dataset === "live") {

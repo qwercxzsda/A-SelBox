@@ -1,9 +1,9 @@
 import { Group, Paper, Skeleton, Text, Title } from "@mantine/core";
-import { StatusBadge } from "./StatusBadge";
-import type { SkuConfigurationPeriod } from "./api";
-import { SkuFeePeriods } from "./SkuFeePeriods";
-import { formatRecordDate } from "./date-display";
-import { companyLabel } from "./view-model";
+import { StatusBadge } from "./StatusBadge.tsx";
+import type { SkuConfigurationPeriod } from "./api/sku-configuration-types.ts";
+import { SkuFeePeriods } from "./SkuFeePeriods.tsx";
+import { formatRecordDate } from "./date-display.ts";
+import { companyLabel } from "./view-model.ts";
 
 export interface FeeSchedule {
   id: string;

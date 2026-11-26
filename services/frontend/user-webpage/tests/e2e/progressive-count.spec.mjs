@@ -57,7 +57,9 @@ test("rows load before their exact count and remain inspectable and navigable wh
     await expect(pagination(page, 3, 3)).toBeVisible();
     await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
     expect(fixture.countRequests).toHaveLength(1);
-    expect(fixture.requests.every(({ args }) => args?.p_include_count === false)).toBe(true);
+    expect(
+      fixture.requests.every(({ args }) => !Object.hasOwn(args ?? {}, "p_include_count")),
+    ).toBe(true);
   } finally {
     rowsRelease.resolve();
     countRelease.resolve();

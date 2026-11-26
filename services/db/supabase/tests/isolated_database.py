@@ -18,17 +18,14 @@ from services.db.supabase.tests.local_database import (
 
 
 @contextmanager
-def isolated_database(
-    database_url: str = DEFAULT_DATABASE_URL, *, migrations: Path | None = None
-) -> Generator[str]:
+def isolated_database(database_url: str = DEFAULT_DATABASE_URL) -> Generator[str]:
     """Create and always drop an empty DB on the guarded local test server.
 
     Minimal auth/storage interfaces allow the actual application migrations to
     run on PostgreSQL 17 without copying existing development source evidence.
-    Benchmarks may supply a trusted repository snapshot as the migration directory.
     """
     require_local_supabase_url(database_url)
-    migration_paths = sorted((migrations or Path(__file__).parents[1] / "migrations").glob("*.sql"))
+    migration_paths = sorted((Path(__file__).parents[1] / "migrations").glob("*.sql"))
     if not migration_paths:
         raise ValueError("The disposable database requires a complete migration baseline.")
     # libpq's PGHOSTADDR can otherwise override an explicit, validated URL host.

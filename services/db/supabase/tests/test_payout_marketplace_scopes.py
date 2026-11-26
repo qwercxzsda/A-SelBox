@@ -1,19 +1,33 @@
-"""Market-specific snapshots keep exact units, source evidence, and zero-activity scopes."""
+"""Marketplace-specific snapshots keep exact units, source evidence, and zero-activity scopes."""
 
 from datetime import date
 from decimal import Decimal
 
 import psycopg
 
+from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.payout_fixtures import (
     generate_payout_reports,
     payout_snapshot,
     prepare_payout,
+    publish_empty_report,
+    publish_scope,
     report_records,
 )
-from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
+from services.db.supabase.tests.source_fixtures import SourceModelFixture
 from services.db.supabase.tests.verification.payout_source_parity import verify_payout_source_parity
-from services.db.supabase.tests.verification.payouts import independent_payout_totals
+
+
+def independent_payout_totals(connection: psycopg.Connection, report_id: str) -> tuple[object, ...]:
+    """The report's base-plus-tax, fee and company totals summed from its records."""
+    return require_row(
+        connection.execute(
+            "select coalesce(sum(base_amount+tax_amount),0),coalesce(sum(fee_amount),0),"
+            "coalesce(sum(base_amount+tax_amount+fee_amount),0) "
+            "from private.payout_report_records(%s)",
+            (report_id,),
+        ).fetchone()
+    )
 
 
 class PayoutMarketplaceScopeTests(SourceModelFixture):
@@ -54,25 +68,24 @@ class PayoutMarketplaceScopeTests(SourceModelFixture):
                 ),
             ],
         )
-        for report, market, currency, source, fee, amount in reports:
-            with self.subTest(market=market):
+        for report, marketplace, currency, source, fee, amount in reports:
+            with self.subTest(marketplace=marketplace):
                 self.assertEqual(
                     independent_payout_totals(self.connection, report), (source, fee, amount)
                 )
                 self.assertEqual(
                     self.connection.execute(
-                        "select distinct marketplace_name "
-                        "from private.read_payout_report_records(%s)",
+                        "select distinct marketplace_name from private.payout_report_records(%s)",
                         (report,),
                     ).fetchall(),
-                    [(market,)],
+                    [(marketplace,)],
                 )
                 self.assertEqual(
                     {
                         (row["marketplace_name"], row["currency"])
                         for row in report_records(self, report, user=self.administrator())
                     },
-                    {(market, currency)},
+                    {(marketplace, currency)},
                 )
         member, other = self.member(inputs.company), self.member(self.owner("OTHER")[0])
         self.assertCountEqual(
@@ -90,7 +103,7 @@ class PayoutMarketplaceScopeTests(SourceModelFixture):
         self.assertEqual(parity["company_marketplace_currency_reports"], 2)
         self.connection.execute("set constraints all immediate")
 
-    def test_zero_market_gets_new_snapshot_without_changing_its_old_report(self) -> None:
+    def test_zero_marketplace_gets_new_snapshot_without_changing_its_old_report(self) -> None:
         inputs = prepare_payout(self)
         self.finances(
             [
@@ -99,7 +112,7 @@ class PayoutMarketplaceScopeTests(SourceModelFixture):
             ],
         )
         generated = generate_payout_reports(self, inputs.company)
-        old = generated[0][0]  # Natural market order: Amazon.ca before Amazon.com.
+        old = generated[0][0]  # Natural marketplace order: Amazon.ca before Amazon.com.
         before = payout_snapshot(self, old)
         acquisition = self.acquisition(
             marketplace="Amazon.ca",
@@ -124,22 +137,13 @@ class PayoutMarketplaceScopeTests(SourceModelFixture):
         self.assertEqual(payout_snapshot(self, old), before)
         self.connection.execute("set constraints all immediate")
 
-    def test_empty_market_scope_is_explicit_and_invalid_or_missing_markets_are_rejected(
+    def test_empty_marketplace_scope_is_explicit_and_invalid_or_missing_marketplaces_are_rejected(
         self,
     ) -> None:
         self.set_mature_cutoff_date(date(2026, 7, 1))
         company, _ = self.owner()
-        payload: dict[str, object] = {
-            "id": new_id(),
-            "company_id": company,
-            "marketplace_name": None,
-            "currency": None,
-            "start_date": "2026-06-01",
-            "end_date": "2026-06-30",
-            "change_reason": "No activity",
-        }
         self.finances([])
-        report = self.call("publish_company_payout_report", payload)
+        report = publish_empty_report(self, company)
         self.assertEqual(generate_payout_reports(self, company), [(report, False)])
         self.assertEqual(
             self.connection.execute(
@@ -156,40 +160,24 @@ class PayoutMarketplaceScopeTests(SourceModelFixture):
                 self.assertRaises(psycopg.errors.CheckViolation),
                 self.connection.transaction(),
             ):
-                self.call(
-                    "publish_company_payout_report",
-                    payload
-                    | {
-                        "id": new_id(),
-                        "marketplace_name": marketplace,
-                    },
-                )
-        with self.assertRaises(psycopg.errors.CheckViolation), self.connection.transaction():
-            self.call(
-                "publish_company_payout_report",
-                {key: value for key, value in payload.items() if key != "marketplace_name"}
-                | {"id": new_id()},
-            )
+                publish_scope(self, company, marketplace_name=marketplace, currency=None)
+        # A marketplace and its currency are given together.
+        for marketplace, currency in (("Amazon.com", None), (None, "USD")):
+            with (
+                self.subTest(marketplace=marketplace, currency=currency),
+                self.assertRaises(psycopg.errors.CheckViolation),
+                self.connection.transaction(),
+            ):
+                publish_scope(self, company, marketplace_name=marketplace, currency=currency)
         self.connection.execute("set constraints all immediate")
 
-    def test_deferred_validation_rejects_revision_inputs_from_a_different_market(self) -> None:
+    def test_deferred_validation_rejects_version_inputs_from_a_different_marketplace(self) -> None:
         inputs = prepare_payout(self)
         _, other_version = self.finances(
             [self.transaction("10", 4) | {"marketplace_name": "Amazon.ca"}]
         )
         with self.assertRaises(psycopg.errors.CheckViolation), self.connection.transaction():
-            report = self.call(
-                "publish_company_payout_report",
-                {
-                    "id": new_id(),
-                    "company_id": inputs.company,
-                    "marketplace_name": "Amazon.com",
-                    "currency": "USD",
-                    "start_date": "2026-06-01",
-                    "end_date": "2026-06-30",
-                    "change_reason": "Reject an out-of-scope pinned revision",
-                },
-            )
+            report = publish_scope(self, inputs.company)
             self.connection.execute(
                 "alter table private.payout_report_source_versions disable trigger immutable"
             )

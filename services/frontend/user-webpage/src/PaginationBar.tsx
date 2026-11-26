@@ -1,7 +1,7 @@
 import "./PaginationBar.css";
 import { useState } from "react";
 import { Group, NumberInput, Text } from "@mantine/core";
-import { NavigationStepButton } from "./NavigationStepButton";
+import { NavigationStepButton } from "./NavigationStepButton.tsx";
 
 export interface PaginationBarProps {
   pageIndex: number;
@@ -9,9 +9,7 @@ export interface PaginationBarProps {
   canPrevious: boolean;
   canNext: boolean;
   isBusy?: boolean;
-  onPrevious: () => void;
-  onNext: () => void;
-  onPageChange?: (pageIndex: number) => void;
+  onPageChange: (pageIndex: number) => void;
   summary: string;
   ariaLabel?: string;
 }
@@ -22,8 +20,6 @@ export function PaginationBar({
   canPrevious,
   canNext,
   isBusy = false,
-  onPrevious,
-  onNext,
   onPageChange,
   summary,
   ariaLabel = "Pagination",
@@ -41,7 +37,7 @@ export function PaginationBar({
   function commitPage() {
     if (isBusy) return;
     const value = Number(draftPage);
-    if (!onPageChange || pageCount === null || draftPage === "" || !Number.isFinite(value)) {
+    if (pageCount === null || draftPage === "" || !Number.isFinite(value)) {
       setDraftPage(pageIndex + 1);
       return;
     }
@@ -64,7 +60,9 @@ export function PaginationBar({
         <NavigationStepButton
           label="Previous"
           disabled={!canPrevious || isBusy}
-          onClick={onPrevious}
+          onClick={() => {
+            onPageChange(pageIndex - 1);
+          }}
         />
         <form
           className="pagination-current"
@@ -89,7 +87,7 @@ export function PaginationBar({
             // Drawer Escape handlers run during capture; cancel this edit before closing a drawer.
             data-mantine-stop-propagation={hasPageDraft || undefined}
             onChange={setDraftPage}
-            readOnly={isBusy || !onPageChange || pageCount === null}
+            readOnly={isBusy || pageCount === null}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
                 event.preventDefault();
@@ -99,7 +97,13 @@ export function PaginationBar({
           />
           <span>of {pageCount ?? "—"}</span>
         </form>
-        <NavigationStepButton label="Next" disabled={!canNext || isBusy} onClick={onNext} />
+        <NavigationStepButton
+          label="Next"
+          disabled={!canNext || isBusy}
+          onClick={() => {
+            onPageChange(pageIndex + 1);
+          }}
+        />
       </div>
     </Group>
   );

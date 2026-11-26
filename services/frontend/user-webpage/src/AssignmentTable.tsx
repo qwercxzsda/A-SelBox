@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Table } from "@mantine/core";
-import { ASSIGNMENT_KINDS, assignmentKey, type Assignment } from "./api/assignment-types";
+import { ASSIGNMENT_KINDS, assignmentKey, type Assignment } from "./api/assignment-types.ts";
 import {
   ASSIGNMENT_KIND_LABELS,
   ASSIGNMENT_STATUSES,
@@ -10,14 +10,14 @@ import {
   marketplaceSummary,
   type AssignmentFilters,
   type AssignmentListState,
-} from "./assignments-view";
-import { ColumnMenu } from "./ColumnMenu";
-import { inspectableRowProps } from "./inspectable-row";
-import { RecordTable, type RecordColumn } from "./RecordTable";
-import { codeMenu, companyMenu, marketplaceMenu, type SelectionMenu } from "./selection-filters";
-import { MutedValue } from "./StackedValue";
-import { StatusBadge } from "./StatusBadge";
-import { companyLabel } from "./view-model";
+} from "./assignments-view.ts";
+import { ColumnMenu } from "./ColumnMenu.tsx";
+import { inspectableRowProps } from "./inspectable-row.ts";
+import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
+import { codeMenu, companyMenu, marketplaceMenu, type SelectionMenu } from "./selection-filters.ts";
+import { MutedValue } from "./StackedValue.tsx";
+import { StatusBadge } from "./StatusBadge.tsx";
+import { companyLabel } from "./view-model.ts";
 import "./GroupedTable.css";
 
 function MenuHeader({ label, menu }: { label: string; menu: SelectionMenu }) {
@@ -48,7 +48,7 @@ function AssignmentRow({
       })}
     >
       <Table.Th scope="row" className="group-header-cell assignment-reference">
-        {row.nativeKey}
+        {row.nativeId}
       </Table.Th>
       <Table.Td>{ASSIGNMENT_KIND_LABELS[row.kind]}</Table.Td>
       {administrator ? <Table.Td>{companyLabel(row.companyId, companies)}</Table.Td> : null}
@@ -87,7 +87,7 @@ export function AssignmentTable({
   onSelect: (key: string) => void;
 }) {
   const columns: RecordColumn[] = [
-    { key: "native_key", label: "Reference ID", width: 220 },
+    { key: "native_id", label: "Reference ID", width: 220 },
     {
       key: "kind",
       label: "Source",

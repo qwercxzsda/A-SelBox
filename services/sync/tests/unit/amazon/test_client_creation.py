@@ -11,19 +11,15 @@ from sp_api.api import Reports, Sellers
 from sp_api.base import Marketplaces
 
 from ....src.amazon.client import create_explicit_sp_api_client
-from ....src.amazon.credentials import (
-    AmazonLwaCredentials,
-    load_lwa_credentials,
-    missing_environment_names,
-)
+from ....src.amazon.credentials import AmazonLwaCredentials, load_lwa_credentials
 from ....src.amazon.marketplaces import (
     CREDENTIAL_SCOPES,
     AmazonCredentialScope,
     get_credential_scope,
     get_marketplace_timezone,
+    validate_amazon_scope,
     validate_marketplace_scope_pair,
 )
-from ....src.amazon.scopes import validate_amazon_scope
 from ....src.amazon.transport import sanitized_throttled_api_call
 
 TEST_REFRESH_CREDENTIAL: str = "test-refresh-token"
@@ -287,18 +283,29 @@ class TestCredentialLoading(unittest.TestCase):
             "LWA_CLIENT_SECRET": TEST_LWA_CREDENTIAL,
             "REFRESH_TOKEN_NA": "",
         }
-        with patch.dict(os.environ, environment, clear=True):
-            self.assertEqual(
-                missing_environment_names("REFRESH_TOKEN_NA"),
-                ("LWA_APP_ID", "REFRESH_TOKEN_NA"),
-            )
-            with self.assertRaises(RuntimeError) as raised:
-                load_lwa_credentials("REFRESH_TOKEN_NA")
+        with (
+            patch.dict(os.environ, environment, clear=True),
+            self.assertRaises(RuntimeError) as raised,
+        ):
+            load_lwa_credentials("REFRESH_TOKEN_NA")
 
         error_message = str(raised.exception)
-        self.assertIn("LWA_APP_ID", error_message)
-        self.assertIn("REFRESH_TOKEN_NA", error_message)
+        self.assertTrue(error_message.endswith(": LWA_APP_ID, REFRESH_TOKEN_NA"))
         self.assertNotIn(TEST_LWA_CREDENTIAL, error_message)
+
+    def test_rejects_blank_credentials(self) -> None:
+        for field_name in ("lwa_app_id", "lwa_client_secret", "refresh_token"):
+            values = {
+                "lwa_app_id": TEST_LWA_APP_ID,
+                "lwa_client_secret": TEST_LWA_CREDENTIAL,
+                "refresh_token": TEST_REFRESH_CREDENTIAL,
+                field_name: " ",
+            }
+            with (
+                self.subTest(field_name=field_name),
+                self.assertRaisesRegex(ValueError, field_name),
+            ):
+                AmazonLwaCredentials(**values)
 
 
 if __name__ == "__main__":

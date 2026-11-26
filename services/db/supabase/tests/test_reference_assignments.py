@@ -16,28 +16,28 @@ prepare owned_assignments as select
 """
 _PREPARE_LISTED: LiteralString = """
 prepare listed_assignments as
-select jsonb_path_query_array(public.reference_assignments(), '$.items[*].native_key')
+select jsonb_path_query_array(public.reference_assignments(), '$.items[*].native_id')
 """
 _MEMBER_KEYS = {
     "kind",
     "seller_namespace",
     "amazon_scope",
-    "native_key",
+    "native_id",
     "marketplace_names",
     "company_id",
     "key_id",
     "current_version_id",
 }
-_REVIEW_KEYS = {"assignment_origin", "warning", "suggested_company_id", "products"}
+_REVIEW_KEYS = {"origin", "warning", "suggested_company_id", "products"}
 
 
 class ReferenceAssignmentTests(ReferenceFixture):
     def setUp(self) -> None:
         super().setUp()
         self.company, self.other = str(self.company), str(self.other)
-        self.assign_sku("A", self.company)
-        self.assign_sku("B", self.other)
-        self.finance(
+        self.assign("A", self.company)
+        self.assign("B", self.other)
+        self.insert_finances(
             [
                 {"route": "PROMOTION", "key": "promo", "amount": -1, "marketplace": "Amazon.ca"},
                 {"route": "SHIPMENT", "key": "ship", "amount": -2},
@@ -77,27 +77,27 @@ class ReferenceAssignmentTests(ReferenceFixture):
         self.reference("SHIPMENT", "ship", [{"sku": "A"}])
         self.reference("SHIPMENT", "theirs", [{"sku": "B"}])
         self.assertEqual(self.one("select private.default_reference_assignments()"), 5)
-        self.administrator = self.account("administrator")
-        self.member = self.account("member", self.company)
+        self.administrator_id = self.account("administrator")
+        self.member_id = self.account("member", self.company)
         self.other_member = self.account("member", self.other)
         self.earlier_promo = self.current_version("promo")
         self.as_user(
-            self.administrator,
+            self.administrator_id,
             "select public.set_reference_assignment(%s,'NA','PROMOTION','promo',%s,%s,%s)",
             (self.seller, self.company, self.earlier_promo, "Bundled with company A"),
         )
 
-    def current_version(self, native_key: str) -> str:
+    def current_version(self, native_id: str) -> str:
         return str(
             self.one(
                 "select current_version_id from public.assignment_keys where native_id=%s",
-                (native_key,),
+                (native_id,),
             )
         )
 
-    def key(self, native_key: str) -> str:
+    def key(self, native_id: str) -> str:
         return str(
-            self.one("select id from public.assignment_keys where native_id=%s", (native_key,))
+            self.one("select id from public.assignment_keys where native_id=%s", (native_id,))
         )
 
     def items(self, user: str) -> list[dict[str, object]]:
@@ -106,22 +106,22 @@ class ReferenceAssignmentTests(ReferenceFixture):
         return result["items"]
 
     def member_item(
-        self, kind: str, native_key: str, company: str, marketplaces: list[str]
+        self, kind: str, native_id: str, company: str, marketplaces: list[str]
     ) -> dict[str, object]:
         return {
             "kind": kind,
             "seller_namespace": self.seller,
             "amazon_scope": "NA",
-            "native_key": native_key,
+            "native_id": native_id,
             "marketplace_names": marketplaces,
             "company_id": company,
-            "key_id": self.key(native_key),
-            "current_version_id": self.current_version(native_key),
+            "key_id": self.key(native_id),
+            "current_version_id": self.current_version(native_id),
         }
 
     def test_member_reads_only_their_company_current_assignments_of_every_kind(self) -> None:
         self.assertEqual(
-            self.items(self.member),
+            self.items(self.member_id),
             [
                 self.member_item("CAMPAIGN", "ad", self.company, ["Amazon.com"]),
                 self.member_item("PROMOTION", "promo", self.company, ["Amazon.ca"]),
@@ -137,19 +137,19 @@ class ReferenceAssignmentTests(ReferenceFixture):
 
     def test_member_items_never_carry_products_suggestions_or_warnings(self) -> None:
         promo = next(
-            item for item in self.items(self.administrator) if item["native_key"] == "promo"
+            item for item in self.items(self.administrator_id) if item["native_id"] == "promo"
         )
         self.assertEqual(promo["warning"], "PRODUCTS_DISAGREE")
         self.assertEqual(promo["suggested_company_id"], self.other)
-        for user in (self.member, self.other_member):
+        for user in (self.member_id, self.other_member):
             for item in self.items(user):
                 self.assertEqual(set(item), _MEMBER_KEYS)
-                self.assertNotIn(self.other if user == self.member else self.company, str(item))
+                self.assertNotIn(self.other if user == self.member_id else self.company, str(item))
 
     def test_administrator_reads_every_known_id_with_review_fields(self) -> None:
-        items = self.items(self.administrator)
+        items = self.items(self.administrator_id)
         self.assertEqual(
-            [(item["native_key"], item["kind"]) for item in items],
+            [(item["native_id"], item["kind"]) for item in items],
             [
                 ("ad", "CAMPAIGN"),
                 ("idle", "CAMPAIGN"),
@@ -161,12 +161,12 @@ class ReferenceAssignmentTests(ReferenceFixture):
             ],
         )
         self.assertTrue(all(set(item) == _MEMBER_KEYS | _REVIEW_KEYS for item in items))
-        by_key = {cast(str, item["native_key"]): item for item in items}
+        by_key = {cast(str, item["native_id"]): item for item in items}
         self.assertEqual(
             by_key["promo"],
             self.member_item("PROMOTION", "promo", self.company, ["Amazon.ca"])
             | {
-                "assignment_origin": "ADMINISTRATOR",
+                "origin": "ADMINISTRATOR",
                 "warning": "PRODUCTS_DISAGREE",
                 "suggested_company_id": self.other,
                 "products": [{"sku": "B", "asin": None, "company_id": self.other}],
@@ -179,12 +179,12 @@ class ReferenceAssignmentTests(ReferenceFixture):
                 "kind": "PROMOTION",
                 "seller_namespace": self.seller,
                 "amazon_scope": "NA",
-                "native_key": "spare",
+                "native_id": "spare",
                 "marketplace_names": [],
                 "company_id": None,
                 "key_id": None,
                 "current_version_id": None,
-                "assignment_origin": None,
+                "origin": None,
                 "warning": "NO_ASSIGNMENT",
                 "suggested_company_id": None,
                 "products": [],
@@ -193,10 +193,10 @@ class ReferenceAssignmentTests(ReferenceFixture):
         self.assertEqual(by_key["idle"]["marketplace_names"], ["Amazon.ca"])
         # A shipment record names no marketplace: its current charges name them.
         self.assertEqual(
-            {key: by_key["ship"][key] for key in ("marketplace_names", "assignment_origin")},
+            {key: by_key["ship"][key] for key in ("marketplace_names", "origin")},
             {
                 "marketplace_names": ["Amazon.com", "Amazon.com.mx"],
-                "assignment_origin": "AUTOMATIC",
+                "origin": "AUTOMATIC",
             },
         )
 
@@ -211,7 +211,7 @@ class ReferenceAssignmentTests(ReferenceFixture):
             return {str(row[0]) for row in rows}
 
         self.assertEqual(
-            keys(self.member),
+            keys(self.member_id),
             {
                 ("SKU", "A"),
                 ("CAMPAIGN", "ad"),
@@ -221,13 +221,13 @@ class ReferenceAssignmentTests(ReferenceFixture):
             },
         )
         self.assertEqual(
-            versions(self.member),
+            versions(self.member_id),
             {self.current_version(key) for key in ("A", "ad", "promo", "quiet", "ship")},
         )
         self.assertEqual(keys(self.other_member), {("SKU", "B"), ("SHIPMENT", "theirs")})
         self.assertNotIn(self.earlier_promo, versions(self.other_member))
-        self.assertNotIn(self.earlier_promo, versions(self.member))
-        self.assertIn(self.earlier_promo, versions(self.administrator))
+        self.assertNotIn(self.earlier_promo, versions(self.member_id))
+        self.assertIn(self.earlier_promo, versions(self.administrator_id))
 
     def test_accounts_without_a_role_are_denied(self) -> None:
         unassigned = self.account("unassigned")
@@ -247,17 +247,17 @@ class ReferenceAssignmentTests(ReferenceFixture):
             return (*owned, self.as_user(user, "execute listed_assignments")[0][0])
 
         self.assertEqual(
-            snapshot(self.member),
+            snapshot(self.member_id),
             (["A", "ad", "promo", "quiet", "ship"], 5, ["ad", "promo", "quiet", "ship"]),
         )
         self.assertEqual(snapshot(self.other_member), (["B", "theirs"], 2, ["theirs"]))
         self.as_user(
-            self.administrator,
+            self.administrator_id,
             "select public.set_reference_assignment(%s,'NA','SHIPMENT','ship',%s,%s,%s)",
             (self.seller, self.other, self.current_version("ship"), "Moved to company B"),
         )
         self.assertEqual(
-            snapshot(self.member), (["A", "ad", "promo", "quiet"], 4, ["ad", "promo", "quiet"])
+            snapshot(self.member_id), (["A", "ad", "promo", "quiet"], 4, ["ad", "promo", "quiet"])
         )
         self.assertEqual(
             snapshot(self.other_member), (["B", "ship", "theirs"], 3, ["ship", "theirs"])
@@ -279,14 +279,14 @@ class ReferenceAssignmentTests(ReferenceFixture):
             "exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a "
             "where a.grantee=0 and a.privilege_type='EXECUTE') "
             "from pg_proc p where p.oid in ('private.current_owned_assignments()'::regprocedure,"
-            "'private.read_reference_assignments()'::regprocedure,"
+            "'private.reference_assignments()'::regprocedure,"
             "'public.reference_assignments()'::regprocedure) order by 1"
         ).fetchall()
         self.assertEqual(
             [(row[0], *row[1:4], *row[5:]) for row in rows],
             [
                 ("private.current_owned_assignments", 0, True, "s", True, False, False, False),
-                ("private.read_reference_assignments", 0, True, "s", True, False, False, False),
+                ("private.reference_assignments", 0, True, "s", True, False, False, False),
                 ("public.reference_assignments", 0, False, "s", True, False, False, False),
             ],
         )
@@ -299,5 +299,113 @@ class ReferenceAssignmentTests(ReferenceFixture):
                 "has_table_privilege('authenticated','private.assignment_candidates','SELECT'),"
                 "has_table_privilege('authenticated','private.reference_charges','SELECT')"
             ).fetchone(),
-            ("TABLE(key_id uuid, version_id uuid)", None, False, False),
+            ("TABLE(key_id uuid, kind text, native_id text, version_id uuid)", None, False, False),
         )
+
+
+class ReferenceRecordTests(ReferenceFixture):
+    def record(self, kind: str, marketplace: str | None, product: tuple[object, ...]) -> None:
+        """Insert one record with one product (sku, asin, fnsku) behind a real batch."""
+        batch = self.reference("STORAGE", "2026-01", [])
+        self.connection.execute(
+            "with record as (insert into private.reference_records "
+            "(kind,seller_namespace,amazon_scope,native_id,marketplace_name,attributes,batch_id) "
+            "select %s,%s,'NA','id',%s,'{}',batch_id from private.source_batch_units "
+            "where version_id=%s returning id) "
+            "insert into private.reference_products (record_id,product_number,sku,asin,fnsku) "
+            "select id,1,%s,%s,%s from record",
+            (kind, self.seller, marketplace, batch, *product),
+        )
+
+    def test_a_record_names_a_marketplace_unless_it_is_a_shipment_and_a_product_an_id(
+        self,
+    ) -> None:
+        rejected: tuple[tuple[str, str | None, tuple[object, ...]], ...] = (
+            ("SKU", "Amazon.com", ("A", None, None)),
+            ("CAMPAIGN", None, ("A", None, None)),
+            ("PROMOTION", None, (None, "B000000001", None)),
+            ("SHIPMENT", "Amazon.com", ("A", None, "X000000001")),
+            ("SHIPMENT", None, (None, None, "X000000001")),
+        )
+        for kind, marketplace, product in rejected:
+            with (
+                self.subTest(kind=kind, marketplace=marketplace, product=product),
+                self.assertRaises(psycopg.errors.CheckViolation),
+                self.connection.transaction(),
+            ):
+                self.record(kind, marketplace, product)
+        self.record("SHIPMENT", None, ("A", None, "X000000001"))
+        self.assertEqual(
+            self.connection.execute(
+                "select r.kind,r.marketplace_name,p.sku,p.asin,p.fnsku "
+                "from private.reference_records r "
+                "join private.reference_products p on p.record_id=r.id"
+            ).fetchall(),
+            [("SHIPMENT", None, "A", None, "X000000001")],
+        )
+
+
+class DefaultAssignmentRefreshTests(ReferenceFixture):
+    def complete_queue(self) -> set[tuple[object, object]]:
+        """Mark every queued company month as published; return the company months."""
+        return {
+            (company, month)
+            for company, month in self.connection.execute(
+                "update private.payout_report_refresh_state set pending=false "
+                "returning company_id,month"
+            ).fetchall()
+        }
+
+    def queue_updates(self) -> int:
+        """Row updates of the queue in this transaction: each request rewrites its rows once."""
+        return cast(
+            int,
+            self.one(
+                "select n_tup_upd from pg_stat_xact_user_tables "
+                "where schemaname='private' and relname='payout_report_refresh_state'"
+            ),
+        )
+
+    def pending(self) -> set[tuple[object, object]]:
+        return {
+            (company, month)
+            for company, month in self.connection.execute(
+                "select company_id,month from private.payout_report_refresh_state where pending"
+            ).fetchall()
+        }
+
+    def test_one_run_requests_one_payout_refresh_for_all_its_assignments(self) -> None:
+        self.assign("A", str(self.company))
+        self.insert_finances(
+            [{"route": "SHIPMENT", "key": key, "amount": -1} for key in ("one", "two", "three")]
+        )
+        for key in ("one", "two", "three"):
+            self.reference("SHIPMENT", key, [{"sku": "A"}])
+        self.connection.execute("select private.ensure_payout_report_months()")
+        queued = self.complete_queue()
+        self.assertTrue(queued)
+        updates = self.queue_updates()
+        self.assertEqual(self.one("select private.default_reference_assignments()"), 3)
+        # Three assignments, one request: every company month is queued by one update.
+        self.assertEqual(self.pending(), queued)
+        self.assertEqual(self.queue_updates(), updates + len(queued))
+        # A run that finds nothing to assign requests nothing.
+        self.assertEqual(self.complete_queue(), queued)
+        updates = self.queue_updates()
+        self.assertEqual(self.one("select private.default_reference_assignments()"), 0)
+        self.assertEqual(self.pending(), set())
+        self.assertEqual(self.queue_updates(), updates)
+        # An administrator's assignment is its own request. The receiving company becomes
+        # eligible, so it gains months of its own.
+        administrator = self.account("administrator")
+        current = self.one(
+            "select current_version_id from public.assignment_keys where native_id='one'"
+        )
+        self.as_user(
+            administrator,
+            "select public.set_reference_assignment(%s,'NA','SHIPMENT','one',%s,%s,'Moved')",
+            (self.seller, self.other, current),
+        )
+        after = self.pending()
+        self.assertLess(queued, after)
+        self.assertEqual({company for company, _ in after - queued}, {self.other})

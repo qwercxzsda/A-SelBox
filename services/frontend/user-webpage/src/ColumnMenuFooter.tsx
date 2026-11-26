@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { Button, Group, Stack, Text } from "@mantine/core";
-import type { ColumnMenuFilter } from "./ColumnFilters";
+import type { ColumnMenuFilter } from "./ColumnFilters.tsx";
 
 export interface ColumnMenuSort {
   direction: "asc" | "desc" | false;

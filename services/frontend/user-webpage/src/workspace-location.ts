@@ -1,12 +1,8 @@
 import type { AppAccount } from "./api/types.ts";
 import { isTableDataset } from "./api/config.ts";
 import { isJsonObject } from "./api/validation.ts";
-import {
-  decodeWorkspaceTab,
-  decodeDatasetView,
-  decodeFeeView,
-  decodeInventoryView,
-} from "./workspace-view-codec.ts";
+import { decodeWorkspaceTab } from "./workspace-tabs.ts";
+import { decodeDatasetView, decodeFeeView, decodeInventoryView } from "./workspace-view-codec.ts";
 import { decodeCompanyList } from "./companies-view.ts";
 import {
   decodeAssignmentList,
@@ -18,7 +14,7 @@ import {
 import { decodePayoutHistoryState } from "./payout-report-view.ts";
 import { decodePayoutVersionSelection } from "./payout-report-scope.ts";
 import { decodeFinancialReviewView } from "./financial-review-view.ts";
-import { withoutWorkspaceLocation } from "./workspace-location-cleanup.ts";
+import { withoutWorkspaceLocation } from "./router-search.ts";
 import { decodeRawDataset } from "./raw-data-view.ts";
 import {
   readDatasetLocation,
@@ -39,8 +35,7 @@ function reportSelection(params: URLSearchParams) {
   return decodePayoutVersionSelection({
     reportId: params.get("report"),
     companyId: params.get("reportCompany"),
-    startDate: params.get("reportFrom"),
-    endDate: params.get("reportTo"),
+    month: params.get("reportMonth"),
     currency: currency === "" ? null : (currency ?? undefined),
     marketplaceName: marketplace === "" ? null : (marketplace ?? undefined),
   });
@@ -161,8 +156,7 @@ export function workspaceLocation(url: URL, account: AppAccount, preferences: Pr
   if (selected) {
     p.set("report", selected.reportId);
     p.set("reportCompany", selected.companyId);
-    p.set("reportFrom", selected.startDate);
-    p.set("reportTo", selected.endDate);
+    p.set("reportMonth", selected.month);
     p.set("reportCurrency", selected.currency ?? "");
     p.set("reportMarketplace", selected.marketplaceName ?? "");
   }

@@ -1,6 +1,10 @@
-import { parseTotalCount } from "./content-range.ts";
+import {
+  parseTotalCount,
+  isJsonObject,
+  parseObjectRows,
+  requiredJsonString,
+} from "./validation.ts";
 import { ApiError, readJson, type ApiTransport } from "./transport.ts";
-import { parseObjectRows, requiredJsonString } from "./validation.ts";
 import type { CanonicalRow } from "./types.ts";
 
 export const LOOKUP_PAGE_SIZE = 1000;
@@ -102,10 +106,11 @@ export async function readAllJsonRows(
   select: string,
   order: string,
   operation: string,
+  idColumn: string,
 ): Promise<Record<string, unknown>[]> {
   return collectLookupRows(
     operation,
-    (row: Record<string, unknown>) => requiredJsonString(row, "id"),
+    (row: Record<string, unknown>) => requiredJsonString(row, idColumn),
     async (offset, firstPage) => {
       const params = new URLSearchParams({
         select,
@@ -134,4 +139,45 @@ export async function readAllJsonRows(
       );
     },
   );
+}
+
+function requirePage(value: unknown, operation: string) {
+  if (!isJsonObject(value) || !Array.isArray(value.rows) || value.rows.length > LOOKUP_PAGE_SIZE) {
+    throw new Error(`${operation} returned an invalid page`);
+  }
+  return value;
+}
+
+/** Paged RPC envelopes mark a following page with `has_next`, without a separate exact count. */
+export async function readAllRpcPages<Row>(
+  readPage: (offset: number, limit: number) => Promise<unknown>,
+  decodeRows: (rows: unknown[]) => Row[],
+  rowKey: (row: Row) => string,
+  operation: string,
+  signal?: AbortSignal,
+): Promise<Row[]> {
+  const rows: Row[] = [];
+  const seen = new Set<string>();
+  let offset = 0;
+  for (;;) {
+    signal?.throwIfAborted();
+    const value = await readPage(offset, LOOKUP_PAGE_SIZE);
+    signal?.throwIfAborted();
+    const page = requirePage(value, operation);
+    const batch = decodeRows(page.rows as unknown[]);
+    if (offset > 0 && batch.length === 0)
+      throw new Error(`${operation} returned an incomplete page. Please retry.`);
+    if (typeof page.has_next !== "boolean")
+      throw new Error(`${operation} returned an invalid page marker`);
+    if (page.has_next && batch.length !== LOOKUP_PAGE_SIZE)
+      throw new Error(`${operation} returned an incomplete page. Please retry.`);
+    for (const row of batch) {
+      const key = rowKey(row);
+      if (seen.has(key)) throw new Error(`${operation} returned a duplicate group`);
+      seen.add(key);
+      rows.push(row);
+    }
+    if (!page.has_next) return rows;
+    offset += LOOKUP_PAGE_SIZE;
+  }
 }

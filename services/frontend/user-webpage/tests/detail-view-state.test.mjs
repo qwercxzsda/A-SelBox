@@ -21,7 +21,7 @@ test("restored summary scope excludes cached amounts and validates query bounds"
       skus: ['A,(quoted)"'],
       marketplaces: ["Amazon.com"],
       sources: ["FINANCES"],
-      types: ["PRODUCT_SALES"],
+      amountTypes: ["PRODUCT_SALES"],
       feeApplicability: ["applicable"],
       search: "quoted",
     },

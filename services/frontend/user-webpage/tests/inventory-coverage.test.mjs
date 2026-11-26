@@ -92,7 +92,6 @@ test("unknown marketplaces and invalid clock values remain unavailable without a
 
 test("inventory empty states distinguish missing coverage, empty captures, company assignment and filtered matches", () => {
   const scope = { captures, marketplaces: ["Amazon.com"], hasItems: false, member: false };
-  assert.equal(inventoryEmptyMessage({ ...scope, captures: undefined }), "Checking inventory…");
   assert.equal(
     inventoryEmptyMessage({ ...scope, captures: [] }),
     "No inventory snapshot for Amazon.com yet",
@@ -111,5 +110,4 @@ test("inventory empty states distinguish missing coverage, empty captures, compa
     "No inventory for your company's SKUs",
   );
   assert.equal(inventoryEmptyMessage({ ...scope, hasItems: true }), "No matching inventory");
-  assert.equal(inventoryEmptyMessage({ ...scope, hasItems: undefined }), "Checking inventory…");
 });

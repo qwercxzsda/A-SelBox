@@ -1,27 +1,27 @@
 import "./PayoutReports.css";
 import { useRef } from "react";
 import { Button, Group } from "@mantine/core";
-import { StatusBadge } from "./StatusBadge";
-import type { Identity } from "./auth-session";
-import { AppliedTableFilters } from "./AppliedTableFilters";
-import { PayoutReportsTable } from "./PayoutReportsTable";
-import { RowDetail } from "./RowDetail";
-import { useFinanceTable } from "./use-finance-table";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { createPayoutHistoryState, decodePayoutHistoryState } from "./payout-report-view";
-import { DATASET_PRESENTATION } from "./view-model";
-import type { CorrectableViewStateProps, DatasetViewState } from "./workspace-view-state";
-import { usePayoutReportSelection } from "./use-payout-report-selection";
-import { ListPageNavigation } from "./ListPageNavigation";
-import { revealSection } from "./reveal-section";
-import { DatasetCountStatus } from "./DatasetCountStatus";
-import { ListToolbar } from "./ListToolbar";
-import { WorkspaceHeader } from "./WorkspaceHeader";
-import { DatasetHelp } from "./DatasetHelp";
-import { EmptyState } from "./EmptyState";
-import { ErrorAlert } from "./ErrorAlert";
-import { loadErrorDetail } from "./load-error";
-import { showsBottomPager } from "./pagination";
+import { StatusBadge } from "./StatusBadge.tsx";
+import type { Identity } from "./auth-session.ts";
+import { AppliedTableFilters } from "./AppliedTableFilters.tsx";
+import { PayoutReportsTable } from "./PayoutReportsTable.tsx";
+import { RowDetail } from "./RowDetail.tsx";
+import { useFinanceTable } from "./use-finance-table.ts";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { createPayoutHistoryState, decodePayoutHistoryState } from "./payout-report-view.ts";
+import { DATASET_PRESENTATION } from "./view-model.ts";
+import type { CorrectableViewStateProps, DatasetViewState } from "./workspace-view-state.ts";
+import { usePayoutReportSelection } from "./use-payout-report-selection.ts";
+import { ListPageNavigation } from "./ListPageNavigation.tsx";
+import { revealSection } from "./reveal-section.ts";
+import { DatasetCountStatus } from "./DatasetCountStatus.tsx";
+import { ListToolbar } from "./ListToolbar.tsx";
+import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
+import { DatasetHelp } from "./DatasetHelp.tsx";
+import { EmptyState } from "./EmptyState.tsx";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { loadErrorDetail } from "./load-error.ts";
+import { showsBottomPager } from "./pagination.ts";
 
 export function PayoutReports({
   identity,
@@ -142,12 +142,6 @@ export function PayoutReports({
           canPrevious,
           canNext,
           isBusy: query.isFetching,
-          onPrevious: () => {
-            table.previousPage();
-          },
-          onNext: () => {
-            table.nextPage();
-          },
           onPageChange: (pageIndex) => {
             table.setPageIndex(pageIndex);
           },

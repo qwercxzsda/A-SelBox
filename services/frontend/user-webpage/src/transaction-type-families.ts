@@ -9,10 +9,10 @@ export const TRANSACTION_TYPE_GROUPS = [
   { id: "other", label: "Other fees & adjustments" },
 ] as const;
 
-export type TypeGroupDefinition = (typeof TRANSACTION_TYPE_GROUPS)[number];
+type TypeGroupDefinition = (typeof TRANSACTION_TYPE_GROUPS)[number];
 export type TypeGroupId = TypeGroupDefinition["id"];
 
-export const TYPES_BY_GROUP: Record<TypeGroupId, readonly string[]> = {
+const TYPES_BY_GROUP: Record<TypeGroupId, readonly string[]> = {
   inventory: [
     "STORAGE_FEES",
     "AGED_STORAGE_FEES",
@@ -68,3 +68,19 @@ export const TYPES_BY_GROUP: Record<TypeGroupId, readonly string[]> = {
   sales: ["PRODUCT_SALES", "PRODUCT_REFUNDS", "RESTOCKING"],
   taxes: ["PRODUCT_TAX", "SHIPPING_TAX", "GIFT_WRAP_TAX", "TAX_WITHHELD", "TAX_RECLASSIFICATION"],
 };
+
+const GROUP_BY_TYPE = new Map(
+  TRANSACTION_TYPE_GROUPS.flatMap((group) =>
+    TYPES_BY_GROUP[group.id].map((type) => [type, group] as const),
+  ),
+);
+const OTHER_GROUP: Extract<TypeGroupDefinition, { id: "other" }> = TRANSACTION_TYPE_GROUPS[6];
+
+/** The group a type browses under; a type no group lists is under Other. */
+export function transactionTypeGroup(type: string): TypeGroupDefinition {
+  return GROUP_BY_TYPE.get(type) ?? OTHER_GROUP;
+}
+
+export function isRegisteredTransactionType(type: string): boolean {
+  return GROUP_BY_TYPE.has(type);
+}

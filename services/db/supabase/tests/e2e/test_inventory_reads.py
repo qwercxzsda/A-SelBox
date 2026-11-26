@@ -4,19 +4,19 @@ from typing import cast
 
 from services.db.supabase.tests.e2e.fixtures import publish_inventory
 from services.db.supabase.tests.e2e.workflow_support import LocalWorkflowCase
-from services.sync.src.database.company_terms import create_company, publish_sku_terms
+from services.db.supabase.tests.publication_fixtures import create_company, publish_sku_assignment
 from services.sync.src.inventory.vocabulary import HEALTH_STATUSES, RECOMMENDED_ACTIONS
 
 
 class InventoryReadTests(LocalWorkflowCase):
     def assign(self, sku: str, company: str) -> None:
-        publish_sku_terms(
+        publish_sku_assignment(
             self.database,
             sku=sku,
             company_id=company,
-            expected_current_version_id=None,
+            expected_version_id=None,
             periods=(),
-            change_reason="Inventory read access fixture",
+            memo="Inventory read access fixture",
         )
 
     def assert_pages(

@@ -1,5 +1,5 @@
-import type { TableDatasetKey } from "./api";
-import { DATASET_PRESENTATION } from "./view-model";
+import type { TableDatasetKey } from "./api/types.ts";
+import { DATASET_PRESENTATION } from "./view-model.ts";
 
 export function DatasetHelp({ dataset }: { dataset: TableDatasetKey }) {
   return (

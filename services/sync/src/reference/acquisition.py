@@ -11,16 +11,15 @@ from sp_api.api import Reports
 from ..amazon.client import create_explicit_sp_api_client
 from ..amazon.credentials import close_quietly, load_lwa_credentials
 from ..amazon.marketplaces import get_credential_scope, validate_marketplace_scope_pair
-from ..amazon.reports.decoding import decompress_report_document
-from ..amazon.reports.documents import download_report_document
+from ..amazon.reports.documents import decompress_report_document, download_report_document
 from ..amazon.reports.jobs import ReportsClient, request_report, safe_report_metadata
 from ..archives.manifests import write_manifest
 from ..archives.storage import ArchiveStorage, archive_document
 from ..seller_namespaces import validate_seller_namespace
 from ..source_serialization import source_mapping
+from . import named_client
+from .named_client import NAMED_SOURCES
 from .reports import REPORT_TYPES
-
-NAMED_SOURCES = ("AD_INVOICE", "CAMPAIGN", "PROMOTION", "SHIPMENT")
 
 
 @dataclass(frozen=True)
@@ -109,22 +108,20 @@ def _download_report(
 def download_reference(
     request: ReferenceRequest, storage: ArchiveStorage, manifest_directory: Path
 ) -> Path:
-    from .named_client import download_named
-
     capture = datetime.now(UTC)
     if request.source in REPORT_TYPES:
         content, compression, metadata = _download_report(request, capture)
     else:
         if request.native_id is None:
             raise ValueError("Missing Amazon ID.")
-        content = download_named(
+        content = named_client.download_named(
             request.source,
             request.scope,
             request.marketplace_id,
             request.native_id,
             profile_id=request.profile_id,
             campaign_aid=request.campaign_aid,
-            ad_type=request.ad_type,
+            ad_program=request.ad_type,
         )
         compression, metadata = None, {}
     document = archive_document(storage, content, source_compression=compression)

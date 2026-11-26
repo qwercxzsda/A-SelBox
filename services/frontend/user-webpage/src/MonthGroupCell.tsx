@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Table, Text, Title } from "@mantine/core";
-import { formatRecordMonth } from "./date-display";
+import { formatRecordMonth } from "./date-display.ts";
 import "./GroupedTable.css";
 
 /** Month heading shared by the saved reports in one table group. */

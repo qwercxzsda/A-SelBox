@@ -16,8 +16,8 @@ function filteredRows() {
     ...liveRow("TARGET", index),
     sku: "TARGET",
     source: "STORAGE",
-    component_type: "STORAGE_FEES",
-    activity_date: "2026-09-02",
+    amount_type: "STORAGE_FEES",
+    posted_date: "2026-09-02",
     source_amount: String(-10 * index),
     ...overrides,
   });
@@ -27,12 +27,12 @@ function filteredRows() {
       marketplace_name: index === 0 ? "Amazon.co.jp" : "Amazon.com",
     })),
     target(1),
-    target(2, { activity_date: "2026-09-03" }),
-    target(3, { activity_date: "2026-09-01" }),
-    target(4, { activity_date: "2026-09-04" }),
+    target(2, { posted_date: "2026-09-03" }),
+    target(3, { posted_date: "2026-09-01" }),
+    target(4, { posted_date: "2026-09-04" }),
     target(5, { marketplace_name: "Amazon.co.uk" }),
     target(6, { source: "FINANCES" }),
-    target(7, { component_type: "PRINCIPAL" }),
+    target(7, { amount_type: "PRINCIPAL" }),
     target(8, { sku: "DIFFERENT" }),
     target(9, { source_amount: "0" }),
   ];
@@ -71,14 +71,14 @@ test("column filters combine with search and inclusive dates, reset the page, an
   await expect(table.locator("time").filter({ hasText: "2026-09-03 12:00:00" })).toHaveCount(1);
   await expect(table.locator("time").filter({ hasText: "UTC" })).toHaveCount(0);
   const params = fixture.requests.at(-1).params;
-  expect(params.getAll("activity_at")).toEqual([
+  expect(params.getAll("posted_at")).toEqual([
     "gte.2026-09-02T00:00:00.000000Z",
     "lt.2026-09-04T00:00:00.000000Z",
   ]);
   expect(params.get("sku")).toBe('in.("TARGET")');
   expect(params.get("marketplace_name")).toBe('in.("Amazon.com")');
   expect(params.get("source")).toBe('in.("STORAGE")');
-  expect(params.get("component_type")).toBe('in.("STORAGE_FEES")');
+  expect(params.get("amount_type")).toBe('in.("STORAGE_FEES")');
   expect(params.get("and")).toBeNull();
   expect(params.get("or")).toContain("Amazon");
   expect(params.get("order")).toBe(originalOrder);
@@ -120,7 +120,7 @@ test("administrator SKU options include unassigned imports from one complete cat
       ...liveRow("MIDDLE", index + 1),
       sku: `MIDDLE-${index}`,
     })),
-    { ...liveRow("LAST", 1), sku: lastSku, activity_date: "2026-08-31" },
+    { ...liveRow("LAST", 1), sku: lastSku, posted_date: "2026-08-31" },
     { ...liveRow("ZERO", 1), sku: "ZZZ-ZERO-ONLY", source: "STORAGE", source_amount: "0" },
   ];
   await signIn(page);
@@ -166,7 +166,7 @@ test("one date or numeric ordering applies at a time while source and date filte
   fixture.liveRows = [
     {
       ...liveRow("ORDER-A", 1),
-      activity_date: "2026-09-03",
+      posted_date: "2026-09-03",
       source_amount: "10",
       fee_rate_percent: "10",
       fee_amount: "-10",
@@ -174,7 +174,7 @@ test("one date or numeric ordering applies at a time while source and date filte
     },
     {
       ...liveRow("ORDER-B", 1),
-      activity_date: "2026-09-02",
+      posted_date: "2026-09-02",
       source_amount: "20",
       fee_rate_percent: "5",
       fee_amount: "-1",
@@ -182,7 +182,7 @@ test("one date or numeric ordering applies at a time while source and date filte
     },
     {
       ...liveRow("ORDER-C", 1),
-      activity_date: "2026-09-01",
+      posted_date: "2026-09-01",
       source_amount: "15",
       fee_rate_percent: "0",
       fee_amount: "0",
@@ -197,7 +197,7 @@ test("one date or numeric ordering applies at a time while source and date filte
   await dates.getByRole("button", { name: "Apply dates", exact: true }).click();
   for (const [label, ordering, column, direction, firstSku] of [
     ["Reported amount", "Lowest first", "source_amount", "asc", "ORDER-A-001"],
-    ["Date (UTC)", "Oldest first", "activity_at", "asc", "ORDER-C-001"],
+    ["Date (UTC)", "Oldest first", "posted_at", "asc", "ORDER-C-001"],
   ]) {
     const menu = await openColumn(page, label);
     await menu.getByRole("button", { name: ordering, exact: true }).click();
@@ -212,17 +212,17 @@ test("one date or numeric ordering applies at a time while source and date filte
       `${column}.${direction}.nullslast,source.asc,source_row_id.asc`,
     );
     expect(params.get("source")).toBe('in.("FINANCES")');
-    expect(params.getAll("activity_at")).toEqual([
+    expect(params.getAll("posted_at")).toEqual([
       "gte.2026-09-01T00:00:00.000000Z",
       "lt.2026-09-04T00:00:00.000000Z",
     ]);
   }
   const dateMenu = await openColumn(page, "Date (UTC)");
   await dateMenu.getByRole("button", { name: "Clear dates", exact: true }).click();
-  await expect.poll(() => fixture.requests.at(-1).params.getAll("activity_at")).toEqual([]);
+  await expect.poll(() => fixture.requests.at(-1).params.getAll("posted_at")).toEqual([]);
   expect(fixture.requests.at(-1).params.get("source")).toBe('in.("FINANCES")');
   expect(fixture.requests.at(-1).params.get("order")).toBe(
-    "activity_at.asc.nullslast,source.asc,source_row_id.asc",
+    "posted_at.asc.nullslast,source.asc,source_row_id.asc",
   );
 });
 

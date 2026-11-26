@@ -52,6 +52,14 @@ def _is_loopback_host(host: str | None) -> bool:
         return False
 
 
+# The values a text domain accepts, read from its check constraint. Pass the domain's name.
+DOMAIN_VALUES: LiteralString = (
+    "select array_agg(value[1]) from pg_constraint c cross join lateral "
+    "regexp_matches(pg_get_constraintdef(c.oid), '''([A-Za-z_]+)''', 'g') value "
+    "where c.contypid=%s::regtype"
+)
+
+
 def read_trusted_sql(path: Path) -> sql.SQL:
     """Read only a repository-owned SQL fixture or migration."""
     return sql.SQL(cast(LiteralString, path.read_text(encoding="utf-8")))

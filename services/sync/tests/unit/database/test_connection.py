@@ -3,6 +3,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
+from ....src.database.config import CONNECT_TIMEOUT_SECONDS
 from ....src.database.connection import PostgresDatabaseConnection
 
 
@@ -28,7 +29,7 @@ class TestPostgresDatabaseConnection(unittest.TestCase):
         with database, self.assertRaisesRegex(RuntimeError, "already open"):
             database.__enter__()
 
-        pool.open.assert_called_once_with()
+        pool.open.assert_called_once_with(wait=True, timeout=CONNECT_TIMEOUT_SECONDS)
         pool.close.assert_called_once_with()
 
 

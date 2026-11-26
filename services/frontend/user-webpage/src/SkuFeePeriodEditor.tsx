@@ -1,10 +1,13 @@
 import type { Ref } from "react";
 import { Button, Group, NativeSelect, Paper, Stack, Text, TextInput } from "@mantine/core";
 import type { UseFormReturnType } from "@mantine/form";
-import type { SkuConfigurationChange, SkuConfigurationPeriod } from "./api";
-import type { SkuFormIssue } from "./sku-configuration-form";
+import type {
+  SkuConfigurationChange,
+  SkuConfigurationPeriod,
+} from "./api/sku-configuration-types.ts";
+import type { SkuFormIssue } from "./sku-configuration-form.ts";
 import marketplaces from "./generated/marketplaces.json";
-import { feePeriodFromInputLabel, feePeriodUntilInputLabel } from "./fee-period-labels";
+import { feePeriodFromInputLabel, feePeriodUntilInputLabel } from "./fee-period-labels.ts";
 
 export function SkuFeePeriodEditor({
   form,

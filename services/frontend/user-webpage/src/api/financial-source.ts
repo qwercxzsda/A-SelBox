@@ -55,24 +55,28 @@ export function createFinancialSourceApi(transport: ApiTransport) {
       if (!transactionId.trim() || transactionId.length > 512)
         throw new Error("Enter an exact Amazon transaction ID");
       validatePagination(pageIndex, SOURCE_LOOKUP_PAGE_SIZE);
-      const records = await transport.postRpc(
+      const page = await transport.postRpc(
         accessToken,
         "financial_source_transaction_lookup",
         {
-          p_native_transaction_id: transactionId,
+          p_transaction_id: transactionId,
           p_limit: SOURCE_LOOKUP_PAGE_SIZE + 1,
           p_offset: pageIndex * SOURCE_LOOKUP_PAGE_SIZE,
         },
         "Amazon transaction lookup",
         signal,
       );
-      if (!Array.isArray(records) || records.length > SOURCE_LOOKUP_PAGE_SIZE + 1)
+      if (
+        !isJsonObject(page) ||
+        !Array.isArray(page.rows) ||
+        page.rows.length > SOURCE_LOOKUP_PAGE_SIZE + 1
+      )
         throw new Error("Amazon transaction lookup returned invalid rows");
-      const rows = mapDatasetRows("finances", records);
+      const rows = mapDatasetRows("finances", page.rows);
       for (const row of rows) {
         if (row.is_current !== "true" && row.is_current !== "false")
           throw new Error("Amazon transaction lookup returned an invalid current selection");
-        if (row.native_transaction_id !== transactionId)
+        if (row.transaction_id !== transactionId)
           throw new Error("Amazon transaction lookup returned a different transaction");
       }
       return {

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ApiError, createApiClient } from "../src/api/client.ts";
-import { CompanyDeletionBlockedError } from "../src/api/company-errors.ts";
+import { createApiClient } from "../src/api/client.ts";
+import { ApiError } from "../src/api/transport.ts";
+import { CompanyDeletionBlockedError } from "../src/api/rpc-errors.ts";
 import { SETTINGS, responseJson } from "./api-fixtures.mjs";
 
 const COMPANY = { id: "0194e7de-9400-7000-8000-000000000123", name: "New Company" };
@@ -20,7 +21,7 @@ test("company creation trims the name and sends only an authenticated creation r
   assert.equal(requested.url.pathname, "/rest/v1/rpc/create_company");
   assert.equal(requested.init.method, "POST");
   assert.equal(requested.init.headers.Authorization, "Bearer user-access");
-  assert.deepEqual(JSON.parse(requested.init.body), { company_name: "New Company" });
+  assert.deepEqual(JSON.parse(requested.init.body), { p_name: "New Company" });
 });
 
 test("an existing company is returned with its server name and ID rather than duplicated locally", async () => {
@@ -68,7 +69,7 @@ test("invalid names fail before HTTP while the 200-character limit matches Postg
   let requests = 0;
   const client = createApiClient(SETTINGS, async (_url, init) => {
     requests += 1;
-    return responseJson([{ ...COMPANY, name: JSON.parse(init.body).company_name, created: true }]);
+    return responseJson([{ ...COMPANY, name: JSON.parse(init.body).p_name, created: true }]);
   });
   for (const name of ["", " \t\n ", "x".repeat(201), "🛒".repeat(201), "bad\0name", null]) {
     await assert.rejects(client.createCompany("user-access", name), /1 to 200 characters/);
@@ -128,7 +129,7 @@ test("company deletion sends an authenticated ID and accepts an already removed 
     assert.equal(requested.url.pathname, "/rest/v1/rpc/delete_company");
     assert.equal(requested.init.method, "POST");
     assert.equal(requested.init.headers.Authorization, "Bearer user-access");
-    assert.deepEqual(JSON.parse(requested.init.body), { target_company_id: COMPANY.id });
+    assert.deepEqual(JSON.parse(requested.init.body), { p_company_id: COMPANY.id });
   }
 });
 
@@ -166,7 +167,7 @@ const BLOCKED_BODY = {
     reasons: [
       { code: "members", count: 2 },
       { code: "assigned_skus", count: 10 },
-      { code: "terms_versions", count: 99 },
+      { code: "assignment_versions", count: 99 },
       { code: "payout_reports", count: 4 },
       { code: "payout_refreshes", count: 3 },
       { code: "other_records", count: 1 },

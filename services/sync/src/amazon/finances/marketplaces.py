@@ -5,16 +5,19 @@ from typing import Protocol, cast
 
 from sp_api.api import Sellers
 
-from ..client import create_explicit_sp_api_client
+from ..client import SdkResponse, create_explicit_sp_api_client
 from ..credentials import AmazonLwaCredentials, close_quietly
 from ..financial_channels import financial_channel_ids
 from ..marketplaces import AmazonCredentialScope
-from ..sellers_participations import SellersClient, SellersParticipationRequestError
 from ..transport import sanitized_throttled_api_call
 
 
-class _PayloadResponse(Protocol):
-    payload: object
+class _SellersClient(Protocol):
+    def get_marketplace_participation(self) -> SdkResponse: ...
+
+
+class SellersParticipationRequestError(RuntimeError):
+    """Report a failed Sellers request without retaining private SDK context."""
 
 
 def fetch_financial_marketplace_ids(
@@ -26,17 +29,17 @@ def fetch_financial_marketplace_ids(
     coverage until their financial identity and time zone are supported. Unknown
     native IDs in actual transaction responses are rejected by preprocessing.
     """
-    client: SellersClient | None = None
+    client: _SellersClient | None = None
     try:
         client = cast(
-            SellersClient,
+            _SellersClient,
             create_explicit_sp_api_client(Sellers, scope.client_marketplace, credentials),
         )
         response = sanitized_throttled_api_call(
             client.get_marketplace_participation,
             safe_error=SellersParticipationRequestError("Sellers marketplace discovery failed."),
         )
-        return financial_marketplace_ids(cast(_PayloadResponse, response).payload, scope)
+        return financial_marketplace_ids(response.payload, scope)
     finally:
         close_quietly(client)
 

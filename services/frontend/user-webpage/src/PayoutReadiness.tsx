@@ -1,20 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef } from "react";
 import { Stack, Table, Text } from "@mantine/core";
-import type { Identity } from "./auth-session";
-import { fetchPayoutReadiness } from "./api";
-import type { PayoutReadinessFacts } from "./api/payout-readiness";
-import { formatRecordDate, formatRecordMonth } from "./date-display";
-import { ErrorAlert } from "./ErrorAlert";
-import { loadErrorDetail } from "./load-error";
-import { PayoutSetupBlockers } from "./PayoutSetupBlockers";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { decodeDetailStrings } from "./detail-view-state";
-import { LookupPagination } from "./LookupPagination";
-import { revealSection } from "./reveal-section";
-import { payoutReadinessState } from "./payout-readiness";
-import { StatusBadge, type StatusTone } from "./StatusBadge";
-import { TableDisclosure } from "./TableDisclosure";
+import type { Identity } from "./auth-session.ts";
+import { apiClient } from "./api/client.ts";
+import type { PayoutReadinessFacts } from "./api/payout-readiness.ts";
+import { formatRecordDate, formatRecordMonth } from "./date-display.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { loadErrorDetail } from "./load-error.ts";
+import { PayoutSetupBlockers } from "./PayoutSetupBlockers.tsx";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { decodeDetailStrings } from "./detail-view-state.ts";
+import { LookupPagination } from "./LookupPagination.tsx";
+import { revealSection } from "./reveal-section.ts";
+import { payoutReadinessState } from "./payout-readiness.ts";
+import { StatusBadge, type StatusTone } from "./StatusBadge.tsx";
+import { TableDisclosure } from "./TableDisclosure.tsx";
 import "./DetailTable.css";
 import "./PayoutReadiness.css";
 
@@ -136,7 +136,7 @@ export function PayoutReadiness({
   const query = useQuery({
     queryKey: ["payout-readiness", identity.session.user.id, month, pageIndex],
     queryFn: ({ signal }) =>
-      fetchPayoutReadiness(identity.session.access_token, month, [], pageIndex, signal),
+      apiClient().fetchPayoutReadiness(identity.session.access_token, month, [], pageIndex, signal),
     staleTime: Infinity,
   });
   const rows = query.data?.rows ?? [];

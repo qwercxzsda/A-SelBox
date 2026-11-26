@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { Alert, Button, Group, Stack, TextInput } from "@mantine/core";
-import { requireCalendarDate } from "./api/filters";
-import type { ColumnMenuFilter } from "./ColumnFilters";
+import { requireCalendarDate } from "./api/filters.ts";
+import type { ColumnMenuFilter } from "./ColumnFilters.tsx";
 
 interface DateFilterError {
   field: "from" | "to" | "range";

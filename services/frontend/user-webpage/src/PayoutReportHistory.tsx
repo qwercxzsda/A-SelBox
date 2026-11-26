@@ -1,15 +1,15 @@
 import { useRef } from "react";
 import { Table, Text } from "@mantine/core";
-import type { CanonicalRow } from "./api";
-import { DETAIL_PAGE_SIZE } from "./api/pagination";
-import { ErrorAlert } from "./ErrorAlert";
-import { loadErrorDetail } from "./load-error";
-import { pageRangeSummary } from "./pagination";
-import type { ColumnDefinition } from "./table-columns";
-import { rowId } from "./view-model";
-import { PaginationBar } from "./PaginationBar";
-import { PayoutReportRow } from "./PayoutReportRow";
-import type { PayoutReportHistoryPage } from "./use-payout-report-histories";
+import type { CanonicalRow } from "./api/types.ts";
+import { DETAIL_PAGE_SIZE } from "./api/pagination.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { loadErrorDetail } from "./load-error.ts";
+import { pageRangeSummary } from "./pagination.ts";
+import type { ColumnDefinition } from "./table-columns.ts";
+import { rowId } from "./view-model.ts";
+import { PaginationBar } from "./PaginationBar.tsx";
+import { PayoutReportRow } from "./PayoutReportRow.tsx";
+import type { PayoutReportHistoryPage } from "./use-payout-report-histories.ts";
 
 export function PayoutReportHistory({
   page,
@@ -89,12 +89,6 @@ export function PayoutReportHistory({
                       : pageIndex + 1 < pageCount
                   }
                   isBusy={query.isFetching}
-                  onPrevious={() => {
-                    changePage(pageIndex - 1);
-                  }}
-                  onNext={() => {
-                    changePage(pageIndex + 1);
-                  }}
                   onPageChange={changePage}
                   summary={
                     query.isPending

@@ -5,7 +5,7 @@ from typing import cast
 import psycopg
 
 from services.db.supabase.tests.local_database import require_row
-from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
+from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
 _POLL = "select public.workspace_revisions(%s::text[])"
 _SOURCES = ["finances", "references", "fees", "inventory", "payouts"]
@@ -79,7 +79,7 @@ class WorkspaceRevisionTests(SourceModelFixture):
         self.connection.commit()
         self.assertEqual(self.revisions(member), initial)
         _, _version = self.finances(
-            [self.transaction("5", activity_date="2026-06-01")],
+            [self.transaction("5", posted_date="2026-06-01")],
             acquisition_id=acquisition,
             version="v99",
         )
@@ -89,7 +89,7 @@ class WorkspaceRevisionTests(SourceModelFixture):
         self.assertNotEqual(first["finances"], initial["finances"])
         self.assertEqual(first["fees"], initial["fees"])
         self.finances(
-            [self.transaction("0", activity_date="2026-06-01")],
+            [self.transaction("0", posted_date="2026-06-01")],
             acquisition_id=acquisition,
             version="v1",
         )
@@ -131,18 +131,7 @@ class WorkspaceRevisionTests(SourceModelFixture):
                 "select current_version_id from public.assignment_keys where id=%s", (sku_a,)
             ).fetchone()
         )
-        self.call(
-            "publish_sku_terms",
-            {
-                "id": new_id(),
-                "sku_id": sku_a,
-                "sku": "SKU",
-                "company_id": company_b,
-                "expected_current_version_id": str(current[0]),
-                "change_reason": "Transfer",
-                "periods": [],
-            },
-        )
+        self.publish_assignment(sku_a, company_b, [], expected=str(current[0]))
         self.connection.commit()
         self.assertNotEqual(self.revisions(member_a)["fees"], first_a["fees"])
         self.assertNotEqual(self.revisions(member_b)["fees"], first_b["fees"])

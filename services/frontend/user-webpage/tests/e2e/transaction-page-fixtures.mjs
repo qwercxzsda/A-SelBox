@@ -3,7 +3,7 @@ export function transactionPageParams(args) {
   const params = transactionFilterParams(args);
   params.set("limit", String(args.p_limit));
   params.set("offset", String(args.p_offset));
-  const column = args.p_order_by === "amount" ? "source_amount" : "activity_at";
+  const column = args.p_order_by === "amount" ? "source_amount" : "posted_at";
   const tieDirection = args.p_order_by === "amount" ? "asc" : args.p_direction;
   const nulls =
     args.p_order_by !== "amount" && args.p_direction === "desc" ? "nullsfirst" : "nullslast";
@@ -15,10 +15,10 @@ export function transactionPageParams(args) {
 }
 
 export function sourceTransactionPageParams(args) {
-  const params = sourceTransactionFilterParams(args);
+  const params = transactionFilterParams(args);
   params.set("limit", String(args.p_limit));
   params.set("offset", String(args.p_offset));
-  const column = args.p_order_by === "amount" ? "amount" : "activity_at";
+  const column = args.p_order_by === "amount" ? "amount" : "posted_at";
   const tieDirection = args.p_order_by === "amount" ? "asc" : args.p_direction;
   const nulls =
     args.p_order_by !== "amount" && args.p_direction === "desc" ? "nullsfirst" : "nullslast";
@@ -26,59 +26,55 @@ export function sourceTransactionPageParams(args) {
   return params;
 }
 
-export function sourceTransactionFilterParams(args) {
-  const params = new URLSearchParams();
-  addSearch(params, args);
-  addUtcDates(params, args);
-  for (const [field, values] of [
-    ["sku", args.p_skus],
-    ["marketplace_name", args.p_marketplaces],
-    ["component_type", args.p_types],
-  ]) {
-    if (values.length > 0) params.set(field, `in.(${values.map(JSON.stringify).join(",")})`);
-  }
-  return params;
+/** A raw Finances row has the source FINANCES and no company, as the database reads it. */
+export function rawTransactionRow(row) {
+  return { ...row, source: "FINANCES", company_id: null };
 }
 
 export function transactionFilterParams(args) {
+  const filter = args.p_filter ?? {};
   const params = new URLSearchParams();
-  addSearch(params, args);
-  if (args.p_currency) params.set("currency", `eq.${args.p_currency}`);
-  if (args.p_fee_applicable !== null) params.set("fee_applicable", String(args.p_fee_applicable));
-  addUtcDates(params, args);
-  if (args.p_company_ids.length > 0)
-    params.set("company_id", `in.(${[...args.p_company_ids].sort().join(",")})`);
+  addSearch(params, filter);
+  if (filter.currency) params.set("currency", `eq.${filter.currency}`);
+  if (filter.fee_applicable !== undefined && filter.fee_applicable !== null)
+    params.set("fee_applicable", String(filter.fee_applicable));
+  addUtcDates(params, filter);
+  if (filter.company_ids?.length > 0)
+    params.set("company_id", `in.(${[...filter.company_ids].sort().join(",")})`);
   for (const [field, values] of [
-    ["sku", args.p_skus],
-    ["marketplace_name", args.p_marketplaces],
-    ["source", args.p_sources],
-    ["component_type", args.p_types],
+    ["sku", filter.skus],
+    ["marketplace_name", filter.marketplaces],
+    ["source", filter.sources],
+    ["amount_type", filter.amount_types],
   ]) {
-    if (values.length > 0) params.set(field, `in.(${values.map(JSON.stringify).join(",")})`);
+    if (values?.length > 0) params.set(field, `in.(${values.map(JSON.stringify).join(",")})`);
   }
   return params;
 }
 
-function addSearch(params, args) {
-  if ("p_search" in args) throw new Error("Transaction search must use exact value arrays");
+/** When any search list is set, a row matches when any list names it; missing lists name nothing. */
+function addSearch(params, filter) {
   const values = {
-    sku: args.p_search_skus,
-    component_type: args.p_search_types,
-    marketplace_name: args.p_search_marketplaces,
-    ...(Object.hasOwn(args, "p_search_sources") ? { source: args.p_search_sources } : {}),
+    sku: filter.search_skus,
+    amount_type: filter.search_amount_types,
+    marketplace_name: filter.search_marketplaces,
+    source: filter.search_sources,
   };
-  if (Object.values(values).some((selection) => selection !== null)) {
-    if (Object.values(values).some((selection) => !Array.isArray(selection)))
-      throw new Error("Active transaction searches require all exact value arrays");
-    params.set("or", JSON.stringify(values));
-  }
+  if (Object.values(values).every((selection) => selection === undefined || selection === null))
+    return;
+  params.set(
+    "or",
+    JSON.stringify(
+      Object.fromEntries(Object.entries(values).map(([key, list]) => [key, list ?? []])),
+    ),
+  );
 }
 
-function addUtcDates(params, args) {
-  if (args.p_date_from) params.append("activity_at", `gte.${args.p_date_from}T00:00:00.000000Z`);
-  if (args.p_date_to) {
-    const next = new Date(`${args.p_date_to}T00:00:00Z`);
+function addUtcDates(params, filter) {
+  if (filter.date_from) params.append("posted_at", `gte.${filter.date_from}T00:00:00.000000Z`);
+  if (filter.date_to) {
+    const next = new Date(`${filter.date_to}T00:00:00Z`);
     next.setUTCDate(next.getUTCDate() + 1);
-    params.append("activity_at", `lt.${next.toISOString().replace(".000Z", ".000000Z")}`);
+    params.append("posted_at", `lt.${next.toISOString().replace(".000Z", ".000000Z")}`);
   }
 }

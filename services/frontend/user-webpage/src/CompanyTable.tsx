@@ -1,13 +1,14 @@
 import type { RefObject } from "react";
 import { Table } from "@mantine/core";
-import type { Company } from "./api";
-import { ColumnMenu } from "./ColumnMenu";
-import { EmptyState } from "./EmptyState";
-import { ListRowName } from "./ListRowName";
-import { RecordTable, type RecordColumn } from "./RecordTable";
-import { RecordTimestamp } from "./RecordTimestamp";
-import { inspectableRowProps } from "./inspectable-row";
-import type { CompanyListState, CompanySortColumn } from "./companies-view";
+import type { Company } from "./api/types.ts";
+import { ColumnMenu } from "./ColumnMenu.tsx";
+import { EmptyState } from "./EmptyState.tsx";
+import { ListRowName } from "./ListRowName.tsx";
+import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
+import { RecordTimestamp } from "./RecordTimestamp.tsx";
+import { inspectableRowProps } from "./inspectable-row.ts";
+import type { CompanyListState, CompanySortColumn } from "./companies-view.ts";
+import { MutedValue } from "./StackedValue.tsx";
 
 const SORT_LABELS: Record<CompanySortColumn, { ascending: string; descending: string }> = {
   name: { ascending: "A to Z", descending: "Z to A" },
@@ -100,11 +101,7 @@ export function CompanyTable({
               <span aria-label={assignmentSummary}>{skus.length.toLocaleString("en-US")}</span>
             </Table.Td>
             <Table.Td>
-              {company.created_at ? (
-                <RecordTimestamp value={company.created_at} />
-              ) : (
-                <span className="muted-value">—</span>
-              )}
+              {company.created_at ? <RecordTimestamp value={company.created_at} /> : <MutedValue />}
             </Table.Td>
           </Table.Tr>
         );

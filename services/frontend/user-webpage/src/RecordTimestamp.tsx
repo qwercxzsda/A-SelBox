@@ -1,4 +1,4 @@
-import { formatRecordDate } from "./date-display";
+import { formatRecordDate } from "./date-display.ts";
 import "./RecordTimestamp.css";
 
 /** A timestamp cell in UTC; its column heading carries "(UTC)". */

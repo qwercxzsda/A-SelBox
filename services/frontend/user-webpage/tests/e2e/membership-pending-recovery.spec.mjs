@@ -158,7 +158,7 @@ test("an earlier account's late completion cannot replace the current account's 
   const fixture = await startAssignment(page);
   const response = deferred();
   fixture.beforeMembership = ({ body }) =>
-    body.target_user_id === targetUser ? response.promise : Promise.resolve();
+    body.p_user_id === targetUser ? response.promise : Promise.resolve();
   try {
     await drawer(page).getByRole("button", { name: "Save membership", exact: true }).click();
     await expect.poll(() => fixture.membershipRequests.length).toBe(1);

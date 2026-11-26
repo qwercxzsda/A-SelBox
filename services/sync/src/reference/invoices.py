@@ -37,10 +37,7 @@ def _money(value: object, currency: str) -> Decimal:
 
 
 def invoice_rows(
-    invoice: Mapping[str, object],
-    native_id: str,
-    profile_id: str,
-    currency_decimals: Mapping[str, int],
+    invoice: Mapping[str, object], native_id: str, profile_id: str
 ) -> dict[str, object]:
     summary = object_value(invoice["invoiceSummary"])
     if identifier(summary["id"]) != native_id:
@@ -55,7 +52,7 @@ def invoice_rows(
     if rate not in (0, 10, 1000):
         raise ValueError("Unsupported advertising invoice tax rate.")
     multiplier = Decimal("0.10") if rate else Decimal(0)
-    currency_unit(currency, currency_decimals)
+    currency_unit(currency)
     rows: list[dict[str, object]] = []
     names: dict[str, list[dict[str, object]]] = {}
     for item in array(invoice["invoiceLines"]):
@@ -114,7 +111,6 @@ def invoice_rows(
         "tax_country": next(iter(countries)) if len(countries) == 1 else None,
         "tax_rate_stated": rate,
         "tax_rate_percent": multiplier * 100,
-        "line_count": len(rows),
         "currency": currency,
         "invoice_status": status,
         "invoice_date": date.fromisoformat(text(summary["invoiceDate"])),

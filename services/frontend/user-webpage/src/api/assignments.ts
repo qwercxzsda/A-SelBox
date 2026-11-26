@@ -13,13 +13,10 @@ import { isUuid, requireUuid } from "./validation.ts";
 export const DEFAULT_ASSIGNMENT_MEMO = "Administrator updated assignment";
 
 /** The ID a save names. */
-type AssignmentIdentity = Pick<
-  Assignment,
-  "sellerNamespace" | "amazonScope" | "kind" | "nativeKey"
->;
+type AssignmentIdentity = Pick<Assignment, "sellerNamespace" | "amazonScope" | "kind" | "nativeId">;
 
 /** The saved company, the reason, and the version the change started from. */
-export interface AssignmentChange {
+interface AssignmentChange {
   companyId: string | null;
   memo: string;
   expectedVersionId: string | null;
@@ -80,7 +77,7 @@ export function createAssignmentApi(transport: ApiTransport) {
           p_seller_namespace: assignment.sellerNamespace,
           p_amazon_scope: assignment.amazonScope,
           p_kind: assignment.kind,
-          p_native_key: assignment.nativeKey,
+          p_native_id: assignment.nativeId,
           p_company_id: companyId,
           p_memo: memo.trim() || DEFAULT_ASSIGNMENT_MEMO,
           p_expected_version_id: expectedVersionId,

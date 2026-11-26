@@ -11,9 +11,9 @@ function rows() {
   return Array.from({ length: 55 }, (_, index) => ({
     ...liveRow("RELOAD", index, companyId),
     source_row_id: `row-${index}`,
-    activity_date: "2026-06-30",
+    posted_date: "2026-06-30",
     source: "FINANCES",
-    component_type: "PRODUCT_SALES",
+    amount_type: "PRODUCT_SALES",
     source_amount: "1",
     fee_amount: "0",
     company_amount: "1",
@@ -31,8 +31,7 @@ test("F5 restores the selected payout, marketplace, type, and record page", asyn
       id: reportId,
       company_id: companyId,
       currency: "USD",
-      start_date: "2026-06-01",
-      end_date: "2026-06-30",
+      month: "2026-06-01",
       created_at: "2026-09-27",
       source_amount: "55",
       fee_amount: "0",
@@ -124,7 +123,7 @@ test("F5 restores an summary drilldown and fetches current values for its saved 
       .map(([, value]) => value)
       .join("\n"),
   );
-  expect(snapshots).not.toContain("reportedAmount");
+  expect(snapshots).not.toContain("sourceAmount");
   expect(snapshots).not.toContain("source_amount");
   fixture.liveRows = fixture.liveRows.slice(0, 5);
   fixture.breakdownRows = [typeBucket("PRODUCT_SALES", "5", { rowCount: 5 })];

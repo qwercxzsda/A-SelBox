@@ -1,7 +1,8 @@
 import { searchValues } from "./search-fixtures.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ApiError, createApiClient } from "../src/api/client.ts";
+import { createApiClient } from "../src/api/client.ts";
+import { ApiError } from "../src/api/transport.ts";
 import { DATASET_CONFIG } from "../src/api/config.ts";
 import { SETTINGS, responseJson, datasetRecord, csvRecord, pageRequest } from "./api-fixtures.mjs";
 
@@ -14,7 +15,7 @@ test("206 CSV pages retain exact money and stable dataset-specific ordering", as
       requested = { url: new URL(url), init };
       return new Response(csvRecord(record), {
         status: 206,
-        headers: { "Content-Range": "25-25/129", "Content-Type": "text/csv" },
+        headers: { "Content-Range": "25-25/*", "Content-Type": "text/csv" },
       });
     });
     const result = await client.fetchDatasetPage(
@@ -24,7 +25,7 @@ test("206 CSV pages retain exact money and stable dataset-specific ordering", as
         searchValues: searchValues({ skus: ["row"] }),
       }),
     );
-    assert.equal(result.totalCount, 129);
+    assert.equal(result.totalCount, null);
     assert.equal(result.rows.length, 1);
     assert.equal(requested.url.searchParams.get("offset"), "25");
     assert.equal(requested.url.searchParams.get("limit"), "25");
@@ -36,6 +37,7 @@ test("206 CSV pages retain exact money and stable dataset-specific ordering", as
     for (const column of DATASET_CONFIG[dataset].idColumns)
       assert.ok(orderedColumns.includes(column));
     assert.equal(new Headers(requested.init.headers).get("Accept"), "text/csv");
+    assert.equal(new Headers(requested.init.headers).has("Prefer"), false);
     assert.equal(new Headers(requested.init.headers).get("Authorization"), "Bearer test-access");
   }
 });
@@ -124,14 +126,14 @@ test("resolved search values stay literal JSON arrays on all three transaction t
     const client = createApiClient(SETTINGS, async (url, init) => {
       assert.equal(new URL(url).search, "");
       assert.equal(init.method, "POST");
-      assert.deepEqual(JSON.parse(init.body).p_search_skus, [search.trim()]);
+      assert.deepEqual(JSON.parse(init.body).p_filter.search_skus, [search.trim()]);
       assert.equal("p_search" in JSON.parse(init.body), false);
       assert.equal(JSON.parse(init.body).p_offset, 50);
       assert.equal(
         new URL(url).pathname,
         `/rest/v1/rpc/${dataset === "live" ? "transaction_page" : "source_transaction_page"}`,
       );
-      return responseJson({ rows: [], total_count: "0" });
+      return responseJson({ rows: [] });
     });
     await client.fetchDatasetPage(
       pageRequest(dataset, {

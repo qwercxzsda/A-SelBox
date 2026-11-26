@@ -1,30 +1,32 @@
+import { companyNames } from "./view-model.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@mantine/core";
-import { fetchTransactionTypeTotals, type DatasetFilters } from "./api";
-import { selectedPeriod, type DateRange, type PeriodDefinition } from "./summary-periods";
-import { CurrentTotals } from "./CurrentTotals";
-import { TypeBreakdown } from "./TypeBreakdown";
-import type { Identity } from "./auth-session";
-import { loadErrorDetail } from "./load-error";
-import { useTransactionSummaries } from "./use-transaction-summaries";
-import { SummaryRecords } from "./SummaryRecords";
-import { useWorkspacePreference } from "./use-workspace-preference";
+import type { DatasetFilters } from "./api/types.ts";
+import { apiClient } from "./api/client.ts";
+import { selectedPeriod, type DateRange, type PeriodDefinition } from "./summary-periods.ts";
+import { CurrentTotals } from "./CurrentTotals.tsx";
+import { TypeBreakdown } from "./TypeBreakdown.tsx";
+import type { Identity } from "./auth-session.ts";
+import { loadErrorDetail } from "./load-error.ts";
+import { useTransactionSummaries } from "./use-transaction-summaries.ts";
+import { SummaryRecords } from "./SummaryRecords.tsx";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
 import {
   decodeSummaryBreakdown,
   summaryBreakdownKey,
   type SummaryBreakdownSelection,
-} from "./detail-view-state";
-import { resolveTransactionSearch } from "./transaction-search";
-import { transactionSummaryFilters } from "./transaction-summary-filters";
-import type { TypeGroupId } from "./transaction-type-families";
-import { TransactionTrends } from "./TransactionTrends";
-import { useTransactionTrends } from "./use-transaction-trends";
+} from "./detail-view-state.ts";
+import { resolveTransactionSearch } from "./transaction-search.ts";
+import { transactionSummaryFilters } from "./transaction-summary-filters.ts";
+import type { TypeGroupId } from "./transaction-type-families.ts";
+import { TransactionTrends } from "./TransactionTrends.tsx";
+import { useTransactionTrends } from "./use-transaction-trends.ts";
 import {
   decodeTransactionSummaryView,
   TRANSACTION_SUMMARY_VIEWS,
   TRANSACTION_TREND_LABELS,
   type TransactionSummaryView,
-} from "./transaction-trend-periods";
+} from "./transaction-trend-periods.ts";
 
 export function TransactionSummaries({
   identity,
@@ -78,8 +80,8 @@ export function TransactionSummaries({
       ))}
     </div>
   );
-  const companyNames = new Map(identity.companies.map((company) => [company.id, company.name]));
-  const appliedFilters = transactionSummaryFilters(scope, companyNames, account.access_role);
+  const companies = companyNames(identity.companies);
+  const appliedFilters = transactionSummaryFilters(scope, companies, account.access_role);
   const [breakdown, setBreakdown] = useWorkspacePreference<SummaryBreakdownSelection | null>(
     "summary-breakdown",
     () => null,
@@ -122,7 +124,7 @@ export function TransactionSummaries({
     enabled: breakdown !== null,
     queryFn: ({ signal }) => {
       if (breakdown === null) throw new Error("Select a period to view its breakdown.");
-      return fetchTransactionTypeTotals({
+      return apiClient().fetchTransactionTypeTotals({
         accessToken: session.access_token,
         dateFrom: breakdown.period.range.from,
         dateTo: breakdown.period.range.to,
@@ -157,7 +159,7 @@ export function TransactionSummaries({
           appliedFilters={appliedFilters}
           onDatesChange={onPeriodSelect}
           onRetry={onRetry}
-          onOpenBreakdown={(range, marketplace, currency, focusedGroup) => {
+          onOpenBreakdown={(range, currency, marketplace, focusedGroup) => {
             const period = selectedPeriod(range);
             if (period)
               openBreakdown(
@@ -181,7 +183,7 @@ export function TransactionSummaries({
         title={breakdown?.title ?? ""}
         appliedFilters={
           breakdown
-            ? transactionSummaryFilters(breakdown.scope, companyNames, account.access_role)
+            ? transactionSummaryFilters(breakdown.scope, companies, account.access_role)
             : []
         }
         periodLabel={breakdown?.period.label ?? ""}

@@ -1,6 +1,6 @@
 import { Button, Text } from "@mantine/core";
-import { AuthPanel } from "./AuthPanel";
-import { ErrorAlert } from "./ErrorAlert";
+import { AuthPanel } from "./AuthPanel.tsx";
+import { ErrorAlert } from "./ErrorAlert.tsx";
 
 export function SessionRestorePanel({
   pending,

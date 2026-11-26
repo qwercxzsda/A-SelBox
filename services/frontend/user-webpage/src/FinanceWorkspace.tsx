@@ -1,34 +1,29 @@
 import { Tabs } from "@mantine/core";
 import { useEffect, type SetStateAction } from "react";
-import type { TableDatasetKey } from "./api";
-import { ErrorAlert } from "./ErrorAlert";
-import { FinanceDataset } from "./FinanceDataset";
-import type { Identity } from "./auth-session";
-import { CurrentFees } from "./CurrentFees";
-import { Inventory } from "./Inventory";
-import { Assignments } from "./Assignments";
-import { FinancialReview } from "./FinancialReview";
-import { RawData } from "./RawData";
-import { useSkuConfiguration } from "./use-sku-configuration";
+import type { DatasetFilters, TableDatasetKey } from "./api/types.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { FinanceDataset } from "./FinanceDataset.tsx";
+import type { Identity } from "./auth-session.ts";
+import { CurrentFees } from "./CurrentFees.tsx";
+import { Inventory } from "./Inventory.tsx";
+import { Assignments } from "./Assignments.tsx";
+import { FinancialReview } from "./FinancialReview.tsx";
+import { RawData } from "./RawData.tsx";
+import { useSkuConfiguration } from "./use-sku-configuration.ts";
 import {
   createDatasetViewState,
   createFeeViewState,
   createInventoryViewState,
   type DatasetViewState,
-} from "./workspace-view-state";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import {
-  decodeDatasetViews,
-  decodeFeeView,
-  decodeInventoryView,
-  decodeWorkspaceTab,
-} from "./workspace-view-codec";
-import { normalizeDatasetFilters } from "./dataset-filters";
-import { Companies } from "./Companies";
-import { decodeCompanyReturnTab, type CompanyReturnTab } from "./companies-view";
-import { useWorkspaceNavigationFocus } from "./use-workspace-navigation-focus";
-import { workspaceDocumentTitle, type WorkspaceTab } from "./workspace-tabs";
-import { WorkspaceTabList } from "./WorkspaceTabList";
+} from "./workspace-view-state.ts";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { decodeDatasetViews, decodeFeeView, decodeInventoryView } from "./workspace-view-codec.ts";
+import { normalizeDatasetFilters } from "./dataset-filters.ts";
+import { Companies } from "./Companies.tsx";
+import { decodeCompanyReturnTab, type CompanyReturnTab } from "./companies-view.ts";
+import { useWorkspaceNavigationFocus } from "./use-workspace-navigation-focus.ts";
+import { decodeWorkspaceTab, workspaceDocumentTitle, type WorkspaceTab } from "./workspace-tabs.ts";
+import { WorkspaceTabList } from "./WorkspaceTabList.tsx";
 
 interface WorkspaceProps {
   identity: Identity;
@@ -38,12 +33,12 @@ interface WorkspaceProps {
 }
 
 export function FinanceWorkspace(props: WorkspaceProps) {
-  const [dataset, setDataset] = useWorkspacePreference<WorkspaceTab>(
+  const [tab, setTab] = useWorkspacePreference<WorkspaceTab>(
     "tab",
     () => "live",
     (value) => decodeWorkspaceTab(value, props.identity.account),
   );
-  const activeTab = useWorkspaceNavigationFocus(dataset);
+  const activeTab = useWorkspaceNavigationFocus(tab);
   const [companyReturnTo, setCompanyReturnTo] = useWorkspacePreference<CompanyReturnTab | null>(
     "companies:return-to",
     () => null,
@@ -62,18 +57,17 @@ export function FinanceWorkspace(props: WorkspaceProps) {
   const feeConfiguration = useSkuConfiguration(
     props.identity,
     props.onRetry,
-    feeViewState,
     setFeeViewState,
-    dataset === "fees",
+    tab === "fees",
   );
-  const documentTitle = workspaceDocumentTitle(dataset, props.identity);
+  const documentTitle = workspaceDocumentTitle(tab, props.identity);
   useEffect(() => {
     document.title = documentTitle;
   }, [documentTitle]);
 
   function addCompany(from: CompanyReturnTab) {
     setCompanyReturnTo(from);
-    setDataset("companies");
+    setTab("companies");
   }
 
   /** Updates one dataset's view through `write`: a user's change, or a correction. */
@@ -91,72 +85,64 @@ export function FinanceWorkspace(props: WorkspaceProps) {
   const updateDatasetView = datasetViewWriter(setDatasetViews);
   const correctDatasetView = datasetViewWriter(correctDatasetViews);
 
-  function showCompanyMembers(companyId: string) {
-    updateDatasetView("accounts", (previous) => ({
+  /** Open a list on its first page with only `filters` applied. */
+  function showFiltered(dataset: "accounts" | "live", filters: Partial<DatasetFilters>) {
+    updateDatasetView(dataset, (previous) => ({
       ...previous,
       search: "",
-      filters: { ...normalizeDatasetFilters(), companyIds: [companyId] },
+      filters: { ...normalizeDatasetFilters(), ...filters },
       pagination: { ...previous.pagination, pageIndex: 0 },
       selectedRowId: null,
     }));
+    setTab(dataset);
+  }
+
+  function showCompanyMembers(companyId: string) {
     setCompanyReturnTo(null);
-    setDataset("accounts");
+    showFiltered("accounts", { companyIds: [companyId] });
   }
 
   function showSkuTransactions(sku: string) {
-    updateDatasetView("live", (previous) => ({
-      ...previous,
-      search: "",
-      filters: { ...normalizeDatasetFilters(), skus: [sku] },
-      pagination: { ...previous.pagination, pageIndex: 0 },
-      selectedRowId: null,
-    }));
-    setDataset("live");
+    showFiltered("live", { skus: [sku] });
   }
   return (
     <>
       {props.updateError ? (
-        dataset === "inventory" ? (
+        <ErrorAlert
+          title="Could not check for updates"
+          detail={props.updateError}
           // Inventory is a daily snapshot: its check repeats on its own, with no manual retry.
-          <ErrorAlert
-            title="Could not check for updates"
-            detail={props.updateError}
-            retriesAutomatically
-          />
-        ) : (
-          <ErrorAlert
-            title="Could not check for updates"
-            detail={props.updateError}
-            // A Retry during a running check is queued, never ignored, so it stays enabled.
-            onRetry={() => void props.onRetry()}
-          />
-        )
+          // Elsewhere a Retry during a running check is queued, never ignored, so it stays enabled.
+          {...(tab === "inventory"
+            ? { retriesAutomatically: true as const }
+            : { onRetry: () => void props.onRetry() })}
+        />
       ) : null}
       <Tabs
-        value={dataset}
+        value={tab}
         onChange={(value) => {
           const next = decodeWorkspaceTab(value, props.identity.account);
           if (next !== value) return;
           if (next === "companies") setCompanyReturnTo(null);
-          setDataset(next);
+          setTab(next);
         }}
         className="dataset-tabs"
       >
-        <WorkspaceTabList identity={props.identity} active={dataset} activeTabRef={activeTab} />
-        <Tabs.Panel value={dataset} pt="md">
-          {dataset === "companies" ? (
+        <WorkspaceTabList identity={props.identity} active={tab} activeTabRef={activeTab} />
+        <Tabs.Panel value={tab} pt="md">
+          {tab === "companies" ? (
             <Companies
               updating={props.isUpdating}
               identity={props.identity}
               returnTo={companyReturnTo}
               onReturn={() => {
-                if (companyReturnTo) setDataset(companyReturnTo);
+                if (companyReturnTo) setTab(companyReturnTo);
                 setCompanyReturnTo(null);
               }}
               onShowMembers={showCompanyMembers}
               onShowTransactions={showSkuTransactions}
             />
-          ) : dataset === "inventory" ? (
+          ) : tab === "inventory" ? (
             <Inventory
               updating={props.isUpdating}
               identity={props.identity}
@@ -165,7 +151,7 @@ export function FinanceWorkspace(props: WorkspaceProps) {
               onViewStateCorrect={correctInventoryViewState}
               onShowTransactions={showSkuTransactions}
             />
-          ) : dataset === "assignments" ? (
+          ) : tab === "assignments" ? (
             <Assignments
               updating={props.isUpdating}
               identity={props.identity}
@@ -174,7 +160,7 @@ export function FinanceWorkspace(props: WorkspaceProps) {
                 addCompany("assignments");
               }}
             />
-          ) : dataset === "raw-data" ? (
+          ) : tab === "raw-data" ? (
             <RawData
               updating={props.isUpdating}
               identity={props.identity}
@@ -184,9 +170,9 @@ export function FinanceWorkspace(props: WorkspaceProps) {
               onViewCorrect={correctDatasetView}
               onShowTransactions={showSkuTransactions}
             />
-          ) : dataset === "financial-review" ? (
+          ) : tab === "financial-review" ? (
             <FinancialReview identity={props.identity} />
-          ) : dataset === "fees" ? (
+          ) : tab === "fees" ? (
             <CurrentFees
               updating={props.isUpdating}
               identity={props.identity}
@@ -201,20 +187,20 @@ export function FinanceWorkspace(props: WorkspaceProps) {
           ) : (
             <FinanceDataset
               updating={props.isUpdating}
-              key={dataset}
-              dataset={dataset}
+              key={tab}
+              dataset={tab}
               onAddCompany={() => {
                 addCompany("accounts");
               }}
               onShowTransactions={showSkuTransactions}
               identity={props.identity}
               onRetry={props.onRetry}
-              viewState={datasetViews[dataset] ?? createDatasetViewState(dataset)}
+              viewState={datasetViews[tab] ?? createDatasetViewState(tab)}
               onViewStateChange={(update) => {
-                updateDatasetView(dataset, update);
+                updateDatasetView(tab, update);
               }}
               onViewStateCorrect={(update) => {
-                correctDatasetView(dataset, update);
+                correctDatasetView(tab, update);
               }}
             />
           )}

@@ -1,10 +1,8 @@
-import type { RecordSelection } from "./AmountBreakdown";
-import type { PeriodDefinition } from "./summary-periods";
-import type { TransactionSummaryScope } from "./api/types";
+import type { RecordSelection } from "./AmountBreakdown.tsx";
+import { type PeriodDefinition, TOTALS_PERIOD_LABELS } from "./summary-periods.ts";
+import type { TransactionSummaryScope } from "./api/types.ts";
 import { requireDateRange } from "./api/filters.ts";
-import { isCurrency, isJsonObject, isUuid } from "./api/validation.ts";
-import marketplaces from "./generated/marketplaces.json" with { type: "json" };
-import { TOTALS_PERIOD_LABELS } from "./summary-periods.ts";
+import { isCurrency, isJsonObject, isMarketplace, isUuid } from "./api/validation.ts";
 import { TRANSACTION_TYPE_GROUPS, type TypeGroupId } from "./transaction-type-families.ts";
 import { TRANSACTION_TREND_LABELS } from "./transaction-trend-periods.ts";
 
@@ -85,7 +83,7 @@ export function decodeSummaryBreakdown(value: unknown): SummaryBreakdownSelectio
     skus: [],
     marketplaces: [],
     sources: [],
-    types: [],
+    amountTypes: [],
     feeApplicability: [],
     search: value.scope.search,
   };
@@ -94,7 +92,7 @@ export function decodeSummaryBreakdown(value: unknown): SummaryBreakdownSelectio
     "skus",
     "marketplaces",
     "sources",
-    "types",
+    "amountTypes",
     "feeApplicability",
   ] as const) {
     const raw = value.scope[field];
@@ -106,7 +104,7 @@ export function decodeSummaryBreakdown(value: unknown): SummaryBreakdownSelectio
     scope.marketplaces.length !== 1 ||
     scope.companyIds.some((id) => !isUuid(id)) ||
     scope.feeApplicability.some((value) => value !== "applicable" && value !== "not_applicable") ||
-    scope.marketplaces.some((name) => !marketplaces.includes(name))
+    !scope.marketplaces.every(isMarketplace)
   )
     return null;
   return {

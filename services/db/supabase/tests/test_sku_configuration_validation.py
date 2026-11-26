@@ -51,9 +51,9 @@ class SkuConfigurationValidationTests(ConfigurationFixture):
             [change, change],
             [change | {"sku": "  "}],
             [change | {"seller_namespace": "must-not-be-an-identity"}],
-            [change | {"sku_id": "caller-cannot-provide-generated-id"}],
+            [change | {"key_id": "caller-cannot-provide-generated-id"}],
             [change | {"company_id": "bad-id"}],
-            [change | {"expected_current_version_id": "bad-id"}],
+            [change | {"expected_version_id": "bad-id"}],
             [change | {"periods": None}],
             [change | {"periods": [None]}],
         ]

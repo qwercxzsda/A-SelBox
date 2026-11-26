@@ -20,7 +20,6 @@ test("renewed credentials may reuse only the same verified administrator catalog
   const empty = { ...previous, skuOptions: [] };
   assert.equal(reusableAdministratorSkuOptions(empty, session, snapshot), empty.skuOptions);
   assert.equal(reusableAdministratorSkuOptions(previous, session, snapshot, true), null);
-  assert.equal(reusableAdministratorSkuOptions(null, session, snapshot), null);
   assert.equal(reusableAdministratorSkuOptions(undefined, session, snapshot), null);
 });
 

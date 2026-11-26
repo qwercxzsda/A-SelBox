@@ -40,7 +40,7 @@ test("administrator identity preloads the complete SKU catalog in one request in
   await page.getByLabel("Search", { exact: true }).fill("unregistered");
   await expect(rowWithSku(page, "UNREGISTERED-IMPORTED")).toBeVisible();
   await expect
-    .poll(() => fixture.requests.at(-1).args.p_search_skus)
+    .poll(() => fixture.requests.at(-1).args.p_filter.search_skus)
     .toEqual(["UNREGISTERED-IMPORTED"]);
   expect(fixture.optionRequests).toHaveLength(before);
 });
@@ -62,7 +62,7 @@ for (const [role, revision] of [
     fixture.liveRows = [{ ...liveRow("OLD", 1), sku: "OLD-SKU" }];
     await signIn(page);
     await page.getByLabel("Search", { exact: true }).fill("new");
-    await expect.poll(() => fixture.countRequests.at(-1).args.p_search_skus).toEqual([]);
+    await expect.poll(() => fixture.countRequests.at(-1).args.p_filter.search_skus).toEqual([]);
     await expect(page.getByText("No matching transactions", { exact: true })).toBeVisible();
     const before = fixture.requests.length;
     const started = deferred();
@@ -85,12 +85,16 @@ for (const [role, revision] of [
       release.resolve();
     }
     await expect(rowWithSku(page, "NEW-SKU")).toBeVisible();
-    await expect.poll(() => fixture.countRequests.at(-1).args.p_search_skus).toEqual(["NEW-SKU"]);
+    await expect
+      .poll(() => fixture.countRequests.at(-1).args.p_filter.search_skus)
+      .toEqual(["NEW-SKU"]);
     expect(
-      fixture.requests.slice(before).every(({ args }) => args.p_search_skus?.includes("NEW-SKU")),
+      fixture.requests
+        .slice(before)
+        .every(({ args }) => args.p_filter.search_skus?.includes("NEW-SKU")),
     ).toBe(true);
     if (role === "administrator")
-      expect(fixture.revisionRequests.at(-1).sources.sort()).toEqual([
+      expect(fixture.revisionRequests.at(-1).areas.sort()).toEqual([
         "fees",
         "finances",
         "inventory",

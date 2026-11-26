@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ApiError, createApiClient } from "../src/api/client.ts";
+import { createApiClient } from "../src/api/client.ts";
+import { ApiError } from "../src/api/transport.ts";
 import { DATASET_CONFIG } from "../src/api/config.ts";
 import { datasetRecord } from "./api-fixtures.mjs";
 
@@ -22,7 +23,7 @@ const row = (overrides = {}) => ({
   ...Object.fromEntries(DATASET_CONFIG.live.selectColumns.map((column) => [column, column])),
   ...Object.fromEntries(DECIMAL_COLUMNS.map((column) => [column, EXACT_AMOUNT])),
   source: "FINANCES",
-  activity_at: "2026-11-06T07:59:59.999999Z",
+  posted_at: "2026-11-06T07:59:59.999999Z",
   source_row_id: "row-1",
   ...overrides,
 });
@@ -32,7 +33,7 @@ const request = (overrides = {}) => ({
   pageIndex: 0,
   pageSize: 25,
   search: "",
-  sort: { column: "activity_at", direction: "desc" },
+  sort: { column: "posted_at", direction: "desc" },
   ...overrides,
 });
 const filters = (overrides = {}) => ({
@@ -42,7 +43,7 @@ const filters = (overrides = {}) => ({
   skus: [],
   marketplaces: [],
   sources: [],
-  types: [],
+  amountTypes: [],
   feeApplicability: [],
   ...overrides,
 });
@@ -58,12 +59,12 @@ test("transaction pages use the authenticated REST function for both date direct
     const signal = new AbortController().signal;
     const client = createApiClient(SETTINGS, async (url, init) => {
       sent = { url, init, args: JSON.parse(init.body) };
-      return json({ rows: [row()], total_count: "129" });
+      return json({ rows: [row()] });
     });
     const result = await client.fetchDatasetPage(
       request({
         search: " \n\t ",
-        sort: { column: "activity_at", direction },
+        sort: { column: "posted_at", direction },
         pageIndex: 2,
         signal,
       }),
@@ -82,21 +83,9 @@ test("transaction pages use the authenticated REST function for both date direct
       p_offset: 50,
       p_direction: direction,
       p_order_by: "date",
-      p_search_skus: null,
-      p_search_types: null,
-      p_search_marketplaces: null,
-      p_search_sources: null,
-      p_date_from: null,
-      p_date_to: null,
-      p_company_ids: [],
-      p_skus: [],
-      p_marketplaces: [],
-      p_sources: [],
-      p_types: [],
-      p_fee_applicable: null,
-      p_include_count: true,
+      p_filter: {},
     });
-    assert.equal(result.totalCount, 129);
+    assert.equal(result.totalCount, null);
     for (const field of DECIMAL_COLUMNS) assert.equal(result.rows[0][field], EXACT_AMOUNT);
   }
 });
@@ -105,12 +94,12 @@ test("amount record pages and counts filter currency on the server and reject in
   const calls = [];
   const client = createApiClient(SETTINGS, async (url, init) => {
     calls.push(JSON.parse(init.body));
-    return json(url.endsWith("transaction_count") ? "0" : { rows: [], total_count: "0" });
+    return json(url.endsWith("transaction_count") ? "0" : { rows: [] });
   });
   await client.fetchDatasetPage(request({ currency: "USD" }));
   await client.fetchDatasetCount(request({ currency: "USD" }));
   assert.deepEqual(
-    calls.map((call) => call.p_currency),
+    calls.map((call) => call.p_filter.currency),
     ["USD", "USD"],
   );
   for (const currency of ["usd", "", "US", "USD,EUR"]) {
@@ -135,26 +124,26 @@ test("transaction page arrays preserve exact text and inclusive dates without fi
     skus: ["SKU_100%", 'quoted"SKU', "path\\sku", "  spaced  ", "ＳＫＵ－１", "SKU_100%"],
     marketplaces: ["Amazon.com", "Amazon.co.jp"],
     sources: ["FINANCES", "STORAGE"],
-    types: ["PRODUCT_SALES", "FbaStorageFee"],
+    amountTypes: ["PRODUCT_SALES", "FbaStorageFee"],
   });
   const client = createApiClient(SETTINGS, async (_url, init) => {
     args = JSON.parse(init.body);
-    return json({ rows: [], total_count: "0" });
+    return json({ rows: [] });
   });
   assert.deepEqual(await client.fetchDatasetPage(request({ filters: selections })), {
     rows: [],
-    totalCount: 0,
+    totalCount: null,
   });
-  assert.equal(args.p_date_from, selections.dateFrom);
-  assert.equal(args.p_date_to, selections.dateTo);
+  assert.equal(args.p_filter.date_from, selections.dateFrom);
+  assert.equal(args.p_filter.date_to, selections.dateTo);
   for (const [key, values] of Object.entries({
-    p_company_ids: selections.companyIds,
-    p_skus: selections.skus,
-    p_marketplaces: selections.marketplaces,
-    p_sources: selections.sources,
-    p_types: selections.types,
+    company_ids: selections.companyIds,
+    skus: selections.skus,
+    marketplaces: selections.marketplaces,
+    sources: selections.sources,
+    amount_types: selections.amountTypes,
   }))
-    assert.deepEqual(args[key], [...new Set(values)]);
+    assert.deepEqual(args.p_filter[key], [...new Set(values)]);
 });
 
 test("all three transaction tabs send raw amount ordering in both directions and preserve exact decimals", async () => {
@@ -179,31 +168,28 @@ test("all three transaction tabs send raw amount ordering in both directions and
         assert.equal(args.p_order_by, "amount");
         assert.equal(args.p_direction, direction);
         assert.equal(args.p_offset, 25);
-        assert.equal(args.p_include_count, false);
-        assert.equal(args.p_date_from, "2026-09-01");
-        assert.equal(args.p_date_to, "2026-09-20");
-        assert.deepEqual(args.p_skus, ['SKU,\\"raw', "negative"]);
-        assert.deepEqual(args.p_marketplaces, ["Amazon.com"]);
-        assert.deepEqual(args.p_types, ["PRODUCT_SALES"]);
+        assert.equal(args.p_filter.date_from, "2026-09-01");
+        assert.equal(args.p_filter.date_to, "2026-09-20");
+        assert.deepEqual(args.p_filter.skus, ['SKU,\\"raw', "negative"]);
+        assert.deepEqual(args.p_filter.marketplaces, ["Amazon.com"]);
+        assert.deepEqual(args.p_filter.amount_types, ["PRODUCT_SALES"]);
         if (dataset !== "live") {
-          assert.equal(args.p_dataset, dataset);
-          for (const field of ["p_company_ids", "p_sources", "p_fee_applicable"])
-            assert.equal(Object.hasOwn(args, field), false);
+          for (const key of ["company_ids", "sources", "fee_applicable", "search_sources"])
+            assert.equal(Object.hasOwn(args.p_filter, key), false);
         }
-        return json({ rows: [record], total_count: null });
+        return json({ rows: [record] });
       });
       const result = await client.fetchDatasetPage(
         request({
           dataset,
           pageIndex: 1,
           sort: { column: amountColumn, direction },
-          includeCount: false,
           filters: filters({
             dateFrom: "2026-09-01",
             dateTo: "2026-09-20",
             skus: ['SKU,\\"raw', "negative", "negative"],
             marketplaces: ["Amazon.com", "Amazon.com"],
-            types: ["PRODUCT_SALES"],
+            amountTypes: ["PRODUCT_SALES"],
           }),
         }),
       );
@@ -219,26 +205,21 @@ test("source tabs use their date columns for date RPCs and reject lossy source a
     for (const direction of ["asc", "desc"]) {
       const client = createApiClient(SETTINGS, async (_url, init) => {
         assert.equal(JSON.parse(init.body).p_order_by, "date");
-        return json({ rows: [], total_count: "129" });
+        return json({ rows: [] });
       });
-      assert.equal(
-        (
-          await client.fetchDatasetPage(
-            request({
-              dataset,
-              sort: { column: DATASET_CONFIG[dataset].dateFilter.column, direction },
-            }),
-          )
-        ).totalCount,
-        129,
+      assert.deepEqual(
+        await client.fetchDatasetPage(
+          request({
+            dataset,
+            sort: { column: DATASET_CONFIG[dataset].dateFilter.column, direction },
+          }),
+        ),
+        { rows: [], totalCount: null },
       );
     }
     for (const field of ["amount", "quantity"]) {
       const client = createApiClient(SETTINGS, async () =>
-        json({
-          rows: [datasetRecord(dataset, { [field]: 1.25 })],
-          total_count: "1",
-        }),
+        json({ rows: [datasetRecord(dataset, { [field]: 1.25 })] }),
       );
       await assert.rejects(
         client.fetchDatasetPage(request({ dataset, sort: DATASET_CONFIG[dataset].defaultSort })),
@@ -261,7 +242,7 @@ test("derived amount ordering is rejected before HTTP on all transaction tabs", 
   }
 });
 
-test("transaction pages preserve SQL null, empty text, zero decimals, and unknown counts", async () => {
+test("transaction pages preserve SQL null, empty text and zero decimals without a count", async () => {
   const record = row({
     sku: "",
     fee_base: null,
@@ -270,59 +251,47 @@ test("transaction pages preserve SQL null, empty text, zero decimals, and unknow
     company_amount: null,
   });
   const client = createApiClient(SETTINGS, async (_url, init) => {
-    assert.equal(JSON.parse(init.body).p_include_count, false);
-    return json({ rows: [record], total_count: null });
+    for (const removed of ["p_include_count", "p_dataset"])
+      assert.equal(Object.hasOwn(JSON.parse(init.body), removed), false);
+    return json({ rows: [record] });
   });
-  const result = await client.fetchDatasetPage(request({ includeCount: false }));
+  const result = await client.fetchDatasetPage(request());
   assert.equal(result.totalCount, null);
   assert.deepEqual({ ...result.rows[0] }, record);
 });
 
-test("empty and out-of-range transaction pages retain server counts", async () => {
-  for (const total_count of ["0", "10"]) {
-    const client = createApiClient(SETTINGS, async () => json({ rows: [], total_count }));
-    assert.deepEqual(await client.fetchDatasetPage(request({ pageIndex: 9 })), {
-      rows: [],
-      totalCount: Number(total_count),
-    });
-  }
-});
-
-test("transaction page responses reject lossy numbers and malformed counts or rows", async () => {
+test("transaction page responses reject lossy numbers and malformed rows", async () => {
   const missing = row();
   delete missing.sku;
   for (const body of [
     {},
-    { rows: {}, total_count: "0" },
-    { rows: [null], total_count: "1" },
-    { rows: [missing], total_count: "1" },
-    { rows: [row({ source_row_id: null })], total_count: "1" },
-    ...DECIMAL_COLUMNS.map((column) => ({ rows: [row({ [column]: 1.25 })], total_count: "1" })),
-    { rows: [row({ fee_base: false })], total_count: "1" },
-    ...[0, undefined, "-1", "1.5", "9007199254740992", "NaN"].map((total_count) => ({
-      rows: [],
-      total_count,
-    })),
+    { rows: {} },
+    { rows: [null] },
+    { rows: [missing] },
+    { rows: [row({ source_row_id: null })] },
+    ...DECIMAL_COLUMNS.map((column) => ({ rows: [row({ [column]: 1.25 })] })),
+    { rows: [row({ fee_base: false })] },
   ]) {
     const client = createApiClient(SETTINGS, async () => json(body));
     await assert.rejects(client.fetchDatasetPage(request()));
   }
 });
 
-test("non-transaction datasets keep their existing CSV API", async () => {
+test("non-transaction datasets read uncounted CSV pages", async () => {
   for (const dataset of ["payouts", "accounts"]) {
     const client = createApiClient(SETTINGS, async (url, init) => {
       if (new URL(url).pathname.endsWith("/payout_search_months")) return Response.json([]);
       assert.equal(new URL(url).pathname, `/rest/v1/${DATASET_CONFIG[dataset].endpoint}`);
       assert.equal(init.headers.Accept, "text/csv");
+      assert.equal(new Headers(init.headers).has("Prefer"), false);
       assert.equal(init.body, undefined);
-      return new Response("", { headers: { "Content-Range": "*/0" } });
+      return new Response("", { headers: { "Content-Range": "*/*" } });
     });
     assert.deepEqual(
       await client.fetchDatasetPage(
         request({ dataset, search: "USD", sort: DATASET_CONFIG[dataset].defaultSort }),
       ),
-      { rows: [], totalCount: 0 },
+      { rows: [], totalCount: null },
     );
   }
 });

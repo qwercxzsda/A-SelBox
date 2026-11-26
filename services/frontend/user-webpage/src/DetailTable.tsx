@@ -1,27 +1,29 @@
 import { Table } from "@mantine/core";
 import { useResizeObserver } from "@mantine/hooks";
 import type { ReactNode } from "react";
-import type { CanonicalRow } from "./api";
-import { humanizeCode } from "./categories";
-import { TransactionTypeValue } from "./TransactionTypeValue";
-import { formatAmount, formatExactDecimal } from "./decimal";
-import type { DetailColumn } from "./detail-columns";
-import { TableColumnLabel } from "./TableColumnLabel";
-import { formatRecordDate } from "./date-display";
-import { inspectableRowProps } from "./inspectable-row";
+import type { CanonicalRow } from "./api/types.ts";
+import { humanizeCode } from "./categories.ts";
+import { TransactionTypeValue } from "./TransactionTypeValue.tsx";
+import { formatAmount, formatExactDecimal } from "./decimal.ts";
+import { TableColumnLabel } from "./TableColumnLabel.tsx";
+import { RecordTimestamp } from "./RecordTimestamp.tsx";
+import { inspectableRowProps } from "./inspectable-row.ts";
 import "./DetailTable.css";
+
+export interface DetailColumn {
+  key: string;
+  label: string;
+  kind?: "amount" | "number" | "source" | "type" | "date";
+  empty?: string;
+  nowrap?: boolean;
+}
 
 function cellContent(row: CanonicalRow, column: DetailColumn) {
   const value = row[column.key] ?? null;
   if (column.kind === "amount") return formatAmount(value);
   if (column.kind === "number") return formatExactDecimal(value);
   if (value === null) return column.empty ?? "—";
-  if (column.kind === "date")
-    return (
-      <time dateTime={value} title={value}>
-        {formatRecordDate(value, { includeTimeZone: false })}
-      </time>
-    );
+  if (column.kind === "date") return <RecordTimestamp value={value} />;
   if (column.kind === "source") return humanizeCode(value);
   if (column.kind === "type") return <TransactionTypeValue value={value} />;
   return value;

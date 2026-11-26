@@ -24,11 +24,11 @@ async function openReadiness(page, companyCount = 1, requirementCount = 26) {
       company_id: companyId(0),
       month: "2026-04-01",
       sku: `BLOCKED-${String(index).padStart(2, "0")}`,
-      reason: "MISSING_FEE",
+      fee_status: "MISSING_FEE",
       marketplace_name: "Amazon.com",
       first_date: "2026-04-01",
       last_date: "2026-04-30",
-      component_count: "1",
+      amount_count: "1",
     }));
   });
   await expect(readiness(page).getByText("Company 01", { exact: true })).toBeVisible();

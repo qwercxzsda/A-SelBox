@@ -1,76 +1,108 @@
-import { parseExactCount } from "./content-range.ts";
-import { DATASET_CONFIG } from "./config.ts";
-import { datasetFilterValues } from "./filters.ts";
+import { isCurrency, isJsonObject } from "./validation.ts";
+import { DATASET_CONFIG, type TransactionDataset } from "./config.ts";
+import { datasetFilterValues, textSelectionValues } from "./filters.ts";
 import { mapDatasetRows } from "./row-mappers.ts";
 import type {
-  TableDatasetKey,
   FetchDatasetCountOptions,
   FetchDatasetPageOptions,
   PageResult,
+  TransactionSearchValues,
 } from "./types.ts";
-import { isCurrency, isJsonObject } from "./validation.ts";
-import { validateTransactionSearch } from "./transaction-search.ts";
 
-type TransactionDataset = Extract<TableDatasetKey, "live" | "finances">;
-
-export function isTransactionDataset(dataset: TableDatasetKey): dataset is TransactionDataset {
-  return dataset === "live" || dataset === "finances";
+/** Never turn an unresolved or empty active search into an unrestricted transaction read. */
+function validateTransactionSearch(
+  search: string,
+  values?: TransactionSearchValues | null,
+): TransactionSearchValues | null {
+  if (typeof search !== "string") throw new Error("Choose valid search text");
+  if (!search.trim()) {
+    if (values !== null && values !== undefined)
+      throw new Error("Empty search text cannot include search values");
+    return null;
+  }
+  if (!isJsonObject(values))
+    throw new Error("Resolve transaction search values before loading rows");
+  for (const key of ["skus", "marketplaces", "amountTypes", "sources"] as const) {
+    if (!Array.isArray(values[key])) throw new Error("Choose valid transaction search values");
+  }
+  return {
+    skus: textSelectionValues("sku", values.skus).sort(),
+    marketplaces: textSelectionValues("marketplace_name", values.marketplaces).sort(),
+    amountTypes: textSelectionValues("amount_type", values.amountTypes).sort(),
+    sources: textSelectionValues("source", values.sources).sort(),
+  };
 }
 
-/** Pages and counts share validated filters and the same exact search sets. */
-export function transactionFilterArguments(
+/** The `p_filter` object of the transaction functions; every key is optional. */
+export type TransactionFilter = Partial<{
+  date_from: string;
+  date_to: string;
+  company_ids: string[];
+  skus: string[];
+  marketplaces: string[];
+  sources: string[];
+  amount_types: string[];
+  fee_applicable: boolean;
+  search_skus: string[];
+  search_amount_types: string[];
+  search_marketplaces: string[];
+  search_sources: string[];
+  currency: string;
+}>;
+
+/**
+ * Pages, counts and totals share validated filters and the same exact search sets. Only set
+ * restrictions are sent; an active search sends every list, because lists that are all empty
+ * match nothing while missing lists mean no search.
+ */
+export function transactionFilter(
   options: FetchDatasetCountOptions & { dataset: TransactionDataset },
-) {
-  if (
-    options.currency !== undefined &&
-    (options.dataset !== "live" || !isCurrency(options.currency))
-  )
+): TransactionFilter {
+  const live = options.dataset === "live";
+  if (options.currency !== undefined && (!live || !isCurrency(options.currency)))
     throw new Error("A valid transaction currency is required");
-  const filters = datasetFilterValues(options.dataset, options.filters);
+  const values = datasetFilterValues(options.dataset, options.filters);
   const search = validateTransactionSearch(options.search, options.searchValues);
-  const common = {
-    p_date_from: filters.dateFrom || null,
-    p_date_to: filters.dateTo || null,
-    p_skus: filters.selections.sku,
-    p_marketplaces: filters.selections.marketplace_name,
-    p_types: filters.selections.component_type,
-    p_search_skus: search?.skus ?? null,
-    p_search_types: search?.types ?? null,
-    p_search_marketplaces: search?.marketplaces ?? null,
-  };
-  return options.dataset === "live"
-    ? {
-        ...common,
-        p_company_ids: filters.companyIds,
-        p_sources: filters.selections.source,
-        p_search_sources: search?.sources ?? null,
-        p_fee_applicable: filters.feeApplicable,
-        ...(options.currency ? { p_currency: options.currency } : {}),
-      }
-    : { ...common, p_dataset: options.dataset };
+  const filter: TransactionFilter = {};
+  if (values.dateFrom) filter.date_from = values.dateFrom;
+  if (values.dateTo) filter.date_to = values.dateTo;
+  if (values.companyIds.length) filter.company_ids = values.companyIds;
+  if (values.selections.sku.length) filter.skus = values.selections.sku;
+  if (values.selections.marketplace_name.length)
+    filter.marketplaces = values.selections.marketplace_name;
+  if (values.selections.source.length) filter.sources = values.selections.source;
+  if (values.selections.amount_type.length) filter.amount_types = values.selections.amount_type;
+  if (values.feeApplicable !== null) filter.fee_applicable = values.feeApplicable;
+  if (options.currency) filter.currency = options.currency;
+  if (search) {
+    filter.search_skus = search.skus;
+    filter.search_amount_types = search.amountTypes;
+    filter.search_marketplaces = search.marketplaces;
+    if (live) filter.search_sources = search.sources;
+  }
+  return filter;
 }
 
 export function transactionPageArguments(
   options: FetchDatasetPageOptions & { dataset: TransactionDataset },
 ) {
   return {
-    ...transactionFilterArguments(options),
+    p_filter: transactionFilter(options),
     p_limit: options.pageSize,
     p_offset: options.pageIndex * options.pageSize,
-    p_direction: options.sort.direction,
     p_order_by:
       options.sort.column === DATASET_CONFIG[options.dataset].dateFilter.column ? "date" : "amount",
-    p_include_count: options.includeCount ?? true,
+    p_direction: options.sort.direction,
   };
 }
 
-/** The RPC casts numerics to text so JSON parsing never rounds money or quantities. */
-export function decodeTransactionPage(dataset: TableDatasetKey, value: unknown): PageResult {
+/**
+ * The RPC casts numerics to text so JSON parsing never rounds money or quantities.
+ * A page carries rows only; its exact count is the separate count RPC.
+ */
+export function decodeTransactionPage(dataset: TransactionDataset, value: unknown): PageResult {
   if (!isJsonObject(value) || !Array.isArray(value.rows)) {
     throw new Error("Transaction page returned invalid rows");
   }
-  return {
-    rows: mapDatasetRows(dataset, value.rows),
-    totalCount: value.total_count === null ? null : parseExactCount(value.total_count),
-  };
+  return { rows: mapDatasetRows(dataset, value.rows), totalCount: null };
 }

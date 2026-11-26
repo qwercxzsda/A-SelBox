@@ -6,13 +6,6 @@ import {
   STORAGE_COLUMNS,
 } from "./raw-columns.ts";
 
-interface RowConfig {
-  label: string;
-  endpoint?: string;
-  selectColumns: readonly string[];
-  idColumns: readonly string[];
-}
-
 export interface DateFilterConfig {
   column: string;
   /** "month" selects one month start (dateFrom = dateTo = YYYY-MM-01); "range" selects days. */
@@ -21,7 +14,12 @@ export interface DateFilterConfig {
   label: string;
 }
 
-export interface DatasetConfig extends RowConfig {
+export interface DatasetConfig {
+  label: string;
+  /** The REST view or CSV RPC to read; Transactions and Finances use their page RPCs instead. */
+  endpoint?: string;
+  selectColumns: readonly string[];
+  idColumns: readonly string[];
   searchColumns: readonly string[];
   sortColumns: readonly string[];
   defaultSort: DatasetSort;
@@ -31,20 +29,20 @@ export interface DatasetConfig extends RowConfig {
   filterColumns: readonly DatasetFilterField[];
 }
 
-const UTC_DATE_FILTER = { column: "activity_at", kind: "range", label: "Date (UTC)" } as const;
+const UTC_DATE_FILTER = { column: "posted_at", kind: "range", label: "Date (UTC)" } as const;
 
 const LIVE_COLUMNS = [
   "source",
   "source_row_id",
   "source_version_id",
   "preprocess_version",
-  "source_identity_id",
+  "unit_id",
   "seller_namespace",
   "marketplace_name",
-  "activity_date",
-  "activity_at",
+  "posted_date",
+  "posted_at",
   "sku",
-  "component_type",
+  "amount_type",
   "currency",
   "base_amount",
   "tax_amount",
@@ -53,12 +51,12 @@ const LIVE_COLUMNS = [
   "fee_base",
   "outcome",
   "selbox_group",
-  "sku_id",
-  "terms_version_id",
+  "key_id",
+  "assignment_version_id",
   "company_id",
   "fee_period_id",
   "fee_rate_percent",
-  "resolution_status",
+  "fee_status",
   "fee_amount",
   "company_amount",
 ] as const;
@@ -70,22 +68,22 @@ const FINANCES_COLUMNS = [
   "batch_id",
   "is_current",
   "seller_namespace",
+  "unit_id",
   "transaction_id",
-  "native_transaction_id",
   "deferred_transaction_id",
   "release_transaction_id",
-  "source_page_number",
-  "source_record_number",
-  "component_number",
+  "document_number",
+  "record_number",
+  "amount_number",
   "route",
   "selbox_group",
-  "component_type",
+  "amount_type",
   "amount_part",
-  "order_id",
+  "customer_order_id",
   "reference_id",
-  "reference_month",
-  "ledger_start_month",
-  "ledger_end_month",
+  "covered_month",
+  "ledger_first_month",
+  "ledger_last_month",
   "fnsku",
   "asin",
   "sku",
@@ -96,11 +94,10 @@ const FINANCES_COLUMNS = [
   "fee_base",
   "posted_date",
   "posted_at",
-  "activity_at",
   "transaction_type",
   "transaction_status",
   "account_type",
-  "activity_eligible",
+  "is_activity",
   "breakdown_path",
   "created_at",
 ] as const;
@@ -110,9 +107,7 @@ const PAYOUT_COLUMNS = [
   "company_id",
   "marketplace_name",
   "currency",
-  "start_date",
-  "end_date",
-  "change_reason",
+  "month",
   "record_count",
   "source_version_count",
   "assignment_version_count",
@@ -138,33 +133,33 @@ export const DATASET_CONFIG = {
   live: {
     label: "Transactions",
     selectColumns: LIVE_COLUMNS,
-    searchColumns: ["sku", "component_type", "source", "marketplace_name"],
-    sortColumns: ["activity_at", "source_amount"],
-    defaultSort: { column: "activity_at", direction: "desc" },
+    searchColumns: ["sku", "amount_type", "source", "marketplace_name"],
+    sortColumns: ["posted_at", "source_amount"],
+    defaultSort: { column: "posted_at", direction: "desc" },
     idColumns: ["source", "source_row_id"],
     dateFilter: UTC_DATE_FILTER,
-    filterColumns: ["sku", "marketplace_name", "source", "component_type"],
+    filterColumns: ["sku", "marketplace_name", "source", "amount_type"],
   },
   finances: {
     label: "Finances",
     selectColumns: FINANCES_COLUMNS,
-    searchColumns: ["sku", "component_type", "marketplace_name"],
-    sortColumns: ["activity_at", "amount"],
-    defaultSort: { column: "activity_at", direction: "desc" },
+    searchColumns: ["sku", "amount_type", "marketplace_name"],
+    sortColumns: ["posted_at", "amount"],
+    defaultSort: { column: "posted_at", direction: "desc" },
     idColumns: ["id"],
     dateFilter: UTC_DATE_FILTER,
-    filterColumns: ["sku", "marketplace_name", "component_type"],
+    filterColumns: ["sku", "marketplace_name", "amount_type"],
   },
   payouts: {
     label: "Payout reports",
     endpoint: "latest_company_payout_reports",
     selectColumns: PAYOUT_COLUMNS,
     searchColumns: ["marketplace_name", "currency"],
-    sortColumns: ["start_date"],
-    defaultSort: { column: "start_date", direction: "desc" },
+    sortColumns: ["month"],
+    defaultSort: { column: "month", direction: "desc" },
     tiebreakOrder: ["company_id.asc", "marketplace_name.asc.nullslast", "currency.asc"],
     idColumns: ["id"],
-    dateFilter: { column: "start_date", kind: "month", label: "Report month" },
+    dateFilter: { column: "month", kind: "month", label: "Report month" },
     filterColumns: ["marketplace_name"],
   },
   accounts: {
@@ -231,4 +226,10 @@ export const DATASET_CONFIG = {
 
 export function isTableDataset(dataset: string): dataset is TableDatasetKey {
   return Object.hasOwn(DATASET_CONFIG, dataset);
+}
+
+export type TransactionDataset = Extract<TableDatasetKey, "live" | "finances">;
+
+export function isTransactionDataset(dataset: TableDatasetKey): dataset is TransactionDataset {
+  return dataset === "live" || dataset === "finances";
 }

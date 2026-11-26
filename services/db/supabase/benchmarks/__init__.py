@@ -1,1 +1,1 @@
-"""Maintained benchmarks for the currently installed transaction REST API."""
+"""Read benchmark for the populated local development database."""

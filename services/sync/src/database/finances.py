@@ -1,4 +1,4 @@
-"""Atomically accept validated transaction revisions and complete observation memberships."""
+"""Atomically accept validated transaction versions and complete observation memberships."""
 
 from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
@@ -14,8 +14,8 @@ from ..finances.acquisition_serialization import (
     finances_acquisition_from_payload,
     finances_acquisition_payload,
 )
-from ..finances.models import FinancesComponent, FinancesTransaction, PreparedFinances
-from ..finances.validation import revision_digest, validate_finances_candidate
+from ..finances.models import FinancesAmount, FinancesTransaction, PreparedFinances
+from ..finances.validation import validate_finances_candidate, version_digest
 from ..preprocess_version import PREPROCESS_VERSION
 from .connection import DatabaseConnection
 from .source_writes import copy_rows, require_read_committed
@@ -33,7 +33,7 @@ def publish_finances(
 
     Downloading only writes archives/local manifests. Acquisition metadata enters
     PostgreSQL together with its first successful preprocessing run. A repeated
-    state reuses its revision while recording this observation's own membership.
+    state reuses its version while recording this observation's own membership.
     """
     preprocess_version = required_text(preprocess_version, "preprocess_version")
     batch_id = str(uuid7())
@@ -43,12 +43,10 @@ def publish_finances(
         connection.cursor(row_factory=dict_row) as cursor,
     ):
         require_read_committed(cursor)
-        cursor.execute(
-            "SELECT pg_advisory_xact_lock_shared(hashtextextended('company_payout_inputs',0))"
-        )
+        cursor.execute("SELECT private.lock_payout_inputs_shared()")
         cursor.execute(
             "SELECT pg_advisory_xact_lock(hashtextextended(jsonb_build_array("
-            "'finances-native-identity',%s::text,%s::text)::text,0))",
+            "'finances-units',%s::text,%s::text)::text,0))",
             (acquisition.seller_namespace, acquisition.amazon_scope),
         )
         accepted = _current_transactions(cursor, acquisition)
@@ -64,7 +62,7 @@ def publish_finances(
                 str(acquisition.id),
                 preprocess_version,
                 len(candidate.transactions),
-                sum(len(row.components) for row in candidate.transactions),
+                sum(len(row.amounts) for row in candidate.transactions),
             ),
         )
         changed = _persist_transactions(
@@ -87,11 +85,11 @@ def _affected_months(
 ) -> set[date]:
     """Refresh changed records' old/new months and newly reconciled empty months."""
     months = {row.posted_date.replace(day=1) for row in transactions}
-    incoming_ids = {row.native_transaction_id for row in transactions}
+    incoming_ids = {row.transaction_id for row in transactions}
     months.update(
         row["posted_date"].replace(day=1)
         for row in accepted
-        if row["native_transaction_id"] in incoming_ids
+        if row["transaction_id"] in incoming_ids
     )
     start, end = acquisition.reconciliation_start_date, acquisition.reconciliation_end_date
     if start is not None and end is not None:
@@ -106,10 +104,10 @@ def _current_transactions(
     cursor: Cursor[dict[str, Any]], acquisition: FinancesAcquisition
 ) -> list[dict[str, Any]]:
     cursor.execute(
-        "SELECT t.id,t.unit_key as native_transaction_id,t.current_version_id,t.current_batch_id,"
+        "SELECT t.id,t.unit_key as transaction_id,t.current_version_id,t.current_batch_id,"
         "v.posted_date,v.posted_at,v.marketplace_id,v.marketplace_name,v.account_type,"
         "v.transaction_type,v.transaction_status,v.deferred_transaction_id,v.release_transaction_id,"
-        "v.is_activity as activity_eligible,v.total_amount,v.currency,a.id AS "
+        "v.is_activity,v.total_amount,v.currency,a.id AS "
         "acquisition_id,a.capture_started_at "
         "FROM private.source_units t "
         "JOIN private.finances_transactions v ON v.version_id=t.current_version_id "
@@ -193,36 +191,53 @@ def _persist_transactions(
 ) -> bool:
     if not transactions:
         return False
-    identities = _ensure_transaction_identities(cursor, acquisition, transactions, accepted)
+    unit_ids = {str(row["transaction_id"]): str(row["id"]) for row in accepted}
     cursor.execute(
         "SELECT id,unit_id,content_sha256 FROM private.source_unit_versions "
         "WHERE unit_id=ANY(%s::uuid[])",
-        ([identities[row.native_transaction_id] for row in transactions],),
+        (list(unit_ids.values()),),
     )
-    revisions = {
+    version_ids = {
         (str(row["unit_id"]), row["content_sha256"]): str(row["id"]) for row in cursor.fetchall()
     }
+    new_units: list[tuple[object, ...]] = []
     new_versions: list[tuple[object, ...]] = []
-    new_revisions: list[tuple[object, ...]] = []
-    new_components: list[tuple[object, ...]] = []
+    new_transactions: list[tuple[object, ...]] = []
+    new_amounts: list[tuple[object, ...]] = []
     memberships: list[tuple[object, ...]] = []
-    current = {row["native_transaction_id"]: str(row["current_version_id"]) for row in accepted}
+    current = {row["transaction_id"]: str(row["current_version_id"]) for row in accepted}
     changed = False
     for row in transactions:
-        identity = identities[row.native_transaction_id]
-        digest = bytes.fromhex(revision_digest(row))
-        revision = revisions.get((identity, digest))
-        if revision is None:
-            revision = str(uuid7())
-            new_versions.append((revision, identity, "FINANCES", digest, len(row.components)))
-            new_revisions.append(_revision_row(row, revision))
-            new_components.extend(
-                _component_row(component, revision) for component in row.components
-            )
-        changed |= current.get(row.native_transaction_id) != revision
-        memberships.append(
-            (batch_id, identity, revision, row.source_page_number, row.source_record_number)
-        )
+        digest = bytes.fromhex(version_digest(row))
+        unit_id = unit_ids.get(row.transaction_id)
+        version_id = None if unit_id is None else version_ids.get((unit_id, digest))
+        if version_id is None:
+            version_id = str(uuid7())
+            if unit_id is None:
+                # A new transaction is written with its first version and this batch.
+                unit_id = unit_ids[row.transaction_id] = str(uuid7())
+                new_units.append(
+                    (
+                        unit_id,
+                        "FINANCES",
+                        acquisition.seller_namespace,
+                        acquisition.amazon_scope,
+                        row.transaction_id,
+                        version_id,
+                        batch_id,
+                    )
+                )
+            new_versions.append((version_id, unit_id, "FINANCES", digest, len(row.amounts)))
+            new_transactions.append(_transaction_row(row, version_id))
+            new_amounts.extend(_amount_row(amount, version_id) for amount in row.amounts)
+        changed |= current.get(row.transaction_id) != version_id
+        memberships.append((batch_id, unit_id, version_id, row.document_number, row.record_number))
+    copy_rows(
+        cursor,
+        "COPY private.source_units (id,source,seller_namespace,amazon_scope,unit_key,"
+        "current_version_id,current_batch_id) FROM STDIN",
+        new_units,
+    )
     copy_rows(
         cursor,
         "COPY private.source_unit_versions (id,unit_id,source,content_sha256,row_count) FROM STDIN",
@@ -234,7 +249,7 @@ def _persist_transactions(
         "(version_id,posted_date,posted_at,marketplace_id,marketplace_name,"
         "account_type,transaction_type,transaction_status,deferred_transaction_id,release_transaction_id,"
         "is_activity,total_amount,currency,amount_count,customer_order_id) FROM STDIN",
-        new_revisions,
+        new_transactions,
     )
     copy_rows(
         cursor,
@@ -242,7 +257,7 @@ def _persist_transactions(
         "(id,version_id,amount_number,amount_type,selbox_group,sku,amount,"
         "quantity,fee_base,breakdown_path,item_index,breakdown_indexes,route,amount_part,asin,fnsku,"
         "reference_id,covered_month,ledger_first_month,ledger_last_month) FROM STDIN",
-        new_components,
+        new_amounts,
     )
     copy_rows(
         cursor,
@@ -254,44 +269,15 @@ def _persist_transactions(
         "UPDATE private.source_units t SET "
         "current_version_id=m.version_id,current_batch_id=m.batch_id "
         "FROM private.source_batch_units m "
-        "WHERE m.batch_id=%s AND t.id=m.unit_id",
+        "WHERE m.batch_id=%s AND t.id=m.unit_id AND t.current_batch_id<>m.batch_id",
         (batch_id,),
     )
     return changed
 
 
-def _ensure_transaction_identities(
-    cursor: Cursor[dict[str, Any]],
-    acquisition: FinancesAcquisition,
-    transactions: Sequence[FinancesTransaction],
-    accepted: Sequence[Mapping[str, Any]],
-) -> dict[str, str]:
-    identities = {str(row["native_transaction_id"]): str(row["id"]) for row in accepted}
-    new_identities: list[tuple[str, str, str, str, str]] = []
-    for row in transactions:
-        if row.native_transaction_id not in identities:
-            identity = str(uuid7())
-            identities[row.native_transaction_id] = identity
-            new_identities.append(
-                (
-                    identity,
-                    "FINANCES",
-                    acquisition.seller_namespace,
-                    acquisition.amazon_scope,
-                    row.native_transaction_id,
-                )
-            )
-    copy_rows(
-        cursor,
-        "COPY private.source_units (id,source,seller_namespace,amazon_scope,unit_key) FROM STDIN",
-        new_identities,
-    )
-    return identities
-
-
-def _revision_row(row: FinancesTransaction, revision: str) -> tuple[object, ...]:
+def _transaction_row(row: FinancesTransaction, version_id: str) -> tuple[object, ...]:
     return (
-        revision,
+        version_id,
         row.posted_date,
         row.posted_at,
         row.marketplace_id,
@@ -301,34 +287,34 @@ def _revision_row(row: FinancesTransaction, revision: str) -> tuple[object, ...]
         row.transaction_status,
         row.deferred_transaction_id,
         row.release_transaction_id,
-        row.activity_eligible,
+        row.is_activity,
         row.total_amount.value,
         row.currency,
-        len(row.components),
-        row.order_id,
+        len(row.amounts),
+        row.customer_order_id,
     )
 
 
-def _component_row(component: FinancesComponent, revision: str) -> tuple[object, ...]:
+def _amount_row(amount: FinancesAmount, version_id: str) -> tuple[object, ...]:
     return (
         str(uuid7()),
-        revision,
-        component.component_number,
-        component.component_type,
-        component.accounting_subtype,
-        component.sku,
-        component.amount.value,
-        None if component.quantity is None else component.quantity.value,
-        None if component.fee_base is None else component.fee_base.value,
-        list(component.breakdown_path),
-        component.item_index,
-        list(component.breakdown_indexes),
-        component.route,
-        component.amount_part,
-        component.asin,
-        component.fnsku,
-        component.reference_id,
-        component.reference_month,
-        component.ledger_start_month,
-        component.ledger_end_month,
+        version_id,
+        amount.amount_number,
+        amount.amount_type,
+        amount.selbox_group,
+        amount.sku,
+        amount.amount.value,
+        None if amount.quantity is None else amount.quantity.value,
+        None if amount.fee_base is None else amount.fee_base.value,
+        list(amount.breakdown_path),
+        amount.item_index,
+        list(amount.breakdown_indexes),
+        amount.route,
+        amount.amount_part,
+        amount.asin,
+        amount.fnsku,
+        amount.reference_id,
+        amount.covered_month,
+        amount.ledger_first_month,
+        amount.ledger_last_month,
     )

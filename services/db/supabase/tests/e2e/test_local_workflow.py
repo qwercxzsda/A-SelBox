@@ -18,6 +18,11 @@ from services.db.supabase.tests.e2e.fixtures import (
     publish_removal_reference,
 )
 from services.db.supabase.tests.e2e.workflow_support import LocalWorkflowCase
+from services.db.supabase.tests.publication_fixtures import (
+    create_company,
+    publish_company_payout_report,
+    publish_sku_assignment,
+)
 from services.sync.src.amazon.finances.client import FinancesResponse
 from services.sync.src.archives.storage import (
     SOURCE_ARCHIVE_BUCKET,
@@ -25,8 +30,6 @@ from services.sync.src.archives.storage import (
     archive_document,
     load_document_archive,
 )
-from services.sync.src.database.company_terms import create_company, publish_sku_terms
-from services.sync.src.database.payout_reports import publish_company_payout_report
 from services.sync.src.finances.acquisition import download_finances_acquisition
 from services.sync.src.finances.acquisition_models import FinancesCoverageMarketplace
 from services.sync.src.finances.workflow import preprocess_finances_acquisition
@@ -56,15 +59,13 @@ class PayoutHistoryTests(LocalWorkflowCase):
                 (fixture_sku(self.seller),),
             ).fetchone()
         if canonical is None or selected is None:
-            self.fail("Expected published source and terms identities.")
+            self.fail("Expected published source and assignment identities.")
         report_id = publish_company_payout_report(
             self.database,
             company_id=company,
             marketplace_name="Amazon.com",
             currency="USD",
-            start_date=START,
-            end_date=month_end,
-            change_reason="Initial source-backed report",
+            month=START,
         )
         header = self.read_rows(
             "company_payout_reports",
@@ -81,24 +82,28 @@ class PayoutHistoryTests(LocalWorkflowCase):
         self.assertEqual(sum(Decimal(str(row["company_amount"])) for row in member_records), -8)
         self.assertTrue(
             all(
-                row["terms_version_id"] == str(selected[0])
+                row["assignment_version_id"] == str(selected[0])
                 for row in records
                 if row["source"] == "FINANCES"
             )
         )
         self.assertEqual(header[0]["source_version_count"], 5)
         self.assertEqual(header[0]["assignment_version_count"], 1)
-        for relation, count in (
-            ("payout_report_source_versions", 5),
-            ("payout_report_assignment_versions", 1),
-        ):
+        # The frozen version lists stay private: counted by the trusted connection only.
+        with self.database.connection() as connection:
             self.assertEqual(
-                len(self.read_rows(relation, administrator_token, report_id="eq." + report_id)),
-                count,
+                connection.execute(
+                    "select (select count(*) from private.payout_report_source_versions "
+                    "where report_id=%s),(select count(*) "
+                    "from private.payout_report_assignment_versions where report_id=%s)",
+                    (report_id, report_id),
+                ).fetchone(),
+                (5, 1),
             )
-            self.assertEqual(
-                self.read_rows(relation, original_token, report_id="eq." + report_id), []
-            )
+        for relation in ("payout_report_source_versions", "payout_report_assignment_versions"):
+            for token in (administrator_token, original_token):
+                response = self.stack.request("GET", "/rest/v1/" + relation, token=token)
+                self.assertEqual(response.status_code, 404)
         self.assertEqual(
             self.read_rows("company_payout_reports", original_token, id="eq." + report_id),
             header,
@@ -110,13 +115,13 @@ class PayoutHistoryTests(LocalWorkflowCase):
 
         next_company = create_company(self.database, "New current owner")
         _, next_token = self.create_member(next_company)
-        publish_sku_terms(
+        publish_sku_assignment(
             self.database,
             sku=fixture_sku(self.seller),
             company_id=next_company,
-            expected_current_version_id=str(selected[0]),
+            expected_version_id=str(selected[0]),
             periods=[],
-            change_reason="Correct owner",
+            memo="Correct owner",
         )
         for token, visible_records in (
             (administrator_token, records),
@@ -130,8 +135,8 @@ class PayoutHistoryTests(LocalWorkflowCase):
                 self.read_payout_records(token, report_id),
                 visible_records,
             )
-        self.assertEqual(self.read_rows("live_company_components", original_token), [])
-        self.assertEqual(self.read_rows("finances_preprocess_entries", next_token), [])
+        self.assertEqual(self.read_transactions(original_token), [])
+        self.assert_raw_finances_denied(next_token)
         self.assertEqual(
             self.read_rows(
                 "company_payout_reports",
@@ -171,14 +176,9 @@ class LocalWorkflowTests(LocalWorkflowCase):
 
         for seller, company, token in members:
             with self.subTest(seller=seller):
-                rows = self.read_rows(
-                    "live_company_components",
-                    token,
-                    select=(
-                        "source,seller_namespace,sku,company_id,source_amount,fee_amount,"
-                        "company_amount,resolution_status,activity_date"
-                    ),
-                    order="source,activity_date",
+                rows = sorted(
+                    self.read_transactions(token),
+                    key=lambda row: (str(row["source"]), str(row["posted_date"])),
                 )
                 self.assertEqual(len(rows), 3)
                 self.assertEqual({row["seller_namespace"] for row in rows}, {seller})
@@ -191,7 +191,7 @@ class LocalWorkflowTests(LocalWorkflowCase):
                             Decimal(str(row["source_amount"])),
                             Decimal(str(row["fee_amount"])),
                             Decimal(str(row["company_amount"])),
-                            row["resolution_status"],
+                            row["fee_status"],
                         )
                         for row in rows
                     ],
@@ -205,14 +205,7 @@ class LocalWorkflowTests(LocalWorkflowCase):
                     sum((Decimal(str(row["company_amount"])) for row in rows), Decimal(0)),
                     Decimal(-8),
                 )
-                self.assertEqual(self.read_rows("finances_preprocess_entries", token), [])
-                other_seller = next(item[0] for item in members if item[0] != seller)
-                self.assertEqual(
-                    self.read_rows(
-                        "live_company_components", token, seller_namespace="eq." + other_seller
-                    ),
-                    [],
-                )
+                self.assert_raw_finances_denied(token)
 
     def test_private_schema_and_acquisition_rpc_stay_outside_authenticated_api(self) -> None:
         company = company_with_fees(self.database, self.seller)
@@ -220,24 +213,16 @@ class LocalWorkflowTests(LocalWorkflowCase):
         acquisition = archived_finances(self.storage, self.seller)
         identifier = acquisition
         preprocess_finances_acquisition(self.database, self.storage, identifier)
-        self.assertEqual(self.read_rows("finances_preprocess_entries", token), [])
+        self.assert_raw_finances_denied(token)
 
-        anonymous = self.stack.request("GET", "/rest/v1/live_company_components")
+        anonymous = self.stack.request("POST", "/rest/v1/rpc/transaction_page", json={})
         self.assertEqual(anonymous.status_code, 401)
-        for relation, route in (
-            ("finances_preprocess_entries", "SELBOX"),
-            ("finances_preprocess_entries", "REMOVAL_ORDER"),
+        # Views that only tests read are not part of the API.
+        for relation in (
+            "finances_amount_records",
+            "source_acquisitions",
+            "source_units",
         ):
-            with self.subTest(relation=relation):
-                denied = self.stack.request(
-                    "GET",
-                    "/rest/v1/" + relation,
-                    token=token,
-                    params={"route": "eq." + route},
-                )
-                self.assertEqual(denied.status_code, 200)
-                self.assertEqual(denied.json(), [])
-        for relation in ("source_acquisitions", "source_units"):
             with self.subTest(private_relation=relation):
                 self.assertEqual(
                     self.stack.request("GET", "/rest/v1/" + relation, token=token).status_code,
@@ -255,7 +240,7 @@ class LocalWorkflowTests(LocalWorkflowCase):
             "POST",
             "/rest/v1/rpc/publish_company_payout_report",
             token=token,
-            json={"p_payload": {}},
+            json={"p_company_id": company, "p_month": "2026-08-01"},
         )
         self.assertEqual(denied_rpc.status_code, 404)
         self.assertEqual(denied_rpc.json()["code"], "PGRST202")

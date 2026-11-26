@@ -1,17 +1,17 @@
 import "./RawData.css";
 import { Tabs } from "@mantine/core";
 import { useRef, useState, type SetStateAction } from "react";
-import type { RawDatasetKey, TableDatasetKey } from "./api";
-import type { Identity } from "./auth-session";
-import { DatasetHelp } from "./DatasetHelp";
-import { FinanceDataset } from "./FinanceDataset";
-import type { LoadingState } from "./LoadingStatus";
-import { RAW_DATASETS, decodeRawDataset } from "./raw-data-view";
-import { useHeightHold } from "./scroll-hold";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { DATASET_PRESENTATION } from "./view-model";
-import { WorkspaceHeader } from "./WorkspaceHeader";
-import { createDatasetViewState, type DatasetViewState } from "./workspace-view-state";
+import type { RawDatasetKey, TableDatasetKey } from "./api/types.ts";
+import type { Identity } from "./auth-session.ts";
+import { DatasetHelp } from "./DatasetHelp.tsx";
+import { FinanceDataset } from "./FinanceDataset.tsx";
+import type { LoadingState } from "./LoadingStatus.tsx";
+import { RAW_DATASETS, decodeRawDataset } from "./raw-data-view.ts";
+import { useHeightHold } from "./scroll-hold.ts";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { DATASET_PRESENTATION } from "./view-model.ts";
+import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
+import { createDatasetViewState, type DatasetViewState } from "./workspace-view-state.ts";
 
 type DatasetViewUpdate = (dataset: RawDatasetKey, update: SetStateAction<DatasetViewState>) => void;
 

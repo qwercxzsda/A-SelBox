@@ -8,7 +8,7 @@ from services.db.supabase.tests.e2e.fixtures import (
     publish_removal_reference,
 )
 from services.db.supabase.tests.e2e.workflow_support import LocalWorkflowCase
-from services.db.supabase.tests.search_fixtures import LIVE_SEARCH_FIELDS, SOURCE_SEARCH_FIELDS
+from services.db.supabase.tests.transaction_fixtures import LIVE_SEARCH_FIELDS, SOURCE_SEARCH_FIELDS
 from services.sync.src.finances.workflow import preprocess_finances_acquisition
 
 LITERAL_SKU = 'Search.*_[A]%\\Quoted"Sku한글'
@@ -41,18 +41,17 @@ class TextSearchTests(LocalWorkflowCase):
                 live = dataset == "live"
                 page = "transaction_page" if live else "source_transaction_page"
                 count = "transaction_count" if live else "source_transaction_count"
-                scope = {} if live else {"p_dataset": dataset}
                 if not live and token == member:
                     for endpoint in (page, count):
                         denied = self.stack.request(
-                            "POST", "/rest/v1/rpc/" + endpoint, token=token, json=scope
+                            "POST", "/rest/v1/rpc/" + endpoint, token=token, json={}
                         )
                         self.assertEqual(denied.status_code, 403)
                         self.assertEqual(denied.json()["code"], "42501")
                     continue
                 fields = LIVE_SEARCH_FIELDS if live else SOURCE_SEARCH_FIELDS
                 for order, direction in (("date", "desc"), ("date", "asc"), ("amount", "desc")):
-                    body = {**scope, "p_order_by": order, "p_direction": direction, "p_limit": 1000}
+                    body = {"p_order_by": order, "p_direction": direction, "p_limit": 1000}
                     baseline = self.stack.request(
                         "POST", "/rest/v1/rpc/" + page, token=token, json=body
                     )
@@ -63,42 +62,29 @@ class TextSearchTests(LocalWorkflowCase):
                         {},
                         dict.fromkeys(fields, None),
                         {name: [] for name in fields},
-                        {"p_search_skus": [LITERAL_SKU]},
-                        {"p_search_skus": [LITERAL_SKU.lower()]},
-                        {"p_search_skus": ["OTHER"], "p_search_types": [rows[0]["component_type"]]},
-                        {"p_search_skus": [], "p_search_marketplaces": ["Amazon.com"]},
-                        {"p_search_types": ["USD"]},
+                        {"search_skus": [LITERAL_SKU]},
+                        {"search_skus": [LITERAL_SKU.lower()]},
+                        {"search_skus": ["OTHER"], "search_amount_types": [rows[0]["amount_type"]]},
+                        {"search_skus": [], "search_marketplaces": ["Amazon.com"]},
+                        {"search_amount_types": ["USD"]},
                     )
                     if live:
-                        selections += ({"p_search_sources": ["REMOVAL_ORDER"]},)
+                        selections += ({"search_sources": ["REMOVAL_ORDER"]},)
                     for selection in selections:
                         expected = [row for row in rows if _matches(row, fields, selection)]
-                        for include_count in (True, False):
-                            response = self.stack.request(
-                                "POST",
-                                "/rest/v1/rpc/" + page,
-                                token=token,
-                                json={
-                                    **body,
-                                    **selection,
-                                    "p_limit": 1,
-                                    "p_offset": 1,
-                                    "p_include_count": include_count,
-                                },
-                            )
-                            self.assertEqual(response.status_code, 200)
-                            self.assertEqual(
-                                response.json(),
-                                {
-                                    "rows": expected[1:2],
-                                    "total_count": str(len(expected)) if include_count else None,
-                                },
-                            )
+                        response = self.stack.request(
+                            "POST",
+                            "/rest/v1/rpc/" + page,
+                            token=token,
+                            json={**body, "p_filter": selection, "p_limit": 1, "p_offset": 1},
+                        )
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(response.json(), {"rows": expected[1:2]})
                         response = self.stack.request(
                             "POST",
                             "/rest/v1/rpc/" + count,
                             token=token,
-                            json={**scope, **selection},
+                            json={"p_filter": selection},
                         )
                         self.assertEqual(response.status_code, 200)
                         self.assertEqual(response.json(), str(len(expected)))
@@ -108,7 +94,7 @@ class TextSearchTests(LocalWorkflowCase):
                             "POST",
                             "/rest/v1/rpc/" + page,
                             token=token,
-                            json={**scope, field: invalid},
+                            json={"p_filter": {field: invalid}},
                         )
                         self.assertEqual(response.status_code, 400)
                         self.assertEqual(response.json()["code"], "22023")
@@ -117,8 +103,7 @@ class TextSearchTests(LocalWorkflowCase):
         for dataset in _DATASETS:
             page = "transaction_page" if dataset == "live" else "source_transaction_page"
             count = "transaction_count" if dataset == "live" else "source_transaction_count"
-            scope = {} if dataset == "live" else {"p_dataset": dataset}
-            body = {**scope, "p_search_skus": [LITERAL_SKU]}
+            body = {"p_filter": {"search_skus": [LITERAL_SKU]}}
             for token in (member, outsider):
                 if dataset != "live":
                     for endpoint in (page, count):
@@ -130,7 +115,7 @@ class TextSearchTests(LocalWorkflowCase):
                     continue
                 result = self.stack.request("POST", "/rest/v1/rpc/" + page, token=token, json=body)
                 self.assertEqual(result.status_code, 200)
-                self.assertEqual(result.json(), {"rows": [], "total_count": "0"})
+                self.assertEqual(result.json(), {"rows": []})
                 result = self.stack.request("POST", "/rest/v1/rpc/" + count, token=token, json=body)
                 self.assertEqual(result.status_code, 200)
                 self.assertEqual(result.json(), "0")

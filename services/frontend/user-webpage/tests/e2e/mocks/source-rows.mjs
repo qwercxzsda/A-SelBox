@@ -1,7 +1,6 @@
-import { FINANCES_COLUMNS } from "../api-fixtures.mjs";
+import { DATASET_CONFIG } from "../../../src/api/config.ts";
 import { filterRecordRows, sortRecordRows } from "../record-fixtures.mjs";
-import { timestampedSource } from "../transaction-time-fixtures.mjs";
-import { sourceTransactionPageParams } from "../transaction-page-fixtures.mjs";
+import { rawTransactionRow, sourceTransactionPageParams } from "../transaction-page-fixtures.mjs";
 import { amountOrderLimitExceeded, AMOUNT_ORDER_LIMIT_RESPONSE } from "./amount-ordering.mjs";
 
 export async function respondWithSourceRows(fixture, { request, url, user, reply, track }) {
@@ -9,8 +8,7 @@ export async function respondWithSourceRows(fixture, { request, url, user, reply
     const args = request.postDataJSON();
     url.search = sourceTransactionPageParams(args).toString();
     const dataset = "finances";
-    if (args.p_dataset !== dataset) return reply({}, 400);
-    const sourceRows = fixture.financesRows.map(timestampedSource);
+    const sourceRows = fixture.financesRows.map(rawTransactionRow);
     const entry = {
       user,
       params: url.searchParams,
@@ -30,12 +28,11 @@ export async function respondWithSourceRows(fixture, { request, url, user, reply
       return reply(AMOUNT_ORDER_LIMIT_RESPONSE, 400);
     const offset = Number(url.searchParams.get("offset"));
     const limit = Number(url.searchParams.get("limit"));
-    const columns = FINANCES_COLUMNS;
+    const columns = DATASET_CONFIG.finances.selectColumns;
     return reply({
       rows: rows
         .slice(offset, offset + limit)
         .map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
-      total_count: args.p_include_count ? String(rows.length) : null,
     });
   }
 

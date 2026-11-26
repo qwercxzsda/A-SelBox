@@ -18,7 +18,7 @@ from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import TracebackType
-from typing import Self, cast
+from typing import BinaryIO, Self, cast
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -29,6 +29,7 @@ _PROJECT_PATTERN = re.compile(r"aselbox_e2e_[0-9a-f]{12}")
 _EXCLUDED_SERVICES = (
     "realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor"
 )
+_SCHEDULED_JOBS = ("company-payout-reports", "default-reference-assignments")
 
 
 def require_local_endpoint(url: str, *, port: int, database: bool = False) -> None:
@@ -61,13 +62,19 @@ def require_local_endpoint(url: str, *, port: int, database: bool = False) -> No
         raise ValueError("End-to-end tests require their disposable local Supabase endpoint.")
 
 
-def _command(arguments: list[str], *, env: dict[str, str], timeout: int = 60) -> str:
+def _command(
+    arguments: list[str],
+    *,
+    env: dict[str, str],
+    timeout: int = 60,
+    stdin: BinaryIO | int = subprocess.DEVNULL,
+) -> str:
     """Capture CLI output because status/start can include local credentials."""
     try:
         with subprocess.Popen(  # noqa: S603 - fixed local CLI commands, never shell input
             arguments,
             env=env,
-            stdin=subprocess.DEVNULL,
+            stdin=stdin,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -163,6 +170,7 @@ class LocalSupabaseStack:
         self.publishable_key = ""
         self.anon_key = ""
         self.service_key = ""
+        self._docker_environment: dict[str, str] = {}
         self._cleanup = ExitStack()
 
     def __enter__(self) -> Self:
@@ -183,7 +191,7 @@ class LocalSupabaseStack:
         self._cleanup.close()
 
     def _start(self) -> None:
-        env = _local_docker_environment()
+        env = self._docker_environment = _local_docker_environment()
         root = Path(self._cleanup.enter_context(TemporaryDirectory(prefix=self.project_id + "_")))
         # Public Supabase images need no saved registry credentials or keychain
         # helper. The already validated Unix socket keeps this client local.
@@ -261,15 +269,16 @@ class LocalSupabaseStack:
         self.publishable_key = _status_text(status, "PUBLISHABLE_KEY")
         self.anon_key = _status_text(status, "ANON_KEY")
         self.service_key = _status_text(status, "SERVICE_ROLE_KEY")
-        # Fixture setup must not race the production scheduler. This stack is
-        # owned by this test; normal installations retain the active cron job.
+        # Fixture setup must not race the production schedulers. This stack is
+        # owned by this test; normal installations retain the active cron jobs.
         with psycopg.connect(self.database_url) as connection:
             jobs = connection.execute(
-                "select jobid from cron.job where jobname='company-payout-reports'"
+                "select jobid from cron.job where jobname = any(%s)", (list(_SCHEDULED_JOBS),)
             ).fetchall()
-            if len(jobs) != 1:
-                raise RuntimeError("The application payout scheduler was not installed.")
-            connection.execute("select cron.alter_job(%s,active:=false)", (jobs[0][0],))
+            if len(jobs) != len(_SCHEDULED_JOBS):
+                raise RuntimeError("The application schedulers were not installed.")
+            for (job,) in jobs:
+                connection.execute("select cron.alter_job(%s,active:=false)", (job,))
         logging.getLogger("httpx").setLevel(logging.WARNING)
         logging.getLogger("httpcore").setLevel(logging.WARNING)
 
@@ -289,6 +298,24 @@ class LocalSupabaseStack:
             env=env,
             timeout=120,
         )
+
+    def restore_dump(self, dump: Path) -> None:
+        """Run a plain-SQL dump with psql inside this stack's own database container."""
+        if not _PROJECT_PATTERN.fullmatch(self.project_id):
+            raise ValueError("Refusing to restore into a project not owned by these tests.")
+        container = "supabase_db_" + self.project_id
+        psql = ["psql", "-X", "-U", "postgres", "-d", "postgres", "--set", "ON_ERROR_STOP=1"]
+        with dump.open("rb") as source:
+            try:
+                _command(
+                    ["docker", "exec", "-i", container, *psql],
+                    env=self._docker_environment,
+                    stdin=source,
+                    timeout=1800,
+                )
+            except RuntimeError:
+                # psql diagnostics can quote restored rows; report only the failure.
+                raise RuntimeError("Restoring the dump into the disposable stack failed.") from None
 
     def request(
         self,

@@ -12,7 +12,9 @@ from ..amazon.marketplaces import get_credential_scope, validate_marketplace_sco
 from ..amazon.transport import suppress_sensitive_transport_logging
 from ..finances.values import array, object_value, text
 from .invoices import identifier
-from .named_information import CREATIVES
+from .named_records import CREATIVES
+
+NAMED_SOURCES = ("AD_INVOICE", "CAMPAIGN", "PROMOTION", "SHIPMENT")
 
 
 def _request(
@@ -73,10 +75,10 @@ def _headers(client: httpx.Client, scope: str, ads: bool) -> dict[str, str]:
 
 
 def _ads_pages(
-    client: httpx.Client, path: str, headers: dict[str, str], program: str, lookup: str
+    client: httpx.Client, path: str, headers: dict[str, str], ad_product: str, lookup: str
 ) -> list[str]:
     query: dict[str, object] = {
-        "adProductFilter": {"include": [program]},
+        "adProductFilter": {"include": [ad_product]},
         "campaignIdFilter": {"include": [lookup]},
         "maxResults": 100,
     }
@@ -98,7 +100,7 @@ def _ads_pages(
 
 
 def _invoice(
-    client: httpx.Client, host: str, headers: dict[str, str], market: str, native_id: str
+    client: httpx.Client, host: str, headers: dict[str, str], marketplace_id: str, native_id: str
 ) -> dict[str, object]:
     profiles = _request(client, "GET", host + "/v2/profiles", headers=headers)
     missing_answers: list[dict[str, str]] = []
@@ -106,7 +108,7 @@ def _invoice(
     for value in array(profiles.json()):
         profile = object_value(value)
         account = object_value(profile["accountInfo"])
-        if account.get("type") != "seller" or account.get("marketplaceStringId") != market:
+        if account.get("type") != "seller" or account.get("marketplaceStringId") != marketplace_id:
             continue
         pid = identifier(profile["profileId"])
         response = _request(
@@ -128,7 +130,7 @@ def _invoice(
 
 
 def _shipment(
-    client: httpx.Client, host: str, headers: dict[str, str], market: str, native_id: str
+    client: httpx.Client, host: str, headers: dict[str, str], marketplace_id: str, native_id: str
 ) -> dict[str, object]:
     path = host + "/fba/inbound/v0/shipments"
     response = _request(
@@ -136,7 +138,11 @@ def _shipment(
         "GET",
         path,
         headers=headers,
-        params={"QueryType": "SHIPMENT", "ShipmentIdList": native_id, "MarketplaceId": market},
+        params={
+            "QueryType": "SHIPMENT",
+            "ShipmentIdList": native_id,
+            "MarketplaceId": marketplace_id,
+        },
     )
     if response.status_code == 404:
         return {"missing": True, "body": response.text}
@@ -161,7 +167,7 @@ def _shipment(
             "GET",
             host + "/fba/inbound/v0/shipmentItems",
             headers=headers,
-            params={"QueryType": "NEXT_TOKEN", "NextToken": token, "MarketplaceId": market},
+            params={"QueryType": "NEXT_TOKEN", "NextToken": token, "MarketplaceId": marketplace_id},
         )
         pages.append(item_response.text)
     return {"body": response.text, "items": pages}
@@ -175,10 +181,10 @@ def download_named(
     *,
     profile_id: str | None = None,
     campaign_aid: str | None = None,
-    ad_type: str | None = None,
+    ad_program: str | None = None,
 ) -> bytes:
     validate_marketplace_scope_pair(amazon_scope, marketplace_id)
-    if source not in {"AD_INVOICE", "CAMPAIGN", "PROMOTION", "SHIPMENT"}:
+    if source not in NAMED_SOURCES:
         raise ValueError("Unsupported named source.")
     ads = source in {"AD_INVOICE", "CAMPAIGN"}
     region = amazon_scope.lower() if amazon_scope in {"NA", "EU"} else "fe"
@@ -194,15 +200,17 @@ def download_named(
         if source == "AD_INVOICE":
             bundle = _invoice(client, host, headers, marketplace_id, native_id)
         elif source == "CAMPAIGN":
-            if ad_type not in CREATIVES or not profile_id:
+            if ad_program not in CREATIVES or not profile_id:
                 raise ValueError("Campaign lookup needs its invoice program and profile.")
-            lookup = text(campaign_aid if ad_type == "SPONSORED_TV" else native_id)
-            program = "SPONSORED_TELEVISION" if ad_type == "SPONSORED_TV" else text(ad_type)
+            lookup = text(campaign_aid if ad_program == "SPONSORED_TV" else native_id)
+            ad_product = (
+                "SPONSORED_TELEVISION" if ad_program == "SPONSORED_TV" else text(ad_program)
+            )
             headers["Amazon-Advertising-API-Scope"] = profile_id
             base = host + "/adsApi/v1/query/"
-            bundle = {"lookup_id": lookup, "ad_type": ad_type, "profile_id": profile_id}
+            bundle = {"lookup_id": lookup, "ad_type": ad_program, "profile_id": profile_id}
             for key in ("campaigns", "ads"):
-                bundle[key] = _ads_pages(client, base + key, headers, program, lookup)
+                bundle[key] = _ads_pages(client, base + key, headers, ad_product, lookup)
         elif source == "SHIPMENT":
             bundle = _shipment(client, host, headers, marketplace_id, native_id)
         else:

@@ -16,7 +16,7 @@ from services.db.supabase.tests.e2e.fixtures import (
     publish_removal_reference,
 )
 from services.db.supabase.tests.e2e.workflow_support import LocalWorkflowCase
-from services.sync.src.database.company_terms import create_company
+from services.db.supabase.tests.publication_fixtures import create_company
 from services.sync.src.finances.workflow import preprocess_finances_acquisition
 
 
@@ -71,10 +71,10 @@ class AppAccessTests(LocalWorkflowCase):
         administrator_id, administrator = self.create_administrator()
         user, unassigned = self.create_auth_user()
         payload = {
-            "target_user_id": user,
-            "target_company_id": company,
-            "expected_access_role": "unassigned",
-            "expected_company_id": None,
+            "p_user_id": user,
+            "p_company_id": company,
+            "p_expected_access_role": "unassigned",
+            "p_expected_company_id": None,
         }
         endpoint = "/rest/v1/rpc/set_company_membership"
         self.assertEqual(
@@ -92,8 +92,8 @@ class AppAccessTests(LocalWorkflowCase):
             token=administrator,
             json={
                 **payload,
-                "target_user_id": administrator_id,
-                "expected_access_role": "administrator",
+                "p_user_id": administrator_id,
+                "p_expected_access_role": "administrator",
             },
         )
         self.assertEqual(protected.status_code, 403)
@@ -133,18 +133,18 @@ class AppAccessTests(LocalWorkflowCase):
         self.assertNotIn("seller_namespace", assignments[0])
         for token, count in ((member, "6"), (other_member, "0")):
             for endpoint in ("transaction_page", "transaction_count", "transaction_totals"):
-                body: dict[str, object] = {"p_skus": [sku]}
+                filter_: dict[str, object] = {"skus": [sku]}
                 if endpoint == "transaction_totals":
-                    body["p_date_from"] = START.isoformat()
+                    filter_["date_from"] = START.isoformat()
                 result = self.stack.request(
-                    "POST", "/rest/v1/rpc/" + endpoint, token=token, json=body
+                    "POST", "/rest/v1/rpc/" + endpoint, token=token, json={"p_filter": filter_}
                 )
                 self.assertEqual(result.status_code, 200)
                 payload = result.json()
                 if endpoint == "transaction_count":
                     self.assertEqual(payload, count)
                 elif endpoint == "transaction_page":
-                    self.assertEqual(payload["total_count"], count)
+                    self.assertEqual(set(payload), {"rows"})
                     self.assertEqual(len(payload["rows"]), int(count))
                 elif count == "0":
                     self.assertEqual(payload["rows"], [])
@@ -163,7 +163,7 @@ class AppAccessTests(LocalWorkflowCase):
                     {
                         "sku": sku,
                         "company_id": other,
-                        "expected_current_version_id": current["current_version_id"],
+                        "expected_version_id": current["current_version_id"],
                         "periods": [
                             {
                                 "marketplace_name": "Amazon.com",
@@ -174,17 +174,24 @@ class AppAccessTests(LocalWorkflowCase):
                         ],
                     }
                 ],
-                "p_change_reason": "Transfer the global SKU across both source namespaces",
+                "p_memo": "Transfer the global SKU across both source namespaces",
             },
         )
         self.assertEqual(published.status_code, 200)
         for token, count in ((member, "0"), (other_member, "6")):
-            result = self.stack.request(
-                "POST", "/rest/v1/rpc/transaction_page", token=token, json={"p_skus": [sku]}
-            )
-            self.assertEqual(result.status_code, 200)
-            self.assertEqual(result.json()["total_count"], count)
-            self.assertEqual(len(result.json()["rows"]), int(count))
+            for endpoint in ("transaction_page", "transaction_count"):
+                result = self.stack.request(
+                    "POST",
+                    "/rest/v1/rpc/" + endpoint,
+                    token=token,
+                    json={"p_filter": {"skus": [sku]}},
+                )
+                self.assertEqual(result.status_code, 200)
+                payload = result.json()
+                if endpoint == "transaction_count":
+                    self.assertEqual(payload, count)
+                else:
+                    self.assertEqual(len(payload["rows"]), int(count))
 
     def test_administrator_manages_existing_accounts_and_existing_tokens_follow_access(
         self,
@@ -212,10 +219,7 @@ class AppAccessTests(LocalWorkflowCase):
             {row["company_id"] for row in self.read_rows("company_skus", member_token)}, {first}
         )
         self.assertEqual(
-            {
-                row["seller_namespace"]
-                for row in self.read_rows("live_company_components", member_token)
-            },
+            {row["seller_namespace"] for row in self.read_transactions(member_token)},
             {self.seller},
         )
         self.assertEqual(
@@ -232,10 +236,7 @@ class AppAccessTests(LocalWorkflowCase):
             {row["company_id"] for row in self.read_rows("company_skus", member_token)}, {second}
         )
         self.assertEqual(
-            {
-                row["seller_namespace"]
-                for row in self.read_rows("live_company_components", member_token)
-            },
+            {row["seller_namespace"] for row in self.read_transactions(member_token)},
             {self.seller + "-second"},
         )
         self.assertEqual(self.read_rows("company_skus", member_token, company_id="eq." + first), [])
@@ -246,13 +247,10 @@ class AppAccessTests(LocalWorkflowCase):
         self.assertEqual(
             self.read_rows("app_accounts", member_token)[0]["access_role"], "unassigned"
         )
-        for relation in (
-            "company_skus",
-            "companies",
-            "live_company_components",
-            "finances_preprocess_entries",
-        ):
+        for relation in ("company_skus", "companies"):
             self.assertEqual(self.read_rows(relation, member_token), [])
+        self.assertEqual(self.read_transactions(member_token), [])
+        self.assert_raw_finances_denied(member_token)
         # Removing app access leaves the existing Auth identity and session intact.
         auth_user = self.stack.request("GET", "/auth/v1/user", token=member_token)
         self.assertEqual(auth_user.status_code, 200)
@@ -363,7 +361,7 @@ class AppAccessTests(LocalWorkflowCase):
         change: dict[str, object] = {
             "sku": fixture_sku(self.seller),
             "company_id": company,
-            "expected_current_version_id": None,
+            "expected_version_id": None,
             "periods": [
                 {
                     "marketplace_name": "Amazon.com",
@@ -373,7 +371,7 @@ class AppAccessTests(LocalWorkflowCase):
                 }
             ],
         }
-        payload = {"p_changes": [change], "p_change_reason": "First complete publication"}
+        payload = {"p_changes": [change], "p_memo": "First complete publication"}
         for token in (member_token, outsider_token):
             denied = self.stack.request(
                 "POST", "/rest/v1/rpc/publish_sku_configuration", token=token, json=payload
@@ -387,7 +385,7 @@ class AppAccessTests(LocalWorkflowCase):
             json=payload,
         )
         self.assertEqual(published.status_code, 200)
-        first = cast(str, published.json()["published"][0]["terms_version_id"])
+        first = cast(str, published.json()["published"][0]["assignment_version_id"])
         selected = self.read_rows(
             "company_skus", member_token, sku="eq." + fixture_sku(self.seller)
         )
@@ -397,7 +395,7 @@ class AppAccessTests(LocalWorkflowCase):
         )
         self.assertEqual(len(periods), 1)
         self.assertEqual(periods[0]["fee_rate_percent"], 0)
-        change.update(expected_current_version_id=first, company_id=None, periods=[])
+        change.update(expected_version_id=first, company_id=None, periods=[])
         cleared = self.stack.request(
             "POST",
             "/rest/v1/rpc/publish_sku_configuration",
@@ -405,11 +403,11 @@ class AppAccessTests(LocalWorkflowCase):
             json=payload,
         )
         self.assertEqual(cleared.status_code, 200)
-        cleared_id = cleared.json()["published"][0]["terms_version_id"]
+        cleared_id = cleared.json()["published"][0]["assignment_version_id"]
         self.assertEqual(
             self.read_rows("company_skus", member_token, sku="eq." + fixture_sku(self.seller)), []
         )
-        change.update(company_id=other, expected_current_version_id=cleared_id)
+        change.update(company_id=other, expected_version_id=cleared_id)
         transferred = self.stack.request(
             "POST",
             "/rest/v1/rpc/publish_sku_configuration",
@@ -417,7 +415,7 @@ class AppAccessTests(LocalWorkflowCase):
             json=payload,
         )
         self.assertEqual(transferred.status_code, 200)
-        second = cast(str, transferred.json()["published"][0]["terms_version_id"])
+        second = cast(str, transferred.json()["published"][0]["assignment_version_id"])
         self.assertNotEqual(first, second)
         self.assertEqual(self.read_rows("company_skus", member_token), [])
         self.assertEqual(len(self.read_rows("company_skus", recipient_token)), 1)
@@ -465,39 +463,12 @@ class AppAccessTests(LocalWorkflowCase):
         finances = archived_finances(self.storage, self.seller)
         for _ in range(2):
             preprocess_finances_acquisition(self.database, self.storage, finances)
-        for relation, inventory_field, inventory_count in (
-            ("finances_preprocess_results", "transaction_count", 3),
-        ):
-            rows = self.read_rows(
-                relation, administrator_token, seller_namespace="eq." + self.seller
-            )
-            self.assertEqual(len(rows), 2)
-            self.assertTrue(all("is_current" not in row for row in rows))
-            self.assertTrue(all(row[inventory_field] == inventory_count for row in rows))
-            denied = self.stack.request(
-                "GET",
-                "/rest/v1/" + relation,
-                token=member_token,
-                params={"seller_namespace": "eq." + self.seller},
-            )
-            self.assertEqual(denied.status_code, 403)
-            self.assertEqual(denied.json()["code"], "42501")
-        for relation, administrator_count, member_count in (("finances_preprocess_entries", 3, 0),):
-            with self.subTest(relation=relation):
-                self.assertEqual(
-                    len(
-                        self.read_rows(
-                            relation, administrator_token, seller_namespace="eq." + self.seller
-                        )
-                    ),
-                    administrator_count,
-                )
-                self.assertEqual(
-                    len(
-                        self.read_rows(relation, member_token, seller_namespace="eq." + self.seller)
-                    ),
-                    member_count,
-                )
+        raw = self.read_raw_finances(administrator_token)
+        self.assertEqual(raw.status_code, 200)
+        self.assertEqual(
+            sum(row["seller_namespace"] == self.seller for row in raw.json()["rows"]), 3
+        )
+        self.assert_raw_finances_denied(member_token)
         for token in (administrator_token, member_token):
             private = self.stack.request(
                 "GET",

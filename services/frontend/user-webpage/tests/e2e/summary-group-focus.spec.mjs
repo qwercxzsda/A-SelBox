@@ -51,7 +51,7 @@ for (const width of [1280, 390]) {
     await expect(
       drawer.getByRole("region", { name: "Breakdown total", exact: true }),
     ).toContainText("85.00 USD");
-    expect(fixture.breakdownRequests.at(-1).args.p_types).toEqual([]);
+    expect(fixture.breakdownRequests.at(-1).args.p_filter.amount_types).toBeUndefined();
     await inventory.click();
     await expect(inventory).toHaveAttribute("aria-expanded", "false");
     await drawer.getByRole("button", { name: "Sales & refunds details", exact: true }).click();

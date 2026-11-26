@@ -7,7 +7,7 @@ import { isUuid } from "./validation.ts";
 
 const OPERATION = "Advertising invoice lines";
 
-export interface AdInvoiceLinesRequest {
+interface AdInvoiceLinesRequest {
   /** The invoice's current version; its lines share it. */
   versionId: string;
   /** line_count stated on the invoice row. */

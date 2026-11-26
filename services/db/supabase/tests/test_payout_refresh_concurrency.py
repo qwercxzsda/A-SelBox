@@ -1,37 +1,38 @@
-"""Input publication and queue acknowledgments cannot lose a newer revision."""
+"""Input publication and queue acknowledgments cannot lose a newer input version."""
 
 from concurrent.futures import ThreadPoolExecutor
+from typing import cast
 
 import psycopg
 from psycopg.conninfo import make_conninfo
 
 from services.db.supabase.tests.concurrency_support import wait_for_block
-from services.db.supabase.tests.local_database import DEFAULT_DATABASE_URL
+from services.db.supabase.tests.local_database import DEFAULT_DATABASE_URL, require_row
 from services.db.supabase.tests.payout_fixtures import prepare_payout, refresh_payout_reports
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
 
 class PayoutRefreshConcurrencyTests(SourceModelFixture):
+    def june_pending(self) -> dict[object, object]:
+        return dict(
+            self.connection.execute(
+                "select company_id::text,pending from private.payout_report_refresh_state "
+                "where month='2026-06-01'"
+            ).fetchall()
+        )
+
     def test_cross_company_requests_serialize_before_touching_opposite_state_rows(self) -> None:
         inputs = prepare_payout(self)
         other, _ = self.owner("OTHER")
         refresh_payout_reports(self)
         self.connection.commit()
-        before = dict(
-            self.connection.execute(
-                "select company_id::text,requested_revision "
-                "from private.payout_report_refresh_state "
-                "where month='2026-06-01'"
-            ).fetchall()
-        )
+        self.assertEqual(self.june_pending(), {inputs.company: False, other: False})
         self.connection.commit()
         database_url = make_conninfo(DEFAULT_DATABASE_URL, dbname=self.connection.info.dbname)
 
         def request(connection: psycopg.Connection, company: str) -> None:
             connection.execute(
-                "select private.request_payout_report_refresh(array[date '2026-06-01'],"
-                "array[%s::uuid])",
-                (company,),
+                "select private.request_all_payout_report_refreshes(array[%s::uuid])", (company,)
             )
 
         with (
@@ -62,14 +63,7 @@ class PayoutRefreshConcurrencyTests(SourceModelFixture):
             finally:
                 first.commit()
             future.result(timeout=12)
-        after = dict(
-            self.connection.execute(
-                "select company_id::text,requested_revision "
-                "from private.payout_report_refresh_state "
-                "where month='2026-06-01'"
-            ).fetchall()
-        )
-        self.assertEqual(after, {company: revision + 2 for company, revision in before.items()})
+        self.assertEqual(self.june_pending(), {inputs.company: True, other: True})
         self.assertEqual(refresh_payout_reports(self), (2, 0, 2, 0))
 
     def test_overlapping_source_and_fee_publications_both_leave_the_latest_inputs_pending(
@@ -98,9 +92,9 @@ class PayoutRefreshConcurrencyTests(SourceModelFixture):
                     database_url, application_name="overlapping-payout-inputs"
                 ) as connection:
                     connection.execute("set statement_timeout='10s'")
-                    terms = SourceModelFixture()
-                    terms.connection, terms.seller = connection, self.seller
-                    terms.fee(inputs.sku_identity, [("2026-01-01", None, "10")])
+                    writer = SourceModelFixture()
+                    writer.connection, writer.seller = connection, self.seller
+                    writer.fee(inputs.sku_identity, [("2026-01-01", None, "10")])
 
             future = executor.submit(change_fee)
             try:
@@ -172,7 +166,7 @@ class PayoutRefreshConcurrencyTests(SourceModelFixture):
             future.result(timeout=12)
         self.assertEqual(
             self.connection.execute(
-                "select requested_revision>completed_revision "
+                "select pending "
                 "from private.payout_report_refresh_state "
                 "where company_id=%s and month='2026-06-01'",
                 (inputs.company,),
@@ -181,3 +175,63 @@ class PayoutRefreshConcurrencyTests(SourceModelFixture):
         )
         self.assertEqual(refresh_payout_reports(self), (1, 1, 0, 0))
         self.assertEqual(refresh_payout_reports(self), (0, 0, 0, 0))
+
+    def completed_months(self, connection: psycopg.Connection) -> int:
+        row = connection.execute(
+            "select count(*) from private.payout_report_refresh_state "
+            "where month='2026-06-01' and not pending"
+        ).fetchone()
+        return cast(int, require_row(row)[0])
+
+    def test_scheduled_run_commits_each_company_month_and_yields_to_a_waiting_publisher(
+        self,
+    ) -> None:
+        prepare_payout(self)
+        self.owner("OTHER")
+        self.owner("THIRD")
+        self.connection.commit()
+        database_url = make_conninfo(DEFAULT_DATABASE_URL, dbname=self.connection.info.dbname)
+
+        def scheduled_run() -> None:
+            with psycopg.connect(
+                database_url, autocommit=True, application_name="scheduled-payout-run"
+            ) as runner:
+                runner.execute("set statement_timeout='10s'")
+                runner.execute("call private.run_company_payout_refresh(10)")
+
+        def publisher() -> int:
+            with psycopg.connect(
+                database_url, application_name="payout-input-publisher"
+            ) as connection:
+                connection.execute("set statement_timeout='10s'")
+                connection.execute("select private.lock_payout_inputs_shared()")
+                return self.completed_months(connection)
+
+        with (
+            psycopg.connect(database_url) as gate,
+            psycopg.connect(database_url, autocommit=True) as observer,
+            ThreadPoolExecutor(max_workers=2) as executor,
+        ):
+            # Hold the run inside its first company month until a publisher waits for it.
+            gate.execute("select private.lock_payout_refresh_requests()")
+            run = executor.submit(scheduled_run)
+            try:
+                wait_for_block(observer, "scheduled-payout-run", wait_event="advisory")
+                waiting = executor.submit(publisher)
+                wait_for_block(observer, "payout-input-publisher", wait_event="advisory")
+            finally:
+                gate.commit()
+            # The publisher gets the lock when that one company month commits, and the run
+            # then ends instead of taking the lock back.
+            self.assertEqual(waiting.result(timeout=12), 1)
+            run.result(timeout=12)
+            self.assertEqual(self.completed_months(observer), 1)
+            observer.execute("call private.run_company_payout_refresh(10)")
+            self.assertEqual(self.completed_months(observer), 3)
+        self.assertEqual(refresh_payout_reports(self), (0, 0, 0, 0))
+        self.assertEqual(
+            self.connection.execute(
+                "select count(*) from public.company_payout_reports"
+            ).fetchone(),
+            (3,),
+        )

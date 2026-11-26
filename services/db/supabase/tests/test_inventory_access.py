@@ -1,6 +1,7 @@
 """Current scope selection precedes exact-SKU ownership and row filtering."""
 
 import psycopg
+from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from services.db.supabase.tests.inventory_fixtures import InventoryFixture
@@ -43,10 +44,18 @@ class InventoryAccessTests(InventoryFixture):
         self.assertEqual(
             len(self.as_user(administrator, "select * from public.latest_inventory_items")), 3
         )
-        self.assertEqual(self.as_user(member, "select * from private.inventory_acquisitions"), [])
-        self.assertEqual(self.as_user(member, "select * from private.inventory_daily_captures"), [])
+        # Acquisitions and captures are read only through the latest-capture views.
+        for user in (member, administrator):
+            for table in ("inventory_acquisitions", "inventory_daily_captures"):
+                with (
+                    self.subTest(user=user, table=table),
+                    self.assertRaises(psycopg.errors.InsufficientPrivilege),
+                ):
+                    self.as_user(
+                        user, sql.SQL("select * from private.{}").format(sql.Identifier(table))
+                    )
         self.assertEqual(
-            len(self.as_user(administrator, "select * from private.inventory_acquisitions")), 2
+            len(self.as_user(administrator, "select * from public.latest_inventory_captures")), 2
         )
         self.assertEqual(
             self.as_user(self.auth_user(), "select * from public.latest_inventory_captures"), []
@@ -63,18 +72,7 @@ class InventoryAccessTests(InventoryFixture):
         ).fetchone()
         self.assertIsNotNone(selected)
         assert selected is not None  # noqa: S101 - type narrowing after assertion
-        self.call(
-            "publish_sku_terms",
-            {
-                "id": new_id(),
-                "sku_id": identity,
-                "sku": "SKU",
-                "company_id": next_company,
-                "expected_current_version_id": selected[0],
-                "change_reason": "Reassign current inventory",
-                "periods": [],
-            },
-        )
+        self.publish_assignment(identity, next_company, [], expected=str(selected[0]))
         self.assertEqual(
             self.as_user(original_member, "select * from public.latest_inventory_items"), []
         )

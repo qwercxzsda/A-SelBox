@@ -17,7 +17,7 @@ import {
   createTheme,
   DEFAULT_THEME,
 } from "@mantine/core";
-import { drawerScrollLockRef } from "./drawer-scroll-lock";
+import { drawerScrollLockRef } from "./drawer-scroll-lock.ts";
 
 const cyan = DEFAULT_THEME.colors.cyan;
 

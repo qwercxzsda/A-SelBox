@@ -17,7 +17,7 @@ test("workspace deep links retain subpaths, repeated literal filters and unrelat
   await expect(rowWithSku(page, "001")).toBeVisible();
   await expect(rowWithSku(page, "null")).toBeVisible();
   await expect(rowWithSku(page, "A+B")).toHaveCount(0);
-  expect(fixture.requests.at(-1).args.p_skus).toEqual(["001", "null"]);
+  expect(fixture.requests.at(-1).args.p_filter.skus).toEqual(["001", "null"]);
   const url = new URL(page.url());
   expect(url.pathname).toBe("/app");
   expect(url.searchParams.getAll("sku")).toEqual(["001", "null"]);

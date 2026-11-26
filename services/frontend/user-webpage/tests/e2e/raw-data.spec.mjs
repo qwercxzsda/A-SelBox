@@ -510,27 +510,37 @@ test("members cannot open Raw data through a URL and the views give them nothing
   ).toEqual([]);
 });
 
+// Reconnecting makes the app check revisions at once, unless a check is already running.
+const reconnect = (page) => page.evaluate(() => globalThis.dispatchEvent(new Event("online")));
+
 test("a reference revision refreshes the open report, and other revisions leave it alone", async ({
   page,
 }) => {
-  await page.clock.install();
   const fixture = await administrator(page);
   await openRawData(page, "Aged storage report");
   await expect(table(page)).toContainText("AGED-SKU-1");
   const reads = () => fixture.requests.filter(({ dataset }) => dataset === "aged_storage").length;
-  const polls = () => fixture.revisionRequests.filter(({ completed }) => completed).length;
   const before = reads();
   fixture.rawRows.aged_storage = [agedStorageRow(1, { sku_printed: "AGED-SKU-UPDATED" })];
-  let polled = polls();
   fixture.revisions.finances = "1";
-  await page.clock.fastForward(60_000);
-  await expect.poll(polls).toBeGreaterThan(polled);
+  // A check asks for revisions at most twice: its own poll, and the identity reload that a
+  // financial revision triggers. A third request therefore belongs to a later check, which
+  // the app starts only after the check that saw the Finances revision has finished.
+  const earlier = fixture.revisionRequests.length;
+  await expect
+    .poll(async () => {
+      await reconnect(page);
+      return fixture.revisionRequests.length - earlier;
+    })
+    .toBeGreaterThanOrEqual(3);
   expect(reads()).toBe(before);
-  polled = polls();
   fixture.revisions.references = "1";
-  await page.clock.fastForward(60_000);
-  await expect.poll(polls).toBeGreaterThan(polled);
-  await expect(table(page)).toContainText("AGED-SKU-UPDATED");
+  await expect
+    .poll(async () => {
+      await reconnect(page);
+      return table(page).textContent();
+    })
+    .toContain("AGED-SKU-UPDATED");
   expect(reads()).toBeGreaterThan(before);
 });
 

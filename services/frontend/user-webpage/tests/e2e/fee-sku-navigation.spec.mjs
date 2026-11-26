@@ -25,7 +25,7 @@ for (const role of ["administrator", "member"]) {
       fixture.liveRows = Array.from({ length: 60 }, (_, index) => ({
         ...liveRow("NAVIGATION", index + 1, COMPANY),
         sku: index < 30 ? SKU : `${SKU}-EXTRA`,
-        activity_date: "2026-09-02",
+        posted_date: "2026-09-02",
       }));
     });
     const record = feeRow(page, SKU);
@@ -85,16 +85,9 @@ for (const role of ["administrator", "member"]) {
     await expect(page.getByLabel("Search", { exact: true })).toHaveValue("");
     await expect(page.getByLabel("Rows", { exact: true })).toHaveValue("50");
     await expect(page.getByText("1 filter applied", { exact: true })).toBeVisible();
-    expect(fixture.requests.at(-1).args).toMatchObject({
-      p_skus: [SKU],
-      p_company_ids: [],
-      p_marketplaces: [],
-      p_sources: [],
-      p_types: [],
-      p_date_from: null,
-      p_date_to: null,
-      p_fee_applicable: null,
-      p_search_skus: null,
+    expect(fixture.requests.at(-1).args).toEqual({
+      p_filter: { skus: [SKU] },
+      p_order_by: "date",
       p_direction: "asc",
       p_limit: 50,
       p_offset: 0,
@@ -107,7 +100,7 @@ for (const role of ["administrator", "member"]) {
     await expect(transactionTable(page).getByRole("cell", { name: SKU, exact: true })).toHaveCount(
       30,
     );
-    expect(fixture.requests.at(-1).args.p_skus).toEqual([SKU]);
+    expect(fixture.requests.at(-1).args.p_filter.skus).toEqual([SKU]);
     const selectedSkuMenu = await openColumn(page, "SKU");
     await expect(selectedSkuMenu.getByRole("checkbox", { name: SKU, exact: true })).toBeChecked();
     await selectedSkuMenu.getByRole("button", { name: "Close options", exact: true }).click();

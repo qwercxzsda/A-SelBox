@@ -26,7 +26,7 @@ const required = (from, to, market = "Amazon.com") => ({
 const item = (overrides = {}) => ({
   ...newSkuItem("S1"),
   company_id: "company-a",
-  terms_version_id: "version-a",
+  assignment_version_id: "version-a",
   requirements: [required("2026-01-01", "2026-02-01")],
   periods: [period("2026-01-01", null)],
   ...overrides,
@@ -99,7 +99,7 @@ test("dates, marketplace overlap, and invalid rates cannot provide required cove
 test("draft creation preserves saved rates and prefills only uncovered intervals with blank rates", () => {
   const saved = item({ periods: [period("2026-01-01", "2026-01-15")] });
   const draft = createSkuDraft(saved);
-  assert.equal(draft.expected_current_version_id, "version-a");
+  assert.equal(draft.expected_version_id, "version-a");
   assert.deepEqual(draft.periods, [saved.periods[0], period("2026-01-15", "2026-02-01", "")]);
   draft.periods[0].fee_rate_percent = "6";
   assert.equal(saved.periods[0].fee_rate_percent, "5.123456");
@@ -149,7 +149,7 @@ test("source refresh adds new coverage requirements and stale drafts cannot sile
   const draft = createSkuDraft(original);
   const refreshed = {
     ...original,
-    terms_version_id: "version-b",
+    assignment_version_id: "version-b",
     requirements: [required("2026-01-01", "2026-03-01")],
   };
   const issues = resolveSkuConfiguration([refreshed], [draft]).issues;
@@ -200,7 +200,7 @@ test("submitted snapshots compare fields rather than JSON property order", () =>
       marketplace_name: row.marketplace_name,
       valid_from: row.valid_from,
     })),
-    expected_current_version_id: submitted.expected_current_version_id,
+    expected_version_id: submitted.expected_version_id,
     company_id: submitted.company_id,
     sku: submitted.sku,
   };

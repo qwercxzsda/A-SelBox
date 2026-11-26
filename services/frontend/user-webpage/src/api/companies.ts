@@ -29,7 +29,7 @@ export function createCompanyApi({ postRpc }: ApiTransport) {
       requireUuid(companyId, "company");
       const operation = "Delete company";
       const row = parseSingleObjectRow(
-        await postRpc(accessToken, "delete_company", { target_company_id: companyId }, operation),
+        await postRpc(accessToken, "delete_company", { p_company_id: companyId }, operation),
         operation,
       );
       const id = requiredJsonString(row, "id");
@@ -45,7 +45,7 @@ export function createCompanyApi({ postRpc }: ApiTransport) {
         throw new Error("Enter a company name of 1 to 200 characters.");
       const operation = "Add company";
       const row = parseSingleObjectRow(
-        await postRpc(accessToken, "create_company", { company_name: trimmed }, operation),
+        await postRpc(accessToken, "create_company", { p_name: trimmed }, operation),
         operation,
       );
       const id = requiredJsonString(row, "id");

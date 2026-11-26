@@ -12,7 +12,6 @@ from typing import Any, cast
 
 import psycopg
 
-from services.db.supabase.benchmarks.common import docker
 from services.db.supabase.tests.e2e.local_stack import LocalSupabaseStack
 from services.db.supabase.tests.e2e.workflow_support import LocalWorkflowCase
 from services.db.supabase.tests.local_database import require_row
@@ -40,7 +39,7 @@ def _change(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "sku": item["sku"],
         "company_id": item["company_id"],
-        "expected_current_version_id": item["terms_version_id"],
+        "expected_version_id": item["assignment_version_id"],
         "periods": copy.deepcopy(item["periods"]),
     }
 
@@ -50,7 +49,7 @@ def _state(connection: Connection) -> list[tuple[Any, ...]]:
         "select 'sku',id::text,current_version_id::text from public.assignment_keys "
         "union all select 'version',id::text,version_number::text from public.assignment_versions "
         "union all select 'fee',id::text,fee_rate_percent::text from public.sku_fee_periods "
-        "union all select 'revision',source||':'||scope_company_id::text,revision::text "
+        "union all select 'revision',area||':'||coalesce(company_id::text,''),revision::text "
         "from private.workspace_revision_tokens order by 1,2,3"
     ).fetchall()
 
@@ -62,7 +61,7 @@ def _publish(
         "POST",
         "/rest/v1/rpc/publish_sku_configuration",
         token=token,
-        json={"p_changes": changes, "p_change_reason": "Disposable real-seed verification"},
+        json={"p_changes": changes, "p_memo": "Disposable real-seed verification"},
     )
     require(response.status_code == status, "Configuration publication returned unexpected status")
     return cast(dict[str, Any], response.json())
@@ -87,7 +86,7 @@ def _verify_writes(
     before = _state(connection)
     error = _publish(stack, administrator, [change, incomplete], 400)
     require(error.get("message") == "SKU configuration is incomplete", "Missing batch rejection")
-    require(_state(connection) == before, "Rejected batch changed immutable terms or revisions")
+    require(_state(connection) == before, "Rejected batch changed immutable assignment versions")
     _publish(stack, next(iter(members.values())), [change], 403)
     require(_state(connection) == before, "Member publication changed configuration")
     saved = _publish(stack, administrator, [change], 200)
@@ -123,21 +122,7 @@ def verify(seed: Path) -> dict[str, object]:
     with LocalSupabaseStack() as stack:
         # The full private dump (including its Auth fixtures) is restored only
         # into this newly created local stack. Captured diagnostics never expose rows.
-        with seed.open("rb") as source:
-            docker(
-                "exec",
-                "-i",
-                "supabase_db_" + stack.project_id,
-                "psql",
-                "-X",
-                "-U",
-                "postgres",
-                "-d",
-                "postgres",
-                "--set",
-                "ON_ERROR_STOP=1",
-                stdin=source,
-            )
+        stack.restore_dump(seed)
         with (
             psycopg.connect(stack.database_url, autocommit=True) as connection,
             PostgresDatabaseConnection(stack.database_url) as database,
@@ -163,8 +148,8 @@ def verify(seed: Path) -> dict[str, object]:
                 row[0]
                 for row in connection.execute(
                     "select native_id as sku from public.assignment_keys where kind='SKU' union "
-                    "select sku from private.finances_component_details "
-                    "where activity_eligible "
+                    "select sku from private.finances_amount_details "
+                    "where is_activity "
                     "and sku is not null union select sku from private.information_products "
                     "where sku is not null union select l.sku from private.inventory_ledger_rows l "
                     "join private.source_units u on u.current_version_id=l.version_id "

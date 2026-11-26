@@ -1,17 +1,14 @@
-import { useId, useRef, useState, type Ref } from "react";
-import { SelectionFilter, type ColumnMenuFilter } from "./ColumnFilters";
-import { DateFilter } from "./DateFilter";
-import { MonthFilter } from "./MonthFilter";
-import { TransactionTypeFilter } from "./TransactionTypeFilter";
-import { ColumnMenuFooter, type ColumnMenuSort } from "./ColumnMenuFooter";
+import { useId, useRef, useState } from "react";
+import { SelectionFilter, type ColumnMenuFilter } from "./ColumnFilters.tsx";
+import { DateFilter } from "./DateFilter.tsx";
+import { MonthFilter } from "./MonthFilter.tsx";
+import { TransactionTypeFilter } from "./TransactionTypeFilter.tsx";
+import { ColumnMenuFooter, type ColumnMenuSort } from "./ColumnMenuFooter.tsx";
 import { CloseButton, Group, Popover, Stack, Text, UnstyledButton } from "@mantine/core";
 import "./ColumnMenu.css";
 
-export type { ColumnMenuSort } from "./ColumnMenuFooter";
-
 interface ColumnMenuProps {
   label: string;
-  triggerRef?: Ref<HTMLButtonElement>;
   filter?: ColumnMenuFilter;
   sort?: ColumnMenuSort;
 }
@@ -29,7 +26,7 @@ function activeColumnFilterCount(filter?: ColumnMenuFilter): number {
   }
 }
 
-export function ColumnMenu({ label, triggerRef, filter, sort }: ColumnMenuProps) {
+export function ColumnMenu({ label, filter, sort }: ColumnMenuProps) {
   const [opened, setOpened] = useState(false);
   const titleId = useId();
   const dropdown = useRef<HTMLDivElement>(null);
@@ -78,7 +75,6 @@ export function ColumnMenu({ label, triggerRef, filter, sort }: ColumnMenuProps)
     >
       <Popover.Target>
         <UnstyledButton
-          ref={triggerRef}
           className="column-menu-trigger ui-surface-action"
           aria-label={filterCount > 0 ? `${label} ${String(filterCount)} selected` : label}
           data-filtered={filterCount > 0 || undefined}

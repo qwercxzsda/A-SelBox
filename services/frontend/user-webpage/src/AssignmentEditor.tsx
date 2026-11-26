@@ -1,14 +1,15 @@
 import { useEffect, useRef } from "react";
 import { Alert, Button, Fieldset, Group, Stack, Text, Textarea } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ApiError, setReferenceAssignment } from "./api";
-import type { Assignment } from "./api/assignment-types";
-import type { Identity } from "./auth-session";
-import { newEditorDraft, type AssignmentEditorDraft } from "./assignments-view";
-import { CompanyField } from "./CompanyField";
-import { ErrorAlert } from "./ErrorAlert";
-import { saveError } from "./save-error";
-import { queryRevisionSources } from "./workspace-revisions";
+import { ApiError } from "./api/transport.ts";
+import { apiClient } from "./api/client.ts";
+import type { Assignment } from "./api/assignment-types.ts";
+import type { Identity } from "./auth-session.ts";
+import { newEditorDraft, type AssignmentEditorDraft } from "./assignments-view.ts";
+import { CompanyField } from "./CompanyField.tsx";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { saveError } from "./save-error.ts";
+import { queryWorkspaceAreas } from "./workspace-revisions.ts";
 
 function assignmentSaveError(error: unknown) {
   return saveError(
@@ -44,7 +45,7 @@ export function AssignmentEditor({
   }, []);
   const save = useMutation({
     mutationFn: () =>
-      setReferenceAssignment(identity.session.access_token, row, {
+      apiClient().setReferenceAssignment(identity.session.access_token, row, {
         companyId: draft.companyId,
         memo: draft.memo,
         expectedVersionId: draft.expectedVersionId,
@@ -53,7 +54,7 @@ export function AssignmentEditor({
     onError: () => client.invalidateQueries({ queryKey: ["assignments"] }),
     onSuccess: async () => {
       await client.invalidateQueries({
-        predicate: (query) => queryRevisionSources(query.queryKey).includes("fees"),
+        predicate: (query) => queryWorkspaceAreas(query.queryKey).includes("fees"),
       });
       onSaved(draft.companyId);
     },

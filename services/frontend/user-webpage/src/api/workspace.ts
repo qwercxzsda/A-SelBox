@@ -10,6 +10,7 @@ import type {
 } from "./types.ts";
 import { isJsonObject, requiredJsonString } from "./validation.ts";
 import { parseCompanyRow } from "./companies.ts";
+import { WORKSPACE_AREAS } from "../workspace-revisions.ts";
 
 export function parseAppAccount(value: Record<string, unknown>, userId: string): AppAccount {
   const user_id = requiredJsonString(value, "user_id");
@@ -31,19 +32,15 @@ export async function readWorkspaceRevisions(
   {
     accessToken,
     userId,
-    sources,
+    areas,
     signal,
   }: Omit<FetchWorkspaceRevisionsOptions, "userId"> & { userId?: string },
 ): Promise<WorkspaceRevisionSnapshot> {
   if (userId !== undefined && !userId.trim()) throw new Error("An Auth user ID is required");
-  const requested = [...new Set(sources)];
-  if (
-    requested.some(
-      (source) => !["finances", "references", "fees", "inventory", "payouts"].includes(source),
-    )
-  )
-    throw new Error("Invalid workspace revision source");
-  const params = new URLSearchParams({ p_sources: `{${requested.join(",")}}` });
+  const requested = [...new Set(areas)];
+  if (requested.some((area) => !WORKSPACE_AREAS.includes(area)))
+    throw new Error("Invalid workspace area");
+  const params = new URLSearchParams({ p_areas: `{${requested.join(",")}}` });
   const operation = "Workspace access";
   const value = await transport.requestJson(
     `/rest/v1/rpc/workspace_revisions?${params.toString()}`,
@@ -53,10 +50,10 @@ export async function readWorkspaceRevisions(
   if (!isJsonObject(value) || !isJsonObject(value.account) || !isJsonObject(value.revisions))
     throw new Error(`${operation} returned invalid revisions`);
   const revisions: WorkspaceRevisions = {};
-  for (const source of requested) {
-    const revision = requiredJsonString(value.revisions, source);
+  for (const area of requested) {
+    const revision = requiredJsonString(value.revisions, area);
     if (!revision.trim()) throw new Error(`${operation} returned an empty revision`);
-    revisions[source] = revision;
+    revisions[area] = revision;
   }
   return {
     account: parseAppAccount(value.account, userId ?? requiredJsonString(value.account, "user_id")),
@@ -104,6 +101,7 @@ export function createWorkspaceApi(transport: ApiTransport) {
         "id,name,created_at",
         "name.asc,id.asc",
         "Company details",
+        "id",
       );
       return rows.map(parseCompanyRow);
     },
@@ -113,15 +111,16 @@ export function createWorkspaceApi(transport: ApiTransport) {
         transport,
         accessToken,
         "company_skus",
-        "id,sku,company_id,terms_version_id",
-        "id.asc",
+        "key_id,sku,company_id,assignment_version_id",
+        "key_id.asc",
         "Product assignments",
+        "key_id",
       );
       return rows.map((row) => ({
-        id: requiredJsonString(row, "id"),
+        key_id: requiredJsonString(row, "key_id"),
         sku: requiredJsonString(row, "sku"),
         company_id: requiredJsonString(row, "company_id"),
-        terms_version_id: requiredJsonString(row, "terms_version_id"),
+        assignment_version_id: requiredJsonString(row, "assignment_version_id"),
       }));
     },
   };

@@ -27,7 +27,7 @@ export function datasetRecord(dataset, overrides = {}) {
     dataset === "payouts" ? { marketplace_name: "Amazon.com" } : {},
     // A SelBox group is one of SelBox's codes or null; a SKU-routed record has none.
     ["live", "finances"].includes(dataset)
-      ? { activity_at: "2026-11-06T07:59:59.999999Z", selbox_group: null }
+      ? { posted_at: "2026-11-06T07:59:59.999999Z", selbox_group: null }
       : {},
     dataset === "accounts" ? { email_confirmed: "t", created_at: "2026-09-01 00:00:00+00" } : {},
     overrides,
@@ -60,7 +60,7 @@ export function datasetFilters(overrides = {}) {
     skus: [],
     marketplaces: [],
     sources: [],
-    types: [],
+    amountTypes: [],
     feeApplicability: [],
     ...overrides,
   };
@@ -81,7 +81,7 @@ export function periodTotalsRequest(overrides = {}) {
     skus: [],
     marketplaces: [],
     sources: [],
-    types: [],
+    amountTypes: [],
     feeApplicability: [],
     search: "",
     dateFrom: "2024-02-01",
@@ -102,8 +102,8 @@ export function aggregateRow(overrides = {}) {
   return {
     marketplace_name: "Amazon.com",
     currency: "USD",
-    reported_amount: "1",
-    service_fee: "0",
+    source_amount: "1",
+    fee_amount: "0",
     company_amount: "1",
     row_count: "1",
     known_company_count: "1",
@@ -112,7 +112,7 @@ export function aggregateRow(overrides = {}) {
 }
 
 export function transactionTotalsResult(rows = [], overrides = {}) {
-  return { rows, group_count: String(rows.length), ...overrides };
+  return { rows, ...overrides };
 }
 
 export function assertRpcRequest(assert, url, init, endpoint) {

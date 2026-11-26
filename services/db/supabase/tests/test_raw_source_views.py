@@ -1,5 +1,6 @@
 """Administrators read the current version of each Raw data source; nobody else does."""
 
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import LiteralString
@@ -15,8 +16,11 @@ _COUNTS: LiteralString = """select
     (select count(*) from public.current_storage_rows),
     (select count(*) from public.current_aged_storage_rows),
     (select count(*) from public.current_removal_order_rows)"""
-_COLUMNS: LiteralString = """select a.attname::text, format_type(a.atttypid, a.atttypmod)
-    from pg_attribute as a
+# Each column with the base type the REST API serializes; a domain reads as its base type.
+_COLUMNS: LiteralString = """select a.attname::text, format_type(
+        case when t.typtype = 'd' then t.typbasetype else a.atttypid end,
+        case when t.typtype = 'd' then t.typtypmod else a.atttypmod end)
+    from pg_attribute as a join pg_type as t on t.oid = a.atttypid
     where a.attrelid = to_regclass('public.' || %s) and a.attnum > 0 and not a.attisdropped
     order by a.attnum"""
 
@@ -94,7 +98,7 @@ _CONTRACT = {
     f"in_process_quantity {_AMOUNTS}",
 }
 
-_STOCK = {
+_STOCK: dict[str, str | None] = {
     "fnsku": "X000000001",
     "currency": "USD",
     "tax_amount": "0",
@@ -191,10 +195,10 @@ class RawSourceViewTests(ReferenceFixture):
             ],
             when=later,
         )
-        self.administrator = self.account("administrator")
+        self.administrator_id = self.account("administrator")
 
     def test_administrator_reads_only_current_versions(self) -> None:
-        read, admin = self.as_user, self.administrator
+        read, admin = self.as_user, self.administrator_id
         # The superseded storage month and invoice keep their rows.
         self.assertEqual(
             self.connection.execute(
@@ -273,7 +277,7 @@ class RawSourceViewTests(ReferenceFixture):
     def test_invoice_lines_carry_their_invoice_currency(self) -> None:
         self.assertEqual(
             self.as_user(
-                self.administrator,
+                self.administrator_id,
                 "select l.version_id,l.line_number,l.line_kind,l.adjustment_kind,l.campaign_id,"
                 "l.cost_amount,l.currency,i.currency from public.current_ad_invoice_lines as l "
                 "join public.current_ad_invoices as i using (version_id) order by l.line_number",
@@ -296,7 +300,7 @@ class RawSourceViewTests(ReferenceFixture):
     def test_removal_request_date_is_the_utc_day(self) -> None:
         self.assertEqual(
             self.as_user(
-                self.administrator,
+                self.administrator_id,
                 "select version_id,requested_at,request_date,requested_quantity,disposed_quantity "
                 "from public.current_removal_order_rows",
             ),
@@ -326,13 +330,15 @@ class RawSourceViewTests(ReferenceFixture):
                     sql.SQL("select * from {}").format(sql.Identifier("public", view))
                 )
 
-    def rejected(self, source: str, key: str, row: dict[str, str | None], **options: str) -> None:
+    def rejected(
+        self, source: str, key: str, row: Mapping[str, str | None], status: str = "PAID_IN_FULL"
+    ) -> None:
         """A check constraint refuses the row. A stored row is immutable, so each case inserts."""
         with (
             self.assertRaisesRegex(psycopg.errors.CheckViolation, "violates check constraint"),
             self.connection.transaction(),
         ):
-            self.reference(source, key, [row], **options)
+            self.reference(source, key, [row], status=status)
 
     def test_storage_rows_state_exactly_one_rate_form(self) -> None:
         for rates in (

@@ -1,4 +1,5 @@
-import { LIVE_COLUMNS, liveRow } from "../api-fixtures.mjs";
+import { DATASET_CONFIG } from "../../../src/api/config.ts";
+import { liveRow } from "../api-fixtures.mjs";
 import { filterRecordRows, sortRecordRows } from "../record-fixtures.mjs";
 import { timestampedTransaction } from "../transaction-time-fixtures.mjs";
 import { amountOrderLimitExceeded, AMOUNT_ORDER_LIMIT_RESPONSE } from "./amount-ordering.mjs";
@@ -18,9 +19,10 @@ export async function respondWithTransactions(
     failure: null,
   };
   track(request, entry);
-  (transactionArgs.p_currency ? (fixture.summaryRecordRequests ??= []) : fixture.requests).push(
-    entry,
-  );
+  (transactionArgs.p_filter?.currency
+    ? (fixture.summaryRecordRequests ??= [])
+    : fixture.requests
+  ).push(entry);
   const prefix = fixture.prefixes[user];
   await fixture.beforeDataset(entry);
   if (fixture.status !== 200) return reply({ message: "Denied fixture request" }, fixture.status);
@@ -40,8 +42,9 @@ export async function respondWithTransactions(
   const rows = filteredRows.slice(offset, offset + limit);
   return reply({
     rows: rows.map((row) =>
-      Object.fromEntries(LIVE_COLUMNS.map((column) => [column, row[column] ?? null])),
+      Object.fromEntries(
+        DATASET_CONFIG.live.selectColumns.map((column) => [column, row[column] ?? null]),
+      ),
     ),
-    total_count: transactionArgs.p_include_count ? String(count) : null,
   });
 }

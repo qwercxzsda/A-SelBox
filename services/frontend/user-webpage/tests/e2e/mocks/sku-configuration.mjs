@@ -13,11 +13,11 @@ function configurationItems(fixture) {
     const assignment = fixture.assignments.find((item) => item.sku === sku);
     return {
       sku,
-      sku_id: assignment?.id ?? null,
+      key_id: assignment?.key_id ?? null,
       company_id: assignment?.company_id ?? null,
-      terms_version_id: assignment?.terms_version_id ?? null,
+      assignment_version_id: assignment?.assignment_version_id ?? null,
       periods: fixture.feeRows
-        .filter((row) => row.sku_id === assignment?.id)
+        .filter((row) => row.key_id === assignment?.key_id)
         .map((row) => {
           const [, valid_from, valid_to] = /^\[([^,]+),([^)]*)\)$/.exec(row.valid_period);
           return {
@@ -45,10 +45,10 @@ function configurationItems(fixture) {
 
 export async function respondWithSkuConfiguration(
   fixture,
-  { request, url, user, accessToken, reply, route, track },
+  { request, url, user, accessToken, reply, track },
 ) {
   if (url.pathname.endsWith("/sku_configuration_history"))
-    return reply({ versions: [], has_next: false });
+    return reply({ rows: [], has_next: false });
   if (url.pathname.endsWith("/sku_configuration")) {
     const entry = { user, accessToken, completed: false, failure: null };
     fixture.configurationRequests.push(entry);
@@ -65,18 +65,17 @@ export async function respondWithSkuConfiguration(
   fixture.configurationSaves.push(args);
   await fixture.beforeConfigurationSave(args);
   if (fixture.roles[user] !== "administrator") return reply({}, 403);
-  if (fixture.configurationSaveNetworkFailure) return route.abort("failed");
   if (fixture.configurationSaveStatus !== 200)
     return reply(fixture.configurationSaveError, fixture.configurationSaveStatus);
   const items = configurationItems(fixture);
   const published = args.p_changes.map((change, index) => {
-    const terms_version_id = `10000000-0000-4000-8000-${String(fixture.configurationSaves.length * 100 + index).padStart(12, "0")}`;
+    const assignment_version_id = `10000000-0000-4000-8000-${String(fixture.configurationSaves.length * 100 + index).padStart(12, "0")}`;
     const current = items.find((item) => item.sku === change.sku);
     const item = {
       ...current,
       sku: change.sku,
-      sku_id: current?.sku_id ?? terms_version_id,
-      terms_version_id,
+      key_id: current?.key_id ?? assignment_version_id,
+      assignment_version_id,
       company_id: change.company_id,
       periods: change.periods,
       requirements: current?.requirements ?? [],
@@ -86,16 +85,16 @@ export async function respondWithSkuConfiguration(
     if (position < 0) items.push(item);
     else items[position] = item;
     const assignment = {
-      id: item.sku_id,
+      key_id: item.key_id,
       sku: item.sku,
       company_id: item.company_id,
-      terms_version_id,
+      assignment_version_id,
     };
     fixture.assignments = [
       ...fixture.assignments.filter((row) => row.sku !== item.sku),
       assignment,
     ];
-    return { sku: change.sku, terms_version_id };
+    return { sku: change.sku, assignment_version_id };
   });
   fixture.skuConfigurationItems = items;
   fixture.revisions.fees = String(Number(fixture.revisions.fees) + 1);

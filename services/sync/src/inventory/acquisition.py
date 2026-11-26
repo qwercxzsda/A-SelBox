@@ -7,8 +7,7 @@ from uuid import uuid7
 
 from ..amazon.datetimes import parse_amazon_datetime
 from ..amazon.marketplaces import get_marketplace_timezone
-from ..amazon.reports.decoding import decompress_report_document
-from ..amazon.reports.documents import download_report_document
+from ..amazon.reports.documents import decompress_report_document, download_report_document
 from ..amazon.reports.jobs import (
     DEFAULT_MAX_POLL_ATTEMPTS,
     DEFAULT_POLL_INTERVAL_SECONDS,

@@ -1,14 +1,15 @@
 import type { FilterOption } from "./filter-options.ts";
 
 // This vocabulary is agreed with preprocessing and protected by database CHECK constraints.
-// Labels, visual tones, and relative priorities belong exclusively to the browser.
-export const INVENTORY_HEALTH = {
-  "Out of stock": { urgency: 40, tone: "critical" },
-  "Low stock": { urgency: 30, tone: "attention" },
+// Labels, visual tones, and relative priorities belong exclusively to the browser: a health tone
+// is a status-badge tone, a recommendation tone is styled in Inventory.css.
+const INVENTORY_HEALTH = {
+  "Out of stock": { urgency: 40, tone: "danger" },
+  "Low stock": { urgency: 30, tone: "warning" },
   Excess: { urgency: 20, tone: "neutral" },
-  Healthy: { urgency: 0, tone: "healthy" },
+  Healthy: { urgency: 0, tone: "success" },
 } as const;
-export const INVENTORY_RECOMMENDATIONS = {
+const INVENTORY_RECOMMENDATIONS = {
   GoToRestock: { label: "Restock", tone: "replenishment", urgency: 50 },
   SendToFBA: { label: "Send to FBA", tone: "replenishment", urgency: 50 },
   CreateShippingPlan: { label: "Create shipping plan", tone: "replenishment", urgency: 50 },
@@ -24,8 +25,8 @@ export const INVENTORY_RECOMMENDATIONS = {
     urgency: 0,
   },
 } as const;
-export type InventoryHealth = keyof typeof INVENTORY_HEALTH;
-export type InventoryRecommendation = keyof typeof INVENTORY_RECOMMENDATIONS;
+type InventoryHealth = keyof typeof INVENTORY_HEALTH;
+type InventoryRecommendation = keyof typeof INVENTORY_RECOMMENDATIONS;
 export const INVENTORY_HEALTH_VALUES = [...Object.keys(INVENTORY_HEALTH), null];
 export const INVENTORY_RECOMMENDATION_VALUES = [...Object.keys(INVENTORY_RECOMMENDATIONS), null];
 
@@ -33,10 +34,9 @@ export const recommendationLabel = (value: string | null) =>
   value === null
     ? "Unavailable"
     : INVENTORY_RECOMMENDATIONS[value as InventoryRecommendation].label;
-export const recommendationTone = (value: string | null) =>
-  value === null ? "neutral" : INVENTORY_RECOMMENDATIONS[value as InventoryRecommendation].tone;
-export const healthTone = (value: string | null) =>
-  value === null ? "neutral" : INVENTORY_HEALTH[value as InventoryHealth].tone;
+export const recommendationTone = (value: string) =>
+  INVENTORY_RECOMMENDATIONS[value as InventoryRecommendation].tone;
+export const healthTone = (value: string) => INVENTORY_HEALTH[value as InventoryHealth].tone;
 export const inventoryUrgency = (
   column: "health_status" | "recommended_action",
   value: string | null,
@@ -51,7 +51,7 @@ export const inventoryUrgency = (
 export function inventoryFilterOptions(
   values: readonly (string | null)[],
   selected: readonly (string | null)[],
-  column: "sku" | "health_status" | "recommended_action" = "sku",
+  column: "sku" | "health_status" | "recommended_action",
 ): FilterOption[] {
   const label = (value: string | null) =>
     column === "recommended_action" ? recommendationLabel(value) : (value ?? "Unavailable");

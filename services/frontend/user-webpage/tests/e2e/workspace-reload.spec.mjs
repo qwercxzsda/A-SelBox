@@ -33,7 +33,7 @@ test("F5 retains transaction ordering, pagination and the selected row using fre
   );
   expect(fixture.requests.length).toBeGreaterThan(reads);
   expect(fixture.requests.at(-1).params.get("offset")).toBe("25");
-  expect(fixture.requests.at(-1).params.get("order")).toContain("activity_at.asc");
+  expect(fixture.requests.at(-1).params.get("order")).toContain("posted_at.asc");
 });
 
 test("F5 restores fee details, unfinished editor and review reason", async ({ page }) => {
@@ -97,7 +97,7 @@ test("F5 during a fee save never repeats it and preserves the original optimisti
   await review(page).getByRole("button", { name: "Back to editing", exact: true }).click();
   await expectSavedSettingsAlert(page, ...interrupted);
   fixture.skuConfigurationItems[0] = item("S1", {
-    terms_version_id: version(21),
+    assignment_version_id: version(21),
     periods: [period("9")],
   });
   await page.getByRole("button", { name: "Refresh saved settings", exact: true }).click();

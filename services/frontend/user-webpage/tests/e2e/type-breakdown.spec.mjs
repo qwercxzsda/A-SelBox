@@ -40,7 +40,7 @@ test("breakdowns load lazily for the chosen period and matching types with sourc
   ];
   fixture.aggregateRows = [
     summaryBucket("2026-02-28", "97.123456789012345678", {
-      serviceFee: "-5.123456789012345678",
+      feeAmount: "-5.123456789012345678",
       companyAmount: "85",
       rowCount: 5,
       knownCompanyCount: 3,
@@ -51,18 +51,18 @@ test("breakdowns load lazily for the chosen period and matching types with sourc
   fixture.aggregateRows.push(
     ...excluded.map((row) => ({
       ...row,
-      activity_date: row.source === "STORAGE" ? "2026-02-27" : "2026-02-28",
+      posted_date: row.source === "STORAGE" ? "2026-02-27" : "2026-02-28",
     })),
   );
   fixture.breakdownRows = [
     typeBucket("PRINCIPAL", "100.123456789012345678", {
-      serviceFee: "-5.123456789012345678",
+      feeAmount: "-5.123456789012345678",
       companyAmount: "95",
       rowCount: 2,
     }),
     typeBucket("REFERRAL_FEES", "-10"),
     typeBucket("UNPRICED", "7", {
-      serviceFee: null,
+      feeAmount: null,
       companyAmount: null,
       rowCount: 2,
       knownCompanyCount: 0,
@@ -70,10 +70,10 @@ test("breakdowns load lazily for the chosen period and matching types with sourc
   ].map((row) => ({ ...row, source: "FINANCES", sku: "TARGET-001" }));
   fixture.breakdownRows.push(...excluded);
   fixture.liveRows = [
-    { ...liveRow("TARGET", 1), activity_date: "2026-03-15" },
+    { ...liveRow("TARGET", 1), posted_date: "2026-03-15" },
     {
       ...liveRow("OTHER", 2),
-      activity_date: "2026-03-15",
+      posted_date: "2026-03-15",
       source: "STORAGE",
     },
   ];
@@ -137,7 +137,7 @@ test("breakdowns load lazily for the chosen period and matching types with sourc
   expect(fixture.breakdownRequests[0].args).not.toHaveProperty("p_limit");
   expect(fixture.breakdownRequests[0].args).not.toHaveProperty("p_offset");
   for (const { params, args, endpoint } of fixture.breakdownRequests) {
-    expect(params.getAll("activity_at")).toEqual([
+    expect(params.getAll("posted_at")).toEqual([
       "gte.2026-02-01T00:00:00.000000Z",
       "lt.2026-03-01T00:00:00.000000Z",
     ]);
@@ -145,17 +145,17 @@ test("breakdowns load lazily for the chosen period and matching types with sourc
     expect(endpoint).toBe("/rest/v1/rpc/transaction_totals");
     expect(args.p_group_by_type).toBe(true);
     expect(params.get("and")).toBeNull();
-    expect(args.p_marketplaces).toEqual(["Amazon.com"]);
+    expect(args.p_filter.marketplaces).toEqual(["Amazon.com"]);
     expect(params.get("source")).toBe('in.("FINANCES")');
     expect(params.get("or")).toContain("TARGET");
-    expect(args.p_search_skus).toEqual(["TARGET-001"]);
+    expect(args.p_filter.search_skus).toEqual(["TARGET-001"]);
     expect(params.get("sku")).toBeNull();
-    expect(params.get("component_type")).toBeNull();
+    expect(params.get("amount_type")).toBeNull();
   }
   expect(fixture.requests).toHaveLength(tableRequestCount);
   expect(fixture.aggregateRequests).toHaveLength(summaryRequestCount);
   await closeBreakdown(page);
-  expect(fixture.requests.at(-1).params.getAll("activity_at")).toEqual([
+  expect(fixture.requests.at(-1).params.getAll("posted_at")).toEqual([
     "gte.2026-03-15T00:00:00.000000Z",
     "lt.2026-03-16T00:00:00.000000Z",
   ]);
@@ -173,7 +173,7 @@ test("breakdown cache separates currencies and open date ranges, and clearing da
     summaryBucket("2026-03-16", "0"),
   ];
   fixture.breakdownRowsForRequest = ({ params }) => {
-    const dates = params.getAll("activity_at");
+    const dates = params.getAll("posted_at");
     if (dates.length === 1)
       return [typeBucket("OPEN_RANGE", "60"), typeBucket("OPEN_RANGE", "20", { currency: "EUR" })];
     return [typeBucket("USD_ONLY", "50"), typeBucket("EUR_ONLY", "20", { currency: "EUR" })];
@@ -217,7 +217,7 @@ test("breakdown cache separates currencies and open date ranges, and clearing da
   await expect(
     drawer(page).getByRole("row", { name: "Open range amounts", exact: true }),
   ).toBeVisible();
-  expect(fixture.breakdownRequests.at(-1).params.getAll("activity_at")).toEqual([
+  expect(fixture.breakdownRequests.at(-1).params.getAll("posted_at")).toEqual([
     "gte.2026-02-05T00:00:00.000000Z",
   ]);
   await closeBreakdown(page);
@@ -233,7 +233,7 @@ test("breakdown cache separates currencies and open date ranges, and clearing da
   await expect(
     drawer(page).getByRole("row", { name: "Open range amounts", exact: true }),
   ).toBeVisible();
-  expect(fixture.breakdownRequests.at(-1).params.getAll("activity_at")).toEqual([
+  expect(fixture.breakdownRequests.at(-1).params.getAll("posted_at")).toEqual([
     "lt.2026-02-06T00:00:00.000000Z",
   ]);
   expect(fixture.breakdownRequests).toHaveLength(4);

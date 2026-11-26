@@ -298,7 +298,7 @@ test("balancing records show Finances and open the charge's Finances record", as
       state.reviewMonths.push(reviewMeasure("2025-01", "DIFFERENCE", "-1", "0", "TOTALS_DIFFER"));
       state.reviewOutcomes.push(
         reviewOutcome(3, {
-          source: "KEY",
+          source: "FINANCES",
           reason: "TOTALS_DIFFER",
           base_amount: "-1",
           tax_amount: "0",

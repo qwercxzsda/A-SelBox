@@ -1,4 +1,4 @@
-"""Download and independently preprocess named source archives."""
+"""Preprocess the archived answer for one invoice, campaign, promotion or shipment."""
 
 import json
 from collections.abc import Mapping
@@ -7,7 +7,7 @@ from decimal import Decimal
 from ..amazon.marketplace_names import marketplace_name_from_id
 from ..finances.values import array, object_value, text
 from .invoices import invoice_rows
-from .named_information import campaign_info, promotion_info, shipment_info
+from .named_records import campaign_record, promotion_record, shipment_record
 
 
 def _body(raw: object) -> Mapping[str, object]:
@@ -24,11 +24,7 @@ def _rows(raw: Mapping[str, object], key: str) -> list[Mapping[str, object]]:
 
 
 def prepare_named(
-    source: str,
-    raw: bytes,
-    marketplace_id: str,
-    native_id: str,
-    currency_decimals: Mapping[str, int],
+    source: str, raw: bytes, marketplace_id: str, native_id: str
 ) -> dict[str, object] | None:
     bundle = object_value(json.loads(raw))
     if (bundle["source"], bundle["marketplace_id"], bundle["native_id"]) != (
@@ -48,7 +44,7 @@ def prepare_named(
             return None
         if len(campaigns) != 1:
             raise ValueError("Campaign query must identify one campaign.")
-        result = campaign_info(
+        result = campaign_record(
             campaigns[0],
             ads,
             native_id,
@@ -56,11 +52,9 @@ def prepare_named(
             text(bundle["ad_type"]),
         )
     elif source == "AD_INVOICE":
-        result = invoice_rows(
-            _body(bundle["body"]), native_id, text(bundle["profile_id"]), currency_decimals
-        )
+        result = invoice_rows(_body(bundle["body"]), native_id, text(bundle["profile_id"]))
     elif source == "PROMOTION":
-        result = promotion_info(_body(bundle["body"]), marketplace_id, native_id)
+        result = promotion_record(_body(bundle["body"]), marketplace_id, native_id)
     elif source == "SHIPMENT":
         shipments = _rows(_body(bundle["body"]), "ShipmentData")
         if not shipments:
@@ -68,7 +62,7 @@ def prepare_named(
         if len(shipments) != 1:
             raise ValueError("Inbound lookup must identify one shipment.")
         items = [row for page in array(bundle["items"]) for row in _rows(_body(page), "ItemData")]
-        result = shipment_info(shipments[0], items, native_id)
+        result = shipment_record(shipments[0], items, native_id)
     else:
         raise ValueError("Unsupported named source.")
     if source != "SHIPMENT":

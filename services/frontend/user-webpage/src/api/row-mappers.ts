@@ -1,11 +1,18 @@
-import { DATASET_CONFIG } from "./config.ts";
+import { DATASET_CONFIG, isTransactionDataset } from "./config.ts";
+import { parseCsvBoolean } from "./csv.ts";
 import type { CanonicalRow, TableDatasetKey } from "./types.ts";
 import { isJsonObject } from "./validation.ts";
-import { validateAccountDirectoryRow } from "./account-directory.ts";
 import { payoutMarketplace } from "../payout-report-scope.ts";
 import { parseRecordTimestamp } from "../date-display.ts";
 import { isRawReport } from "../raw-data-view.ts";
 import { checkRawReportRow } from "../raw-report-rows.ts";
+
+/** User access shows these facts as they are; reject a row that breaks the directory's contract. */
+function validateAccountDirectoryRow(row: CanonicalRow): void {
+  parseCsvBoolean(row.email_confirmed, "email_confirmed");
+  if (!row.created_at || !parseRecordTimestamp(row.created_at))
+    throw new Error("Data response has an invalid created_at");
+}
 
 export function mapDatasetRows(dataset: TableDatasetKey, records: unknown[]): CanonicalRow[] {
   const config = DATASET_CONFIG[dataset];
@@ -27,10 +34,7 @@ export function mapDatasetRows(dataset: TableDatasetKey, records: unknown[]): Ca
     if (dataset === "payouts") payoutMarketplace(row);
     if (dataset === "accounts") validateAccountDirectoryRow(row);
     if (isRawReport(dataset)) checkRawReportRow(dataset, row);
-    if (
-      (dataset === "live" || dataset === "finances") &&
-      (!row.activity_at || !parseRecordTimestamp(row.activity_at))
-    )
+    if (isTransactionDataset(dataset) && (!row.posted_at || !parseRecordTimestamp(row.posted_at)))
       throw new Error("Data response has an invalid transaction timestamp");
     return row;
   });

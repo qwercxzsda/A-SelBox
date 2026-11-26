@@ -90,12 +90,12 @@ class CompanyDeletionTests(SourceModelFixture):
             self.as_user(member, "select company_id::text from public.app_accounts"), [(company,)]
         )
 
-    def test_current_and_historical_zero_period_terms_block_deletion(self) -> None:
+    def test_current_and_historical_zero_period_assignments_block_deletion(self) -> None:
         administrator = self.administrator()
         company, sku = self.owner()
         self.assertEqual(
             self.blockers(administrator, company),
-            [{"code": "assigned_skus", "count": 1}, {"code": "terms_versions", "count": 1}],
+            [{"code": "assigned_skus", "count": 1}, {"code": "assignment_versions", "count": 1}],
         )
         self.assertEqual(
             self.connection.execute("select count(*) from public.sku_fee_periods").fetchone(),
@@ -105,20 +105,9 @@ class CompanyDeletionTests(SourceModelFixture):
             "select current_version_id::text from public.assignment_keys where id=%s", (sku,)
         ).fetchone()
         self.assertIsNotNone(current)
-        self.call(
-            "publish_sku_terms",
-            {
-                "id": new_id(),
-                "sku_id": sku,
-                "sku": "SKU",
-                "company_id": None,
-                "expected_current_version_id": cast(tuple[str], current)[0],
-                "change_reason": "Unassign current ownership",
-                "periods": [],
-            },
-        )
+        self.publish_assignment(sku, None, [], expected=cast(tuple[str], current)[0])
         self.assertEqual(
-            self.blockers(administrator, company), [{"code": "terms_versions", "count": 1}]
+            self.blockers(administrator, company), [{"code": "assignment_versions", "count": 1}]
         )
 
     def test_payout_refresh_records_block_deletion_even_without_reports(self) -> None:
@@ -145,13 +134,11 @@ class CompanyDeletionTests(SourceModelFixture):
         self.member(company)
         self.fee(sku, [("2026-01-01", None, "5")])
         self.connection.execute(
-            "insert into public.company_payout_reports (company_id,currency,start_date,end_date,"
-            "change_reason,"
+            "insert into public.company_payout_reports (company_id,currency,month,"
             "record_count,source_version_count,"
             "assignment_version_count,"
             "source_amount,fee_amount,company_amount) "
-            "values (%s,null,'2026-06-01','2026-06-30',"
-            "'Retained history',0,0,0,0,0,0)",
+            "values (%s,null,'2026-06-01',0,0,0,0,0,0)",
             (company,),
         )
         self.connection.execute(
@@ -164,7 +151,7 @@ class CompanyDeletionTests(SourceModelFixture):
             [
                 {"code": "members", "count": 1},
                 {"code": "assigned_skus", "count": 1},
-                {"code": "terms_versions", "count": 2},
+                {"code": "assignment_versions", "count": 2},
                 {"code": "payout_reports", "count": 1},
                 {"code": "payout_refreshes", "count": 1},
             ],

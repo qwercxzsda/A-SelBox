@@ -2,11 +2,11 @@
 
 from decimal import Decimal
 
-from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
+from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
 
 class AdministratorSourceAccessTests(SourceModelFixture):
-    def test_administrator_reads_unassigned_identity_and_all_terms_revisions(self) -> None:
+    def test_administrator_reads_unassigned_identity_and_all_assignment_versions(self) -> None:
         company, identity = self.owner()
         member, administrator = self.member(company), self.administrator()
         first = self.fee(identity, [("2026-01-01", None, "5")])
@@ -21,18 +21,7 @@ class AdministratorSourceAccessTests(SourceModelFixture):
             ),
             [(Decimal(5),), (Decimal(7),)],
         )
-        self.call(
-            "publish_sku_terms",
-            {
-                "id": new_id(),
-                "sku_id": identity,
-                "sku": "SKU",
-                "company_id": None,
-                "expected_current_version_id": second,
-                "change_reason": "Unassign current ownership",
-                "periods": [],
-            },
-        )
+        self.publish_assignment(identity, None, [], expected=second)
         self.assertEqual(self.as_user(member, "select * from public.assignment_keys"), [])
         self.assertEqual(self.as_user(member, "select * from public.assignment_versions"), [])
         self.assertEqual(self.as_user(member, "select * from public.sku_fee_periods"), [])

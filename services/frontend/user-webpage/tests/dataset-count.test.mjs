@@ -1,7 +1,8 @@
 import { searchValues } from "./search-fixtures.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ApiError, createApiClient } from "../src/api/client.ts";
+import { createApiClient } from "../src/api/client.ts";
+import { ApiError } from "../src/api/transport.ts";
 import { normalizeDatasetFilters } from "../src/dataset-filters.ts";
 
 const SETTINGS = { supabaseUrl: "https://example.invalid", publishableKey: "sb_publishable_test" };
@@ -21,7 +22,7 @@ test("financial counts use typed filters without ordering, pagination, or lossy 
     skus: ['sku,"quoted"\\한글'],
     marketplaces: ["Amazon.com"],
     sources: ["FINANCES"],
-    types: ["PRINCIPAL"],
+    amountTypes: ["PRINCIPAL"],
   });
   assert.equal(
     await client.fetchDatasetCount({ ...OPTIONS, filters, signal: controller.signal }),
@@ -32,18 +33,15 @@ test("financial counts use typed filters without ordering, pagination, or lossy 
   assert.ok(requests[0].init.signal instanceof AbortSignal);
   assert.equal(requests[0].init.headers.Authorization, "Bearer test-token");
   assert.deepEqual(JSON.parse(requests[0].init.body), {
-    p_date_from: filters.dateFrom,
-    p_date_to: filters.dateTo,
-    p_company_ids: filters.companyIds,
-    p_skus: filters.skus,
-    p_marketplaces: filters.marketplaces,
-    p_sources: filters.sources,
-    p_types: filters.types,
-    p_fee_applicable: null,
-    p_search_skus: null,
-    p_search_types: null,
-    p_search_marketplaces: null,
-    p_search_sources: null,
+    p_filter: {
+      date_from: filters.dateFrom,
+      date_to: filters.dateTo,
+      company_ids: filters.companyIds,
+      skus: filters.skus,
+      marketplaces: filters.marketplaces,
+      sources: filters.sources,
+      amount_types: filters.amountTypes,
+    },
   });
 });
 
@@ -57,16 +55,14 @@ test("all transaction counts use the same literal search RPC arguments as their 
       assert.equal(new URL(url).search, "");
       assert.equal(new Headers(init.headers).has("Prefer"), false);
       return new Response(
-        JSON.stringify(
-          new URL(url).pathname.endsWith("_count") ? "31" : { rows: [], total_count: null },
-        ),
+        JSON.stringify(new URL(url).pathname.endsWith("_count") ? "31" : { rows: [] }),
       );
     });
     const filters = normalizeDatasetFilters({
       dateFrom: "2026-09-01",
       skus: ["SK_U%"],
       marketplaces: ["Amazon.com"],
-      types: ["PRINCIPAL"],
+      amountTypes: ["PRINCIPAL"],
     });
     const options = {
       ...OPTIONS,
@@ -81,16 +77,11 @@ test("all transaction counts use the same literal search RPC arguments as their 
       pageIndex: 1,
       pageSize: 25,
       sort: { column: dataset === "live" ? "source_amount" : "amount", direction: "desc" },
-      includeCount: false,
     });
-    const { p_limit, p_offset, p_direction, p_order_by, p_include_count, ...pageFilters } =
-      requests[1];
+    const { p_limit, p_offset, p_direction, p_order_by, ...pageFilters } = requests[1];
     assert.deepEqual(requests[0], pageFilters);
-    assert.deepEqual(requests[0].p_search_skus, options.searchValues.skus);
-    assert.deepEqual(
-      [p_limit, p_offset, p_direction, p_order_by, p_include_count],
-      [25, 25, "desc", "amount", false],
-    );
+    assert.deepEqual(requests[0].p_filter.search_skus, options.searchValues.skus);
+    assert.deepEqual([p_limit, p_offset, p_direction, p_order_by], [25, 25, "desc", "amount"]);
   }
 });
 

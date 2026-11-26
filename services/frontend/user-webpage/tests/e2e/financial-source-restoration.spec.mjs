@@ -149,14 +149,14 @@ test("clearing edits only the lookup input, and submitting a new transaction sta
   expect(state.requests).toHaveLength(requestCount);
   const nextId = "ANOTHER-EXACT-TRANSACTION";
   state.rows.forEach((row) => {
-    row.native_transaction_id = nextId;
+    row.transaction_id = nextId;
   });
   await input.fill(nextId);
   await expect(table.locator("tbody tr").first()).toContainText("26.00");
   expect(state.requests).toHaveLength(requestCount);
   await page.getByRole("button", { name: "Find transaction", exact: true }).click();
   await expect(table.locator("tbody tr").first()).toContainText("1.00");
-  expect(state.requests.at(-1)).toMatchObject({ p_native_transaction_id: nextId, p_offset: 0 });
+  expect(state.requests.at(-1)).toMatchObject({ p_transaction_id: nextId, p_offset: 0 });
   await page.reload();
   await expect(table.locator("tbody tr").first()).toContainText("1.00");
 });

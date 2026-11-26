@@ -8,18 +8,18 @@ from typing import cast
 
 import psycopg
 
-from services.db.supabase.tests.finances_fixtures import finances_capture
 from services.db.supabase.tests.integration_support import DatabaseTestCase, TransactionDatabase
 from services.db.supabase.tests.local_database import require_row
+from services.db.supabase.tests.native_finances import finances_capture
+from services.db.supabase.tests.publication_fixtures import create_company, publish_sku_assignment
 from services.sync.src.archives.storage import archive_document, load_document_archive
-from services.sync.src.database.company_terms import create_company, publish_sku_terms
 from services.sync.src.database.finances import publish_finances
 from services.sync.src.finances.acquisition_models import ArchivedFinancesPage, FinancesAcquisition
 from services.sync.src.finances.marketplaces import coverage_marketplaces
 from services.sync.src.finances.models import PreparedFinances
 from services.sync.src.finances.preprocess import prepare_finances_acquisition
 from services.sync.src.finances.query_windows import transaction_query_parameters
-from services.sync.src.finances.validation import revision_digest
+from services.sync.src.finances.validation import version_digest
 from services.sync.src.numeric import Numeric
 from services.sync.src.source_serialization import source_json
 from services.sync.tests.support.archives import MemoryArchiveStorage
@@ -47,7 +47,7 @@ class FinancesPipelineTests(DatabaseTestCase):
                 replace(page, requested_at=at, received_at=at) for page in acquisition.documents
             ),
         )
-        return acquisition, prepare_finances_acquisition(acquisition, self.storage, {"USD": 2})
+        return acquisition, prepare_finances_acquisition(acquisition, self.storage)
 
     def accept(self, acquisition: FinancesAcquisition, prepared: PreparedFinances) -> str:
         result = publish_finances(self.database, acquisition, prepared)
@@ -108,7 +108,7 @@ class FinancesPipelineTests(DatabaseTestCase):
                 "select content_sha256 from private.source_unit_versions"
             ).fetchone()
         )
-        self.assertEqual(digest, bytes.fromhex(revision_digest(prepared.transactions[0])))
+        self.assertEqual(digest, bytes.fromhex(version_digest(prepared.transactions[0])))
         for length in (31, 33):
             with (
                 self.subTest(length=length),
@@ -166,7 +166,7 @@ class FinancesPipelineTests(DatabaseTestCase):
         )
         self.connection.execute("set constraints all immediate")
 
-    def test_changes_keep_every_revision_and_reverting_state_reuses_earlier_revision(self) -> None:
+    def test_changes_keep_every_version_and_reverting_state_reuses_earlier_version(self) -> None:
         for amount in range(100, 105):
             self.accept(*self.capture([native_transaction(amount=str(amount))], str(amount)))
         original = self.connection.execute(
@@ -187,7 +187,7 @@ class FinancesPipelineTests(DatabaseTestCase):
             [(Decimal(value),) for value in range(100, 105)],
         )
 
-    def test_native_status_change_is_a_revision_even_when_money_is_unchanged(self) -> None:
+    def test_native_status_change_is_a_version_even_when_money_is_unchanged(self) -> None:
         self.accept(*self.capture([native_transaction()]))
         self.accept(
             *self.capture([native_transaction(status="DEFERRED_RELEASED", release="later")])
@@ -210,7 +210,7 @@ class FinancesPipelineTests(DatabaseTestCase):
             transactions=(
                 replace(
                     transaction,
-                    components=(replace(transaction.components[0], amount=Numeric(99)),),
+                    amounts=(replace(transaction.amounts[0], amount=Numeric(99)),),
                 ),
             ),
         )
@@ -250,17 +250,17 @@ class FinancesPipelineTests(DatabaseTestCase):
     def test_schema_failure_after_inserts_rolls_back_acquisition_run_and_payload(self) -> None:
         acquisition, prepared = self.capture([native_transaction()])
         self.connection.execute("""
-            create function pg_temp.reject_test_component() returns trigger language plpgsql as $$
+            create function pg_temp.reject_test_amount() returns trigger language plpgsql as $$
             begin raise exception 'Synthetic late insertion failure' using errcode='23514'; end $$;
-            create trigger reject_test_component
+            create trigger reject_test_amount
             before insert on private.finances_amounts
-            for each row execute function pg_temp.reject_test_component();
+            for each row execute function pg_temp.reject_test_amount();
         """)
         with self.assertRaises(psycopg.errors.CheckViolation):
             self.accept(acquisition, prepared)
         self.assertEqual(self.counts(), (0, 0, 0, 0, 0, 0))
 
-    def test_revision_components_and_memberships_cannot_be_rewritten_or_removed(self) -> None:
+    def test_version_amounts_and_memberships_cannot_be_rewritten_or_removed(self) -> None:
         self.accept(*self.capture([native_transaction()]))
         statements = (
             "update private.finances_transactions set total_amount=101",
@@ -279,7 +279,7 @@ class FinancesPipelineTests(DatabaseTestCase):
                 self.connection.execute(statement)
         self.assertEqual(self.counts(), (1, 1, 1, 1, 1, 1))
 
-    def test_revisions_have_no_originating_run_or_raw_json_columns(self) -> None:
+    def test_versions_have_no_originating_run_or_raw_json_columns(self) -> None:
         columns = {
             row[0]
             for row in self.connection.execute(
@@ -288,7 +288,7 @@ class FinancesPipelineTests(DatabaseTestCase):
             )
         }
         self.assertFalse(
-            {"batch_id", "acquisition_id", "source_fields", "source_page_number"} & columns
+            {"batch_id", "acquisition_id", "source_fields", "document_number"} & columns
         )
         self.assertIn("unit_id", columns)
         self.assertIn("content_sha256", columns)
@@ -321,42 +321,39 @@ class FinancesPipelineTests(DatabaseTestCase):
 
     def completed_old_month(self) -> str:
         company = create_company(self.database, "Refresh scope company")
-        publish_sku_terms(
+        publish_sku_assignment(
             self.database,
             sku="SKU-1",
             company_id=company,
-            expected_current_version_id=None,
+            expected_version_id=None,
             periods=[],
-            change_reason="Own observed SKU",
+            memo="Own observed SKU",
         )
         self.connection.execute(
-            "INSERT INTO private.payout_report_refresh_state "
-            "(company_id,month,requested_revision,completed_revision) VALUES "
-            "(%s,'2026-07-01',17,17) "
-            "ON CONFLICT(company_id,month) DO UPDATE SET "
-            "requested_revision=17,completed_revision=17",
+            "INSERT INTO private.payout_report_refresh_state (company_id,month,pending) VALUES "
+            "(%s,'2026-07-01',false) "
+            "ON CONFLICT(company_id,month) DO UPDATE SET pending=false",
             (company,),
         )
         return company
 
-    def old_month_revisions(self, company: str) -> tuple[object, ...]:
+    def old_month_pending(self, company: str) -> object:
         return require_row(
             self.connection.execute(
-                "SELECT requested_revision,completed_revision FROM "
-                "private.payout_report_refresh_state "
+                "SELECT pending FROM private.payout_report_refresh_state "
                 "WHERE company_id=%s AND month='2026-07-01'",
                 (company,),
             ).fetchone()
-        )
+        )[0]
 
     def test_changed_finances_requeues_potential_cross_month_dependencies(self) -> None:
         self.accept(*self.capture([native_transaction("A")]))
         company = self.completed_old_month()
         self.accept(*self.capture([native_transaction("A"), native_transaction("B")], "200"))
-        self.assertEqual(self.old_month_revisions(company), (18, 17))
+        self.assertIs(self.old_month_pending(company), True)
         self.assertEqual(
             self.connection.execute(
-                "SELECT requested_revision>completed_revision FROM "
+                "SELECT pending FROM "
                 "private.payout_report_refresh_state "
                 "WHERE company_id=%s AND month='2026-08-01'",
                 (company,),
@@ -369,11 +366,9 @@ class FinancesPipelineTests(DatabaseTestCase):
         company = self.completed_old_month()
         months = [date(2026, 8, 1), date(2026, 9, 1), date(2026, 10, 1)]
         self.connection.execute(
-            "INSERT INTO private.payout_report_refresh_state "
-            "(company_id,month,requested_revision,completed_revision) "
-            "SELECT %s,month,17,17 FROM unnest(%s::date[]) month "
-            "ON CONFLICT(company_id,month) DO UPDATE SET "
-            "requested_revision=17,completed_revision=17",
+            "INSERT INTO private.payout_report_refresh_state (company_id,month,pending) "
+            "SELECT %s,month,false FROM unnest(%s::date[]) month "
+            "ON CONFLICT(company_id,month) DO UPDATE SET pending=false",
             (company, months),
         )
         acquisition = finances_capture(
@@ -383,19 +378,17 @@ class FinancesPipelineTests(DatabaseTestCase):
             start=date(2026, 8, 31),
             end=date(2026, 10, 1),
         )
-        self.accept(
-            acquisition, prepare_finances_acquisition(acquisition, self.storage, {"USD": 2})
-        )
+        self.accept(acquisition, prepare_finances_acquisition(acquisition, self.storage))
         self.assertEqual(
             self.connection.execute(
-                "SELECT month,requested_revision,completed_revision "
+                "SELECT month,pending "
                 "FROM private.payout_report_refresh_state "
                 "WHERE company_id=%s AND month=ANY(%s::date[]) ORDER BY month",
                 (company, months),
             ).fetchall(),
-            [(month, 18, 17) for month in months],
+            [(month, True) for month in months],
         )
-        self.assertEqual(self.old_month_revisions(company), (17, 17))
+        self.assertIs(self.old_month_pending(company), False)
 
     def test_new_sku_on_existing_native_id_requeues_historical_scope(self) -> None:
         self.accept(*self.capture([native_transaction("A")]))
@@ -404,18 +397,20 @@ class FinancesPipelineTests(DatabaseTestCase):
         item = cast(list[dict[str, object]], changed["items"])[0]
         cast(list[dict[str, object]], item["contexts"])[0]["sku"] = "new-observed-sku"
         self.accept(*self.capture([changed]))
-        self.assertEqual(self.old_month_revisions(company), (18, 17))
+        self.assertIs(self.old_month_pending(company), True)
 
     def test_empty_marketplace_coverage_requeues_covered_months(self) -> None:
         self.accept(*self.capture([native_transaction("A")]))
         company = self.completed_old_month()
         acquisition, _ = self.capture([], "0")
-        market = coverage_marketplaces("NA", ("A2EUQ1WTGCTBG2",))[0]
+        marketplace = coverage_marketplaces("NA", ("A2EUQ1WTGCTBG2",))[0]
         documents: list[ArchivedFinancesPage] = []
         for page in acquisition.documents:
             if page.operation == "summary":
                 body = json.loads(load_document_archive(self.storage, page.document))
-                body["summaries"][0]["partnerMetadata"]["marketplaceId"] = market.marketplace_id
+                body["summaries"][0]["partnerMetadata"]["marketplaceId"] = (
+                    marketplace.marketplace_id
+                )
                 page = replace(
                     page,
                     document=archive_document(
@@ -434,14 +429,12 @@ class FinancesPipelineTests(DatabaseTestCase):
             documents.append(page)
         acquisition = replace(
             acquisition,
-            marketplace_ids=(market.marketplace_id,),
+            marketplace_ids=(marketplace.marketplace_id,),
             api_metadata={
                 "summary_available": True,
-                "coverage_marketplaces": [source_json(market)],
+                "coverage_marketplaces": [source_json(marketplace)],
             },
             documents=tuple(documents),
         )
-        self.accept(
-            acquisition, prepare_finances_acquisition(acquisition, self.storage, {"USD": 2})
-        )
-        self.assertEqual(self.old_month_revisions(company), (17, 17))
+        self.accept(acquisition, prepare_finances_acquisition(acquisition, self.storage))
+        self.assertIs(self.old_month_pending(company), False)

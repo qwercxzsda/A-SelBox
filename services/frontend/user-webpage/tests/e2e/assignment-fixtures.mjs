@@ -6,17 +6,17 @@ const KEY = "0198b50b-701a-7000-8000-000000000050";
 const VERSION = "0198b50b-701a-7000-8000-000000000051";
 
 /** An administrator item of rpc/reference_assignments; assigned unless overridden. */
-export function referenceAssignment(nativeKey, overrides = {}) {
+export function referenceAssignment(nativeId, overrides = {}) {
   const item = {
     kind: "CAMPAIGN",
     seller_namespace: "us-seller",
     amazon_scope: "NA",
-    native_key: nativeKey,
+    native_id: nativeId,
     marketplace_names: ["Amazon.com"],
     company_id: PRODUCT_COMPANY,
     key_id: KEY,
     current_version_id: VERSION,
-    assignment_origin: "AUTOMATIC",
+    origin: "AUTOMATIC",
     warning: null,
     suggested_company_id: PRODUCT_COMPANY,
     products: [{ sku: "ALPHA-1", asin: "B0TESTASIN", company_id: PRODUCT_COMPANY }],
@@ -26,12 +26,12 @@ export function referenceAssignment(nativeKey, overrides = {}) {
 }
 
 /** An ID no company bears yet; it has never been assigned. */
-export function unassignedReference(nativeKey, overrides = {}) {
-  return referenceAssignment(nativeKey, {
+export function unassignedReference(nativeId, overrides = {}) {
+  return referenceAssignment(nativeId, {
     company_id: null,
     key_id: null,
     current_version_id: null,
-    assignment_origin: null,
+    origin: null,
     warning: "NO_ASSIGNMENT",
     ...overrides,
   });
@@ -62,11 +62,11 @@ export function setupAssignments(fixture, role, items, versions = []) {
 
 export const assignmentTable = (page) =>
   page.getByRole("table", { name: "Assignments", exact: true });
-export const assignmentRow = (page, nativeKey) =>
+export const assignmentRow = (page, nativeId) =>
   assignmentTable(page)
     .getByRole("row")
     .filter({
-      has: page.getByRole("rowheader", { name: nativeKey, exact: true }),
+      has: page.getByRole("rowheader", { name: nativeId, exact: true }),
     });
 export const assignmentDrawer = (page) =>
   page.getByRole("dialog", { name: "Assignment details", exact: true });

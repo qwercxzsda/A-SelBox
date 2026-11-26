@@ -8,7 +8,7 @@
   min-width: 1200px;
 }
 
-.payout-reports-table th[data-column="start_date"] {
+.payout-reports-table th[data-column="month"] {
   width: 156px;
 }
 

@@ -33,7 +33,7 @@ test("payout page and count resolve visible month labels to stored dates from on
     assert.equal(page.url.searchParams.get("or"), count.url.searchParams.get("or"));
     const filter = page.url.searchParams.get("or");
     for (const date of dates) assert.ok(filter.includes(date));
-    assert.equal(filter.includes("start_date.in"), dates.length > 0);
+    assert.equal(filter.includes("month.in"), dates.length > 0);
     assert.ok(filter.includes(`currency.imatch."${search}"`));
   }
 });
@@ -58,7 +58,7 @@ test("payout pages and counts keep marketplace and amount-unit scope identical",
   }
   assert.equal(
     requests[0].searchParams.get("order"),
-    "start_date.desc.nullslast,company_id.asc,marketplace_name.asc.nullslast,currency.asc,id.asc",
+    "month.desc.nullslast,company_id.asc,marketplace_name.asc.nullslast,currency.asc,id.asc",
   );
 });
 

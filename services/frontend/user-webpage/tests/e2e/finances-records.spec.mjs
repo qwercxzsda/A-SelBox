@@ -12,31 +12,31 @@ test("Finances distinguishes activity from releases and retains transaction-vers
   fixture.financesRows = [
     {
       ...financesRow("ORIGINAL", "100"),
-      native_transaction_id: "amazon-original-A",
+      transaction_id: "amazon-original-A",
       release_transaction_id: "amazon-release-B",
       transaction_status: "DEFERRED_RELEASED",
     },
     {
       ...financesRow("RELEASE", "100"),
-      native_transaction_id: "amazon-release-B",
+      transaction_id: "amazon-release-B",
       deferred_transaction_id: "amazon-original-A",
       transaction_status: "RELEASED",
-      activity_eligible: "false",
+      is_activity: "false",
     },
     {
       ...financesRow("DIRECT-FEE", "-10"),
       transaction_type: "ServiceFee",
       transaction_status: "RELEASED",
-      component_type: "STORAGE_FEES",
+      amount_type: "STORAGE_FEES",
       route: "STORAGE",
     },
     {
       ...financesRow("TRANSFER", "90"),
       transaction_type: "Transfer",
       transaction_status: "RELEASED",
-      component_type: "BANK_TRANSFERS",
+      amount_type: "BANK_TRANSFERS",
       route: "ACCOUNT",
-      activity_eligible: "false",
+      is_activity: "false",
     },
   ];
   await signIn(page);

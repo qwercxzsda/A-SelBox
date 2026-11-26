@@ -1,9 +1,7 @@
 """Monthly publication, authoritative totals, and caller-bound payout access."""
 
-from calendar import monthrange
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
-from typing import cast
 
 import psycopg
 
@@ -11,7 +9,7 @@ from services.db.supabase.tests.payout_fixtures import (
     generate_payout_reports,
     payout_snapshot,
     prepare_payout,
-    publish_report,
+    publish_scope,
     report_records,
 )
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
@@ -117,33 +115,11 @@ class MonthlyPayoutGenerationTests(SourceModelFixture):
 
     def test_private_publisher_enforces_month_and_mature_cutoff_date(self) -> None:
         company = self.prepared_company()
-        mature_cutoff_date = self.mature_cutoff_date()
-        current_month = mature_cutoff_date.replace(day=1)
-        current_month_end = current_month.replace(
-            day=monthrange(current_month.year, current_month.month)[1]
-        )
-        for start, end in (
-            ("2026-06-15", "2026-06-15"),
-            (current_month.isoformat(), current_month_end.isoformat()),
-        ):
+        current_month = self.mature_cutoff_date().replace(day=1)
+        for month in (date(2026, 6, 15), current_month):
             with (
-                self.subTest(start=start),
+                self.subTest(month=month),
                 self.assertRaises(psycopg.errors.InvalidParameterValue),
                 self.connection.transaction(),
             ):
-                publish_report(self, company, start_date=start, end_date=end)
-
-    def test_policy_uses_database_mature_cutoff_date(self) -> None:
-        company, _ = self.owner()
-        policy = cast(
-            dict[str, object],
-            self.as_user(self.member(company), "select public.payout_report_policy()")[0][0],
-        )
-        mature_cutoff_date = self.mature_cutoff_date()
-        self.assertEqual(policy["mature_cutoff_date"], mature_cutoff_date.isoformat())
-        self.assertEqual(policy["mature_cutoff_months"], 2)
-        self.assertEqual(
-            policy["latest_month"],
-            (mature_cutoff_date.replace(day=1) - timedelta(days=1)).replace(day=1).isoformat(),
-        )
-        self.connection.execute("set constraints all immediate")
+                publish_scope(self, company, month)

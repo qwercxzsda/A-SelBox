@@ -66,16 +66,20 @@ for (const width of [320, 390, 1440]) {
     await expect
       .poll(() => fixture.requests.at(-1).args)
       .toMatchObject({
-        p_date_from: "2026-10-01",
-        p_date_to: "2026-10-31",
+        p_filter: {
+          date_from: "2026-10-01",
+          date_to: "2026-10-31",
+        },
       });
     await dayHeader.getByRole("button").click();
     await expect(selectedHeader.getByRole("button")).toHaveText("2026-11-05 · UTC");
     await expect
       .poll(() => fixture.requests.at(-1).args)
       .toMatchObject({
-        p_date_from: "2026-11-05",
-        p_date_to: "2026-11-05",
+        p_filter: {
+          date_from: "2026-11-05",
+          date_to: "2026-11-05",
+        },
       });
 
     await applySummaryDates(page, "2026-11-01", "2026-11-06");
@@ -85,7 +89,7 @@ for (const width of [320, 390, 1440]) {
     await expectCornerControl(selectedHeader);
     await expect
       .poll(() => fixture.requests.at(-1).args)
-      .toMatchObject({ p_date_from: "2026-11-01", p_date_to: "2026-11-06" });
+      .toMatchObject({ p_filter: { date_from: "2026-11-01", date_to: "2026-11-06" } });
     await control.focus();
     await page.keyboard.press("Enter");
     const chooser = page.getByRole("dialog", { name: "Choose summary dates", exact: true });

@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchTransactionTrends } from "./api";
-import type { Identity } from "./auth-session";
-import type { TransactionSummaryScope, TransactionTrendGranularity } from "./api/types";
-import type { DateRange } from "./summary-periods";
-import { transactionTrendPeriod } from "./transaction-trend-periods";
-import { resolveTransactionSearch } from "./transaction-search";
-import { loadErrorDetail } from "./load-error";
+import { apiClient } from "./api/client.ts";
+import type { Identity } from "./auth-session.ts";
+import type { TransactionSummaryScope, TransactionTrendGranularity } from "./api/types.ts";
+import type { DateRange } from "./summary-periods.ts";
+import { transactionTrendPeriod } from "./transaction-trend-periods.ts";
+import { resolveTransactionSearch } from "./transaction-search.ts";
+import { loadErrorDetail } from "./load-error.ts";
 
 export function useTransactionTrends(
   identity: Identity,
@@ -38,7 +38,7 @@ export function useTransactionTrends(
     enabled: definition !== null && granularity !== null,
     queryFn: ({ signal }) => {
       if (!definition || !granularity) throw new Error("Select a period to load trends.");
-      return fetchTransactionTrends({
+      return apiClient().fetchTransactionTrends({
         accessToken: session.access_token,
         ...scope,
         dateFrom: definition.range.from,

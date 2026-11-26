@@ -121,7 +121,7 @@ async function verifyLightweightCheck(page, sample) {
       const url = new URL(response.url());
       return (
         url.pathname === "/rest/v1/rpc/workspace_revisions" &&
-        url.searchParams.get("p_sources")?.includes("inventory")
+        url.searchParams.get("p_areas")?.includes("inventory")
       );
     });
     await page.clock.fastForward(60_000);

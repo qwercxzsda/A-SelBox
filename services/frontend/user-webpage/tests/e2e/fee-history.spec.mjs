@@ -19,7 +19,7 @@ const currentVersion = version(112);
 async function historyFixture(page, role = "administrator") {
   const fixture = await setup(page, role, [
     item("S1", {
-      terms_version_id: currentVersion,
+      assignment_version_id: currentVersion,
       periods: [period("5", "2026-09-01", "2026-10-01")],
     }),
   ]);
@@ -55,7 +55,7 @@ async function historyFixture(page, role = "administrator") {
           fee_rate_percent: saved.version_number === "11" ? (index === 0 ? "0" : "6.123456") : "5",
         })),
       }));
-      return reply({ versions: pageRows, has_next: versions.length > end });
+      return reply({ rows: pageRows, has_next: versions.length > end });
     },
   );
   return { fixture, history };

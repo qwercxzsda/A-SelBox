@@ -16,23 +16,23 @@ test("daily and previous-month totals stay exact across transaction-list pages a
   fixture.liveRows = [
     {
       ...liveRow("SALE", 1),
-      activity_date: "2026-03-15",
+      posted_date: "2026-03-15",
       source_amount: "100",
       fee_amount: "-5",
       company_amount: "95",
     },
     {
       ...liveRow("REFERENCE", 1),
-      activity_date: "2026-03-15",
+      posted_date: "2026-03-15",
       source: "STORAGE",
-      activity_at: "2026-03-15T23:59:59.999999Z",
+      posted_at: "2026-03-15T23:59:59.999999Z",
       source_amount: "50.123456789012345678",
       fee_amount: "-2.5",
       company_amount: "47.623456789012345678",
     },
     {
       ...liveRow("EURO", 1),
-      activity_date: "2026-03-15",
+      posted_date: "2026-03-15",
       currency: "EUR",
       source_amount: "20",
       fee_amount: "-1",
@@ -40,7 +40,7 @@ test("daily and previous-month totals stay exact across transaction-list pages a
     },
     ...Array.from({ length: 30 }, (_, index) => ({
       ...liveRow("OLDER", index + 1),
-      activity_date: "2026-03-10",
+      posted_date: "2026-03-10",
       source_amount: "1",
       fee_rate_percent: "0",
       fee_amount: "0",
@@ -48,21 +48,21 @@ test("daily and previous-month totals stay exact across transaction-list pages a
     })),
     {
       ...liveRow("FEB-FIRST", 1),
-      activity_date: "2026-02-03",
+      posted_date: "2026-02-03",
       source_amount: "0.123456789012345678",
       fee_amount: "0",
       company_amount: "0.123456789012345678",
     },
     {
       ...liveRow("FEB-LAST", 1),
-      activity_date: "2026-02-20",
+      posted_date: "2026-02-20",
       source_amount: "0.000000000000000002",
       fee_amount: "-0.000000000000000001",
       company_amount: "0.000000000000000001",
     },
     {
       ...liveRow("FEB-EURO", 1),
-      activity_date: "2026-02-20",
+      posted_date: "2026-02-20",
       currency: "EUR",
       source_amount: "10",
       fee_amount: "0",
@@ -72,9 +72,9 @@ test("daily and previous-month totals stay exact across transaction-list pages a
   fixture.aggregateRows = [
     ...fixture.liveRows.map((row) => ({
       ...row,
-      ...summaryBucket(row.activity_date, row.source_amount, {
+      ...summaryBucket(row.posted_date, row.source_amount, {
         currency: row.currency,
-        serviceFee: row.fee_amount,
+        feeAmount: row.fee_amount,
         companyAmount: row.company_amount,
       }),
     })),
@@ -100,7 +100,7 @@ test("daily and previous-month totals stay exact across transaction-list pages a
     ["gte.2026-02-01T00:00:00.000000Z", "lt.2026-03-01T00:00:00.000000Z"],
   ]) {
     const completedLoad = fixture.aggregateRequests.filter(
-      ({ params }) => params.getAll("activity_at").join() === bounds.join(),
+      ({ params }) => params.getAll("posted_at").join() === bounds.join(),
     );
     expect(completedLoad).toHaveLength(1);
     expect(completedLoad[0].includeCount).toBe(false);
@@ -109,14 +109,12 @@ test("daily and previous-month totals stay exact across transaction-list pages a
   }
   for (const request of fixture.latestRequests) {
     expect(request.endpoint).toBe("/rest/v1/rpc/transaction_page");
-    expect(request.args).toMatchObject({
+    expect(request.args).toEqual({
+      p_filter: {},
       p_limit: 1,
-      p_include_count: false,
+      p_offset: 0,
       p_order_by: "date",
       p_direction: "desc",
-      p_company_ids: [],
-      p_skus: [],
-      p_marketplaces: [],
     });
   }
   for (const request of fixture.aggregateRequests) {
@@ -124,8 +122,8 @@ test("daily and previous-month totals stay exact across transaction-list pages a
     expect(request.params.get("sku")).toBeNull();
     expect(request.endpoint).toBe("/rest/v1/rpc/transaction_totals");
     expect(request.args.p_group_by_type).toBe(false);
-    expect(request.args.p_currency).toBeNull();
-    expect(request.params.getAll("activity_at")).toHaveLength(2);
+    expect(request.args.p_filter.currency).toBeUndefined();
+    expect(request.params.getAll("posted_at")).toHaveLength(2);
     expect(request.params.get("and")).toBeNull();
   }
   const summaryRequestCount = fixture.aggregateRequests.length;
@@ -155,7 +153,7 @@ for (const [latest, currentStart, previousStart, previousEnd, previousLabel, day
     fixture.aggregateRows = [
       summaryBucket(previousEnd, "500"),
       summaryBucket(currentStart, "10"),
-      summaryBucket(latest, "20", { serviceFee: "-1", companyAmount: "19" }),
+      summaryBucket(latest, "20", { feeAmount: "-1", companyAmount: "19" }),
     ];
     await signIn(page);
     const { summaries, day, month, selected } = periods(page);
@@ -175,8 +173,10 @@ for (const [latest, currentStart, previousStart, previousEnd, previousLabel, day
     await expect
       .poll(() => fixture.requests.at(-1).args)
       .toMatchObject({
-        p_date_from: previousStart,
-        p_date_to: previousEnd,
+        p_filter: {
+          date_from: previousStart,
+          date_to: previousEnd,
+        },
       });
     await expect(amount(selected, "Reported amount")).toHaveText("500.00 USD");
     await expect(summaryCard(page, "Last month")).toContainText(previousLabel);
@@ -209,7 +209,7 @@ for (const known of [true, false]) {
     const fixture = await mockSupabase(page);
     fixture.aggregateRows = [
       summaryBucket("2026-05-31", "300", {
-        serviceFee: known ? "-5" : null,
+        feeAmount: known ? "-5" : null,
         companyAmount: known ? "95" : null,
         rowCount: known ? 3 : 2,
         knownCompanyCount: known ? 1 : 0,

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createApiClient } from "../src/api/client.ts";
-import { transactionFilterArguments } from "../src/api/transaction-page.ts";
-import { queryRevisionSources } from "../src/workspace-revisions.ts";
+import { transactionFilter } from "../src/api/transaction-page.ts";
+import { queryWorkspaceAreas } from "../src/workspace-revisions.ts";
 import {
   SETTINGS,
   COMPANY_ID,
@@ -14,7 +14,7 @@ import {
 } from "./api-fixtures.mjs";
 
 const trendRow = (overrides = {}) =>
-  aggregateRow({ period_start: "2024-02-05", component_type: "PRODUCT_SALES", ...overrides });
+  aggregateRow({ period_start: "2024-02-05", amount_type: "PRODUCT_SALES", ...overrides });
 test("trends load complete exact aggregates in one request with the same transaction filters", async () => {
   const options = periodTotalsRequest({
     granularity: "week",
@@ -22,10 +22,10 @@ test("trends load complete exact aggregates in one request with the same transac
     skus: ["A"],
     marketplaces: ["Amazon.com"],
     sources: ["FINANCES"],
-    types: ["PRODUCT_SALES"],
+    amountTypes: ["PRODUCT_SALES"],
     feeApplicability: ["applicable"],
     search: "A",
-    searchValues: { skus: ["A"], types: [], marketplaces: [], sources: [] },
+    searchValues: { skus: ["A"], amountTypes: [], marketplaces: [], sources: [] },
   });
   const calls = [];
   const rows = [
@@ -36,7 +36,7 @@ test("trends load complete exact aggregates in one request with the same transac
     const args = assertRpcRequest(assert, url, init, "transaction_totals");
     calls.push(args);
     assert.deepEqual(args, {
-      ...transactionFilterArguments({
+      p_filter: transactionFilter({
         accessToken: options.accessToken,
         dataset: "live",
         search: options.search,
@@ -53,11 +53,7 @@ test("trends load complete exact aggregates in one request with the same transac
   assert.equal(result[0].companyAmount, "1.123456789012345678");
   assert.equal(result[1].companyAmount, null);
   assert.equal(result[1].missingFeeCount, 1);
-  assert.deepEqual(queryRevisionSources(["transaction-trends"]), [
-    "finances",
-    "references",
-    "fees",
-  ]);
+  assert.deepEqual(queryWorkspaceAreas(["transaction-trends"]), ["finances", "references", "fees"]);
 });
 
 test("trends reject malformed buckets, incomplete amounts and repeated groups", async () => {
@@ -65,7 +61,7 @@ test("trends reject malformed buckets, incomplete amounts and repeated groups", 
     { period_start: "2024-02-30" },
     { period_start: "2024-02-06" },
     { period_start: null },
-    { component_type: "" },
+    { amount_type: "" },
     { marketplace_name: "" },
     { company_amount: null },
     { known_company_count: "0" },
@@ -111,7 +107,7 @@ test("trends reject missing dates or invalid granularity before fetching", async
 test("daily and weekly trends load more than a thousand groups with one request each", async () => {
   const rows = Array.from({ length: 1002 }, (_, index) =>
     trendRow({
-      component_type: `TYPE-${String(index).padStart(4, "0")}`,
+      amount_type: `TYPE-${String(index).padStart(4, "0")}`,
       company_amount: `${String(index)}.123456789012345678`,
     }),
   );
@@ -138,7 +134,7 @@ test("trend identities retain periods, marketplaces, currencies and exact types 
     trendRow({ period_start: "2024-02-12" }),
     trendRow({ marketplace_name: "Amazon.ca" }),
     trendRow({ currency: "CAD" }),
-    trendRow({ component_type: "PRODUCT_REFUNDS" }),
+    trendRow({ amount_type: "PRODUCT_REFUNDS" }),
   ];
   const client = createApiClient(SETTINGS, async () => responseJson(transactionTotalsResult(rows)));
   const result = await client.fetchTransactionTrends(periodTotalsRequest({ granularity: "week" }));

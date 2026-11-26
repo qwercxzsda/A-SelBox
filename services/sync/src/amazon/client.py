@@ -1,9 +1,17 @@
+"""Explicitly credentialed SP-API clients and the response shape this service reads."""
+
 from collections.abc import Callable
+from typing import Protocol
 
 from sp_api.base import Marketplaces
 
 from .credentials import AmazonLwaCredentials
 from .transport import ensure_explicit_marketplace_routing, suppress_sensitive_transport_logging
+
+
+class SdkResponse(Protocol):
+    @property
+    def payload(self) -> object: ...
 
 
 def create_explicit_sp_api_client[ClientT](

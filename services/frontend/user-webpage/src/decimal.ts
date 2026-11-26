@@ -23,12 +23,9 @@ export function formatExactDecimal(value: string | null): string {
 }
 
 /** Compare magnitudes exactly, including values beyond JavaScript's number precision. */
-export function compareAbsoluteDecimals(
-  left: string | null | undefined,
-  right: string | null | undefined,
-): number {
-  const a = parseDecimal(left ?? null);
-  const b = parseDecimal(right ?? null);
+export function compareAbsoluteDecimals(left: string, right: string): number {
+  const a = parseDecimal(left);
+  const b = parseDecimal(right);
   if (!a || !b) throw new Error("Cannot compare invalid decimal amounts");
   if (a.integer.length !== b.integer.length) return a.integer.length < b.integer.length ? -1 : 1;
   if (a.integer !== b.integer) return a.integer < b.integer ? -1 : 1;

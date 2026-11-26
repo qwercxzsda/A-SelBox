@@ -1,5 +1,5 @@
 import { Button } from "@mantine/core";
-import { DisclosureChevron } from "./DisclosureChevron";
+import { DisclosureChevron } from "./DisclosureChevron.tsx";
 import "./TableDisclosure.css";
 
 /** One disclosure style and keyboard behavior for expandable table groups. */

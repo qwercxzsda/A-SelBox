@@ -25,13 +25,13 @@ export function AppliedFilterChips<Change>({
   label: string;
   chips: FilterChip<Change>[];
   onChange: (change: Change) => void;
-  onClearAll?: () => void;
-  focusTarget?: RefObject<HTMLElement | null>;
+  onClearAll: () => void;
+  focusTarget: RefObject<HTMLElement | null>;
 }) {
   if (!chips.length) return null;
   // A keyboard activation removes the focused chip; continue from the list's search field.
   function restoreKeyboardFocus(detail: number) {
-    if (detail === 0) focusTarget?.current?.focus();
+    if (detail === 0) focusTarget.current?.focus();
   }
   return (
     <div className="applied-filters" role="group" aria-label={label}>
@@ -65,19 +65,17 @@ export function AppliedFilterChips<Change>({
           </Tooltip>
         ))}
       </div>
-      {onClearAll ? (
-        <Button
-          className="applied-filters-clear"
-          size="compact-xs"
-          variant="subtle"
-          onClick={(event) => {
-            restoreKeyboardFocus(event.detail);
-            onClearAll();
-          }}
-        >
-          Clear filters
-        </Button>
-      ) : null}
+      <Button
+        className="applied-filters-clear"
+        size="compact-xs"
+        variant="subtle"
+        onClick={(event) => {
+          restoreKeyboardFocus(event.detail);
+          onClearAll();
+        }}
+      >
+        Clear filters
+      </Button>
     </div>
   );
 }

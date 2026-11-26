@@ -97,10 +97,12 @@ for (const width of [390, 1440]) {
       const total = dialog.getByRole("region", { name: "Breakdown total", exact: true });
       await expect(summaryAmount(total, "Reported amount", currency)).toHaveText(expected);
       expect(fixture.breakdownRequests.at(-1).args).toMatchObject({
-        p_marketplaces: [marketplace],
-        p_currency: currency,
-        p_date_from: "2026-11-05",
-        p_date_to: "2026-11-06",
+        p_filter: {
+          marketplaces: [marketplace],
+          currency: currency,
+          date_from: "2026-11-05",
+          date_to: "2026-11-06",
+        },
       });
       await dialog.getByRole("button", { name: "Close transaction totals", exact: true }).click();
     }
@@ -152,15 +154,19 @@ test("a month-end latest transaction still uses the previous month for every mar
     ),
   ).toHaveText("100.00 USD");
   expect(fixture.breakdownRequests.at(-1).args).toMatchObject({
-    p_date_from: "2026-10-01",
-    p_date_to: "2026-10-31",
-    p_marketplaces: ["Amazon.com"],
+    p_filter: {
+      date_from: "2026-10-01",
+      date_to: "2026-10-31",
+      marketplaces: ["Amazon.com"],
+    },
   });
   await expect
     .poll(() => fixture.summaryRecordRequests.at(-1)?.args)
     .toMatchObject({
-      p_date_from: "2026-10-01",
-      p_date_to: "2026-10-31",
+      p_filter: {
+        date_from: "2026-10-01",
+        date_to: "2026-10-31",
+      },
     });
   await dialog.getByRole("button", { name: "Close transaction totals", exact: true }).click();
   await summaryCard(page, "Last month")
@@ -172,8 +178,10 @@ test("a month-end latest transaction still uses the previous month for every mar
   await expect
     .poll(() => fixture.requests.at(-1).args)
     .toMatchObject({
-      p_date_from: "2026-10-01",
-      p_date_to: "2026-10-31",
+      p_filter: {
+        date_from: "2026-10-01",
+        date_to: "2026-10-31",
+      },
     });
   await expect(summaryAmount(us.selected, "Reported amount")).toHaveText("100.00 USD");
 });
@@ -208,13 +216,7 @@ test("marketplace and selected-date filters never move the shared UTC day or mon
     month.getByRole("button", { name: "Filter transactions to October 2026 · UTC", exact: true }),
   ).toHaveCount(1);
   expect(fixture.latestRequests).toHaveLength(1);
-  expect(fixture.latestRequests[0].args).toMatchObject({
-    p_company_ids: [],
-    p_skus: [],
-    p_marketplaces: [],
-    p_date_from: null,
-    p_date_to: null,
-  });
+  expect(fixture.latestRequests[0].args.p_filter).toEqual({});
 });
 
 test("all three cards follow the marketplace filter including selected markets without data", async ({

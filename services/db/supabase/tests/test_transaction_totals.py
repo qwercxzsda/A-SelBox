@@ -7,9 +7,9 @@ import psycopg
 from psycopg import sql
 
 from services.db.supabase.tests.rpc_support import assert_rpc_security, read_rpc_execution_settings
-from services.db.supabase.tests.search_fixtures import LIVE_SEARCH_FIELDS
-from services.db.supabase.tests.transaction_totals_fixture import (
-    TRANSACTION_TOTALS_PARAMETER_TYPES,
+from services.db.supabase.tests.transaction_fixtures import (
+    LIVE_SEARCH_FIELDS,
+    TOTALS_PARAMETER_TYPES,
     TransactionTotalsFixture,
 )
 
@@ -48,7 +48,7 @@ class TransactionTotalsTests(TransactionTotalsFixture):
                 self.assert_matches_view(user, p_group_by_type=grouped)
         administrator = self.administrator()
         for sku in ("GAP", "UNKNOWN", "UNASSIGNED"):
-            result = self.assert_matches_view(administrator, p_skus=[sku])
+            result = self.assert_matches_view(administrator, skus=[sku])
             rows = cast(list[dict[str, object]], result["rows"])
             self.assertEqual(bool(rows), sku == "GAP")
             self.assertTrue(all(row["company_amount"] is None for row in rows))
@@ -57,34 +57,34 @@ class TransactionTotalsTests(TransactionTotalsFixture):
     def test_selection_combinations_and_open_date_bounds_match_view(self) -> None:
         first, _ = self.financial_fixture()
         filters: dict[str, object] = {
-            "p_date_from": "2026-06-15",
-            "p_date_to": "2026-06-16",
-            "p_company_ids": [first],
-            "p_skus": ["SKU"],
-            "p_marketplaces": ["Amazon.com"],
-            "p_currency": "USD",
+            "date_from": "2026-06-15",
+            "date_to": "2026-06-16",
+            "company_ids": [first],
+            "skus": ["SKU"],
+            "marketplaces": ["Amazon.com"],
+            "currency": "USD",
         }
         for size in range(len(filters) + 1):
             for names in combinations(filters, size):
                 options = {name: filters[name] for name in names}
                 for user in (self.administrator(), self.member(first)):
                     self.assert_matches_view(user, p_group_by_type=True, **options)
-        self.assert_matches_view(self.member(first), p_date_from=None, p_date_to="2026-06-16")
+        self.assert_matches_view(self.member(first), date_from=None, date_to="2026-06-16")
 
     def test_type_source_fee_and_search_filters_apply_before_both_aggregations(self) -> None:
         first, _ = self.financial_fixture()
         filters: tuple[dict[str, object], ...] = (
-            {"p_sources": ["FINANCES"]},
-            {"p_sources": ["AD_INVOICE"]},
-            {"p_types": ["PRODUCT_SALES", "FbaStorageFee"]},
-            {"p_fee_applicable": True},
-            {"p_fee_applicable": False},
-            {"p_search_skus": ["SKU"]},
-            {"p_search_types": ["FbaStorageFee"]},
-            {"p_search_marketplaces": ["Amazon.com"]},
-            {"p_search_sources": ["AD_INVOICE"]},
+            {"sources": ["FINANCES"]},
+            {"sources": ["AD_INVOICE"]},
+            {"amount_types": ["PRODUCT_SALES", "FbaStorageFee"]},
+            {"fee_applicable": True},
+            {"fee_applicable": False},
+            {"search_skus": ["SKU"]},
+            {"search_amount_types": ["FbaStorageFee"]},
+            {"search_marketplaces": ["Amazon.com"]},
+            {"search_sources": ["AD_INVOICE"]},
             {name: [] for name in LIVE_SEARCH_FIELDS},
-            {"p_search_skus": ["OTHER"], "p_search_types": ["PRODUCT_SALES"]},
+            {"search_skus": ["OTHER"], "search_amount_types": ["PRODUCT_SALES"]},
         )
         for user, grouped in product((self.administrator(), self.member(first)), (False, True)):
             for left, right in combinations(({}, *filters), 2):
@@ -93,19 +93,19 @@ class TransactionTotalsTests(TransactionTotalsFixture):
             result = self.assert_matches_view(
                 user,
                 p_group_by_type=grouped,
-                p_date_from="2026-06-15",
-                p_date_to="2026-06-16",
-                p_company_ids=[first],
-                p_skus=["SKU"],
-                p_marketplaces=["Amazon.com"],
-                p_currency="USD",
-                p_sources=["FINANCES"],
-                p_types=["PRODUCT_SALES"],
-                p_fee_applicable=True,
-                p_search_skus=["SKU"],
-                p_search_types=[],
-                p_search_marketplaces=[],
-                p_search_sources=[],
+                date_from="2026-06-15",
+                date_to="2026-06-16",
+                company_ids=[first],
+                skus=["SKU"],
+                marketplaces=["Amazon.com"],
+                currency="USD",
+                sources=["FINANCES"],
+                amount_types=["PRODUCT_SALES"],
+                fee_applicable=True,
+                search_skus=["SKU"],
+                search_amount_types=[],
+                search_marketplaces=[],
+                search_sources=[],
             )
             self.assertTrue(result["rows"])
 
@@ -115,22 +115,18 @@ class TransactionTotalsTests(TransactionTotalsFixture):
         empty_selections: tuple[object, ...] = (None, [])
         for user in (member, administrator):
             for empty in empty_selections:
-                self.assert_matches_view(
-                    user, p_company_ids=empty, p_skus=empty, p_marketplaces=empty
-                )
+                self.assert_matches_view(user, company_ids=empty, skus=empty, marketplaces=empty)
             for filters in (
-                {"p_skus": ["absent"]},
-                {"p_currency": "EUR"},
-                {"p_marketplaces": ["Amazon.co.uk"]},
-                {"p_date_from": "2027-01-01"},
+                {"skus": ["absent"]},
+                {"currency": "EUR"},
+                {"marketplaces": ["Amazon.co.uk"]},
+                {"date_from": "2027-01-01"},
             ):
-                self.assertEqual(
-                    self.assert_matches_view(user, **filters), {"rows": [], "group_count": "0"}
-                )
+                self.assertEqual(self.assert_matches_view(user, **filters), {"rows": []})
             self.assert_matches_view(
-                user, p_skus=["SKU", "GAP", "SKU"], p_company_ids=[first, second, first]
+                user, skus=["SKU", "GAP", "SKU"], company_ids=[first, second, first]
             )
-        self.assertEqual(self.read_totals(member, p_company_ids=[second])["rows"], [])
+        self.assertEqual(self.read_totals(member, company_ids=[second])["rows"], [])
 
     def test_marketplace_currency_groups_remain_separate_and_ordered(self) -> None:
         company, _ = self.owner()
@@ -146,24 +142,20 @@ class TransactionTotalsTests(TransactionTotalsFixture):
             result = self.assert_matches_view(user)
             rows = cast(list[dict[str, object]], result["rows"])
             self.assertEqual(
-                [
-                    (row["marketplace_name"], row["currency"], row["reported_amount"])
-                    for row in rows
-                ],
+                [(row["marketplace_name"], row["currency"], row["source_amount"]) for row in rows],
                 [
                     ("Amazon.ca", "USD", "20.75"),
                     ("Amazon.com", "EUR", "3.50"),
                     ("Amazon.com", "USD", "10.25"),
                 ],
             )
-            self.assertEqual(result["group_count"], "3")
-            grouped = self.assert_matches_view(user, p_group_by_type=True, p_currency="USD")
+            grouped = self.assert_matches_view(user, p_group_by_type=True, currency="USD")
             types = cast(list[dict[str, object]], grouped["rows"])
             self.assertEqual(len(types), 1)
             self.assertIsNone(types[0]["marketplace_name"])
-            self.assertEqual(types[0]["reported_amount"], "31.00")
+            self.assertEqual(types[0]["source_amount"], "31.00")
             self.assert_matches_view(
-                user, p_group_by_type=True, p_currency="USD", p_marketplaces=["Amazon.com"]
+                user, p_group_by_type=True, currency="USD", marketplaces=["Amazon.com"]
             )
 
     def test_more_than_one_thousand_unicode_groups_return_completely_in_order(self) -> None:
@@ -173,32 +165,32 @@ class TransactionTotalsTests(TransactionTotalsFixture):
         self.finances(
             [
                 self.transaction("1", i + 3)
-                | {"component_type": kind, "fee_base": None, "quantity": None}
+                | {"amount_type": kind, "fee_base": None, "quantity": None}
                 for i, kind in enumerate(types)
             ]
         )
         member = self.member(company)
         result = self.assert_matches_view(member, p_group_by_type=True)
-        self.assertEqual(result["group_count"], "1004")
         rows = cast(list[dict[str, object]], result["rows"])
+        self.assertEqual(len(rows), 1004)
         self.assertEqual(
-            [row["component_type"] for row in rows], sorted(types, key=lambda value: value.encode())
+            [row["amount_type"] for row in rows], sorted(types, key=lambda value: value.encode())
         )
 
     def test_invalid_input_shapes_are_rejected_and_unknown_marketplaces_match_nothing(self) -> None:
         user = self.administrator()
         invalid: tuple[dict[str, object], ...] = (
-            {"p_date_from": None},
-            {"p_date_from": "infinity"},
-            {"p_date_to": "-infinity"},
-            {"p_date_to": "2025-12-31"},
+            {"date_from": None},
+            {"date_from": "infinity"},
+            {"date_to": "-infinity"},
+            {"date_to": "2025-12-31"},
             {"p_group_by_type": None},
             {"p_granularity": "month"},
             {"p_granularity": ""},
             {"p_granularity": "DAY"},
-            {"p_currency": "usd"},
-            {"p_currency": ""},
-            {"p_currency": "USD') OR true --"},
+            {"currency": "usd"},
+            {"currency": ""},
+            {"currency": "USD') OR true --"},
         )
         for options in invalid:
             with (
@@ -208,31 +200,28 @@ class TransactionTotalsTests(TransactionTotalsFixture):
                 self.read_totals(user, **options)
         company, _ = self.owner()
         for name, value in (
-            ("p_company_ids", company),
-            ("p_skus", "SKU"),
-            ("p_marketplaces", "Amazon.com"),
-            ("p_sources", "FINANCES"),
-            ("p_types", "PRODUCT_SALES"),
+            ("company_ids", company),
+            ("skus", "SKU"),
+            ("marketplaces", "Amazon.com"),
+            ("sources", "FINANCES"),
+            ("amount_types", "PRODUCT_SALES"),
             *((name, "value") for name in LIVE_SEARCH_FIELDS),
         ):
             for values in ([None], [value, None], [[value]]):
                 with self.assertRaises(psycopg.errors.InvalidParameterValue):
                     self.read_totals(user, **{name: values})
-        self.assertEqual(
-            self.read_totals(user, p_marketplaces=["unknown"]),
-            {"rows": [], "group_count": "0"},
-        )
+        self.assertEqual(self.read_totals(user, marketplaces=["unknown"]), {"rows": []})
 
     def test_security_invoker_grants_and_anonymous_denial(self) -> None:
         assert_rpc_security(
             self,
-            "public.transaction_totals("
-            + ",".join(TRANSACTION_TOTALS_PARAMETER_TYPES.values())
-            + ")",
+            "public.transaction_totals(" + ",".join(TOTALS_PARAMETER_TYPES.values()) + ")",
         )
         with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.connection.transaction():
             self.connection.execute("set local role anon")
-            self.connection.execute("select public.transaction_totals(p_date_from => '2026-01-01')")
+            self.connection.execute(
+                """select public.transaction_totals('{"date_from": "2026-01-01"}')"""
+            )
         self.assertEqual(
             self.connection.execute(
                 "select count(*) from pg_proc where pronamespace='public'::regnamespace "
@@ -244,6 +233,7 @@ class TransactionTotalsTests(TransactionTotalsFixture):
             with self.assertRaises(psycopg.errors.UndefinedFunction), self.connection.transaction():
                 self.connection.execute(
                     sql.SQL(
-                        "select public.transaction_totals(p_date_from=>'2026-01-01', {}=>1)"
+                        """select public.transaction_totals('{{"date_from": "2026-01-01"}}', """
+                        "{}=>1)"
                     ).format(sql.Identifier(paging_argument))
                 )

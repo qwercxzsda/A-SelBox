@@ -6,10 +6,10 @@ import {
   getDefaultZIndex,
   type DrawerRootProps,
 } from "@mantine/core";
-import { DrawerHeading } from "./DrawerHeading";
+import { DrawerHeading } from "./DrawerHeading.tsx";
 
 /** record: one record; wide: a working view with tables; full: a report. */
-export type DrawerWidth = "record" | "wide" | "full";
+type DrawerWidth = "record" | "wide" | "full";
 
 type DetailDrawerProps = Pick<
   DrawerRootProps,
@@ -82,7 +82,6 @@ export function DetailDrawer({
   titleRef,
   closeButtonRef,
   closeDisabled,
-  returnFocus = true,
   ...props
 }: DetailDrawerProps) {
   const [display, setDisplay] = useState({ title, context, closeLabel, headerActions, children });
@@ -101,7 +100,6 @@ export function DetailDrawer({
     <Drawer.Root
       {...props}
       opened={opened}
-      returnFocus={returnFocus}
       position="right"
       size={`var(--ui-drawer-width-${width})`}
       {...stack.root}

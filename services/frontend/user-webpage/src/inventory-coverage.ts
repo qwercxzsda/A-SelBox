@@ -1,5 +1,5 @@
 import type { InventoryCapture } from "./api/inventory.ts";
-import { requireCalendarDate } from "./api/filters.ts";
+import { isCalendarDate } from "./api/filters.ts";
 import { parseRecordTimestamp } from "./date-display.ts";
 import timeZones from "./generated/marketplace-timezones.json" with { type: "json" };
 
@@ -38,22 +38,17 @@ function marketplaceDay(timestamp: number, marketplace: string): string | null {
 export function inventorySourceDay(value: string | null, marketplace: string): string | null {
   if (value === null || marketplaceTimeZone(marketplace) === null) return null;
   const day = value.slice(0, 10);
-  try {
-    requireCalendarDate(day);
-  } catch {
-    return null;
-  }
+  if (!isCalendarDate(day)) return null;
   if (value === day) return day;
   const timestamp = parseRecordTimestamp(value);
   return timestamp ? marketplaceDay(timestamp.getTime(), marketplace) : null;
 }
 
+/** The age of a source day (from `inventorySourceDay`) on the marketplace's own calendar. */
 export function inventoryAge(day: string | null, now: number, marketplace: string) {
-  const validDay = inventorySourceDay(day, marketplace);
   const today = marketplaceDay(now, marketplace);
-  if (validDay === null || today === null) return { label: "Date unavailable", overdue: false };
-  const days =
-    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${validDay}T00:00:00Z`)) / 86_400_000;
+  if (day === null || today === null) return { label: "Date unavailable", overdue: false };
+  const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000;
   if (days < 0) return { label: "Future date", overdue: false };
   return {
     label: days === 0 ? "Today" : `${String(days)} ${days === 1 ? "day" : "days"} old`,
@@ -61,18 +56,19 @@ export function inventoryAge(day: string | null, now: number, marketplace: strin
   };
 }
 
+/** Why a loaded inventory lists nothing: no snapshot, no item, or none matching the filters. */
 export function inventoryEmptyMessage({
   captures,
   marketplaces,
   hasItems,
   member,
 }: {
-  captures: InventoryCapture[] | undefined;
+  captures: InventoryCapture[];
   marketplaces: string[];
-  hasItems: boolean | undefined;
+  /** Whether the selected marketplaces hold any item, before the search and other filters. */
+  hasItems: boolean;
   member: boolean;
 }): string {
-  if (captures === undefined) return "Checking inventory…";
   const covered = captures.some(
     (capture) => !marketplaces.length || marketplaces.includes(capture.marketplace_name),
   );
@@ -82,7 +78,6 @@ export function inventoryEmptyMessage({
       : marketplaces.length
         ? "No inventory snapshots for these marketplaces yet"
         : "No inventory snapshots yet";
-  if (hasItems === undefined) return "Checking inventory…";
   if (hasItems) return "No matching inventory";
   return member
     ? "No inventory for your company's SKUs"

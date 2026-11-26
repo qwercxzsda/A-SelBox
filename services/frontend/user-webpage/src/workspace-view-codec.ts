@@ -1,13 +1,12 @@
 import { INVENTORY_HEALTH_VALUES, INVENTORY_RECOMMENDATION_VALUES } from "./inventory-options.ts";
 import { DATASET_CONFIG } from "./api/config.ts";
-import type { AppAccount, DatasetKey, TableDatasetKey } from "./api/types.ts";
+import type { TableDatasetKey } from "./api/types.ts";
 import type {
   SkuConfigurationChange,
   SkuConfigurationPeriod,
 } from "./api/sku-configuration-types.ts";
 import { INVENTORY_SORT_COLUMNS } from "./inventory-view.ts";
 import { isJsonObject, isUuid } from "./api/validation.ts";
-import { visibleDatasets } from "./view-model.ts";
 import { isSavedText, savedPageIndex, savedPageSize, savedText } from "./saved-values.ts";
 import { normalizeDatasetFilters } from "./dataset-filters.ts";
 import { FEE_STATUSES } from "./fee-status.ts";
@@ -31,22 +30,6 @@ const optionalStrings = (value: unknown): (string | null)[] =>
         .filter((item): item is string | null => item === null || isSavedText(item))
         .slice(0, 10000)
     : [];
-
-export function decodeWorkspaceTab(
-  value: unknown,
-  account: AppAccount,
-): DatasetKey | "inventory" | "financial-review" | "assignments" | "companies" | "raw-data" {
-  if (value === "raw-data" && account.access_role === "administrator") return value;
-  if (
-    (value === "financial-review" || value === "companies") &&
-    account.access_role === "administrator"
-  )
-    return value;
-  // Members read their own company's assignments; unassigned accounts never reach the workspace.
-  return value === "inventory" || value === "assignments"
-    ? value
-    : (visibleDatasets(account).find((key) => key === value) ?? "live");
-}
 
 export function decodeDatasetView(value: unknown, dataset: TableDatasetKey): DatasetViewState {
   const fallback = createDatasetViewState(dataset);
@@ -73,7 +56,7 @@ export function decodeDatasetView(value: unknown, dataset: TableDatasetKey): Dat
       skus: strings(filters.skus),
       marketplaces: strings(filters.marketplaces),
       sources: strings(filters.sources),
-      types: strings(filters.types),
+      amountTypes: strings(filters.amountTypes),
       feeApplicability: strings(filters.feeApplicability),
     }),
     selectedRowId: nullableText(value.selectedRowId),
@@ -117,9 +100,7 @@ function decodeDraft(value: unknown): SkuConfigurationChange | null {
     !isJsonObject(value) ||
     !isSavedText(value.sku) ||
     !(value.company_id === null || isSavedText(value.company_id)) ||
-    !(
-      value.expected_current_version_id === null || isSavedText(value.expected_current_version_id)
-    ) ||
+    !(value.expected_version_id === null || isSavedText(value.expected_version_id)) ||
     !Array.isArray(value.periods) ||
     value.periods.length > 10000
   )
@@ -145,7 +126,7 @@ function decodeDraft(value: unknown): SkuConfigurationChange | null {
   return {
     sku: value.sku,
     company_id: value.company_id,
-    expected_current_version_id: value.expected_current_version_id,
+    expected_version_id: value.expected_version_id,
     periods,
   };
 }
@@ -194,7 +175,7 @@ export function decodeFeeView(value: unknown): FeeViewState {
           .map(decodeDraft)
           .filter((draft) => draft !== null)
       : [],
-    changeReason: savedText(value.changeReason),
+    memo: savedText(value.memo),
     companyIds: optionalStrings(value.companyIds).filter((id) => id === null || isUuid(id)),
     marketplaces: strings(value.marketplaces),
     statuses: FEE_STATUSES.filter((status) => strings(value.statuses).includes(status)),

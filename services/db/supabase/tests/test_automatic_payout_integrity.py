@@ -172,10 +172,10 @@ class AutomaticPayoutIntegrityTests(SourceModelFixture):
                 (False, False),
             )
             for helper in (
-                "private.request_payout_report_refresh(date[],uuid[])",
+                "private.request_payout_report_refresh(date[])",
                 "private.request_all_payout_report_refreshes(uuid[])",
                 "private.ensure_payout_report_months()",
-                "private.lock_payout_report_inputs()",
+                "private.lock_payout_inputs_shared()",
                 "private.lock_payout_refresh_requests()",
             ):
                 with self.subTest(role=role, helper=helper):

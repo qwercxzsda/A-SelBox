@@ -1,5 +1,5 @@
 import { ApiError, type ApiTransport } from "./transport.ts";
-import { SkuConfigurationError } from "./sku-configuration-errors.ts";
+import { SkuConfigurationError } from "./rpc-errors.ts";
 import { isJsonObject, isUuid, requireUuid } from "./validation.ts";
 import {
   parseConfigurationPeriod,
@@ -22,13 +22,13 @@ function validatedChanges(changes: SkuConfigurationChange[]): SkuConfigurationCh
     if (seen.has(change.sku)) throw new Error("Each SKU can be changed only once in a save");
     seen.add(change.sku);
     if (change.company_id !== null) requireUuid(change.company_id, "company");
-    if (change.expected_current_version_id !== null)
-      requireUuid(change.expected_current_version_id, "current terms version");
+    if (change.expected_version_id !== null)
+      requireUuid(change.expected_version_id, "current assignment version");
     if (!Array.isArray(change.periods)) throw new Error("Complete fee periods are required");
     return {
       sku: change.sku,
       company_id: change.company_id,
-      expected_current_version_id: change.expected_current_version_id,
+      expected_version_id: change.expected_version_id,
       periods: change.periods.map(parseConfigurationPeriod),
     };
   });
@@ -51,10 +51,10 @@ function parsePublished(
       !isJsonObject(entry) ||
       typeof entry.sku !== "string" ||
       !expected.delete(entry.sku) ||
-      !isUuid(entry.terms_version_id)
+      !isUuid(entry.assignment_version_id)
     )
       throw new Error("The save response was invalid. Refresh saved settings first.");
-    return { sku: entry.sku, terms_version_id: entry.terms_version_id };
+    return { sku: entry.sku, assignment_version_id: entry.assignment_version_id };
   });
   return { published, changed_count: published.length };
 }
@@ -74,13 +74,13 @@ export function createSkuConfigurationApi(transport: ApiTransport) {
       options: PublishSkuConfigurationOptions,
     ): Promise<PublishSkuConfigurationResult> {
       const changes = validatedChanges(options.changes);
-      const note = options.changeReason?.trim() ?? "";
-      const reason = note.length > 0 ? note : "Administrator updated assignments and fees";
+      const note = options.memo?.trim() ?? "";
+      const memo = note.length > 0 ? note : "Administrator updated assignments and fees";
       try {
         const result = await transport.postRpc(
           options.accessToken,
           "publish_sku_configuration",
-          { p_changes: changes, p_change_reason: reason },
+          { p_changes: changes, p_memo: memo },
           "Save current fees",
         );
         return parsePublished(result, changes);

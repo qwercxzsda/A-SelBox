@@ -13,8 +13,7 @@ export function setupAdministratorWorkspace(fixture) {
       company_id: WORKSPACE_COMPANY,
       marketplace_name: "Amazon.com",
       currency: "USD",
-      start_date: "2026-06-01",
-      end_date: "2026-06-30",
+      month: "2026-06-01",
       created_at: "2026-09-27T13:20:10Z",
       source_amount: "100",
       fee_amount: "-5",
@@ -29,7 +28,7 @@ export function setupAdministratorWorkspace(fixture) {
       source_amount: "100",
       fee_amount: "-5",
       company_amount: "95",
-      component_type: "PRODUCT_SALES",
+      amount_type: "PRODUCT_SALES",
     },
   ];
 }

@@ -1,20 +1,21 @@
+import { companyNames } from "./view-model.ts";
 import { useMemo } from "react";
 import { Alert, Button, Group, Text } from "@mantine/core";
-import type { SkuConfigurationItem } from "./api";
-import { SkuConfigurationReview } from "./SkuConfigurationReview";
-import { SkuConfigurationList } from "./SkuConfigurationList";
-import type { useSkuConfiguration } from "./use-sku-configuration";
-import { resolveSkuConfiguration } from "./sku-configuration-form";
-import type { Identity } from "./auth-session";
-import type { FeeViewState, ViewStateProps } from "./workspace-view-state";
-import { WorkspaceHeader } from "./WorkspaceHeader";
-import { useFeeEditor } from "./use-fee-editor";
-import { FeeDraftStatus } from "./FeeDraftStatus";
-import { ErrorAlert } from "./ErrorAlert";
-import { SavedSettingsAlert } from "./SavedSettingsAlert";
-import { CurrentFeesDrawer } from "./CurrentFeesDrawer";
-import { loadErrorDetail } from "./load-error";
-import { NeedsSetupAlert } from "./NeedsSetupAlert";
+import type { SkuConfigurationItem } from "./api/sku-configuration-types.ts";
+import { SkuConfigurationReview } from "./SkuConfigurationReview.tsx";
+import { SkuConfigurationList } from "./SkuConfigurationList.tsx";
+import type { useSkuConfiguration } from "./use-sku-configuration.ts";
+import { resolveSkuConfiguration } from "./sku-configuration-form.ts";
+import type { Identity } from "./auth-session.ts";
+import type { FeeViewState, ViewStateProps } from "./workspace-view-state.ts";
+import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
+import { useFeeEditor } from "./use-fee-editor.ts";
+import { FeeDraftStatus } from "./FeeDraftStatus.tsx";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { SavedSettingsAlert } from "./SavedSettingsAlert.tsx";
+import { CurrentFeesDrawer } from "./CurrentFeesDrawer.tsx";
+import { loadErrorDetail } from "./load-error.ts";
+import { NeedsSetupAlert } from "./NeedsSetupAlert.tsx";
 
 const EMPTY_ITEMS: SkuConfigurationItem[] = [];
 
@@ -47,21 +48,19 @@ export function CurrentFees({
   onViewStateChange,
   onShowTransactions,
   onAddCompany,
-  updating = false,
+  updating,
 }: {
   identity: Identity;
   controller: ReturnType<typeof useSkuConfiguration>;
   onShowTransactions: (sku: string) => void;
   onAddCompany: () => void;
-  updating?: boolean;
+  updating: boolean;
 } & ViewStateProps<FeeViewState>) {
   const administrator = identity.account.access_role === "administrator";
   const { drafts, reviewing } = viewState;
-  const { configuration, save, isSaving, reloadSaved, savedNotice, refreshFailed } = controller;
-  const companies = useMemo(
-    () => new Map(identity.companies.map((company) => [company.id, company.name])),
-    [identity.companies],
-  );
+  const { configuration, save, isSaving, reloadSaved } = controller;
+  const { savedNotice, refreshFailed } = viewState;
+  const companies = useMemo(() => companyNames(identity.companies), [identity.companies]);
   const savedItems = configuration.data?.items ?? EMPTY_ITEMS;
   const {
     items: effectiveItems,
@@ -194,9 +193,9 @@ export function CurrentFees({
           savedItems={savedItems}
           companies={companies}
           issues={draftIssues}
-          changeReason={viewState.changeReason}
-          onReasonChange={(value) => {
-            onViewStateChange((current) => ({ ...current, changeReason: value }));
+          memo={viewState.memo}
+          onMemoChange={(value) => {
+            onViewStateChange((current) => ({ ...current, memo: value }));
           }}
           isSaving={isSaving}
           blocked={viewState.requiresReload || configuration.isError || configuration.isFetching}
@@ -205,7 +204,7 @@ export function CurrentFees({
           onReloadSaved={() => void reloadSaved()}
           onSave={() => {
             save.mutate(
-              { changes: structuredClone(drafts), changeReason: viewState.changeReason },
+              { changes: structuredClone(drafts), memo: viewState.memo },
               {
                 onSettled: () => {
                   setReviewing(false);

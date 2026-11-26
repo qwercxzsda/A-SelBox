@@ -1,35 +1,34 @@
 import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
-import type { CanonicalRow, RawReportKey, TableDatasetKey } from "./api";
-import { sourceCodeLabel } from "./categories";
-import { formatRecordDay, formatRecordMonth } from "./date-display";
-import { DetailDrawer } from "./DetailDrawer";
-import { RowDetailContent } from "./RowDetailContent";
-import { payoutMarketplaceLabel } from "./payout-report-scope";
+import type { CanonicalRow, RawReportKey, TableDatasetKey } from "./api/types.ts";
+import { sourceCodeLabel } from "./categories.ts";
+import { formatRecordDay, formatRecordMonth } from "./date-display.ts";
+import { DetailDrawer } from "./DetailDrawer.tsx";
+import { RowDetailContent } from "./RowDetailContent.tsx";
+import { payoutMarketplaceLabel } from "./payout-report-scope.ts";
 
-/** Amazon report rows open RawRecordDrawer instead. */
-type RecordDataset = Exclude<TableDatasetKey, RawReportKey>;
+/** Amazon report rows open RawRecordDrawer and user access rows CompanyMembership instead. */
+type RecordDataset = Exclude<TableDatasetKey, RawReportKey | "accounts">;
 
 const TITLES: Record<RecordDataset, string> = {
   live: "Transaction details",
   finances: "Finances record details",
   payouts: "Payout report details",
-  accounts: "User access details",
 };
 
 /** "identity · scope" for the drawer heading. */
-function rowContext(dataset: TableDatasetKey, row: CanonicalRow, companies: Map<string, string>) {
+function rowContext(dataset: RecordDataset, row: CanonicalRow, companies: Map<string, string>) {
   if (dataset === "payouts")
     return [
       companies.get(row.company_id ?? "") ?? "Company",
-      formatRecordMonth(row.start_date ?? ""),
+      formatRecordMonth(row.month ?? ""),
       payoutMarketplaceLabel(row),
       row.currency,
     ]
       .filter(Boolean)
       .join(" · ");
-  const day = row.activity_at ?? row.activity_date ?? row.posted_date;
+  const day = row.posted_at ?? row.posted_date;
   return [
-    row.sku ?? (row.component_type ? sourceCodeLabel(row.component_type) : null),
+    row.sku ?? (row.amount_type ? sourceCodeLabel(row.amount_type) : null),
     row.marketplace_name,
     day ? formatRecordDay(day) : null,
   ]

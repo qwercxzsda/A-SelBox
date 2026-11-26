@@ -61,7 +61,7 @@ test("pagination, sorting, and literal search make server requests and reset the
     .click();
   await expect(rowWithSku(page, "ALPHA-001")).toBeVisible();
   expect(fixture.requests.at(-1).params.get("order")).toBe(
-    "activity_at.asc.nullslast,source.asc,source_row_id.asc",
+    "posted_at.asc.nullslast,source.asc,source_row_id.asc",
   );
   expect(fixture.requests.at(-1).params.get("offset")).toBe("0");
 
@@ -75,7 +75,7 @@ test("pagination, sorting, and literal search make server requests and reset the
   await expect(
     page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
   ).toHaveCount(2);
-  expect(fixture.requests.at(-1).args.p_search_skus).toEqual(["SKU.(special)"]);
+  expect(fixture.requests.at(-1).args.p_filter.search_skus).toEqual(["SKU.(special)"]);
   expect(fixture.requests.at(-1).params.get("offset")).toBe("0");
 });
 
@@ -160,7 +160,7 @@ test("a delayed earlier search cannot replace newer search results", async ({ pa
     (request) =>
       new URL(request.url()).pathname === "/rest/v1/rpc/transaction_page" &&
       request.method() === "POST" &&
-      request.postDataJSON().p_search_skus?.includes("STALE-001"),
+      request.postDataJSON().p_filter.search_skus?.includes("STALE-001"),
   );
   await page.getByLabel("Search", { exact: true }).fill("STALE");
   await started.promise;

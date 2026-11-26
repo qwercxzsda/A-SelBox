@@ -1,14 +1,12 @@
 import { useRef, type KeyboardEvent } from "react";
-import { AmountTrendPeriod } from "./AmountTrendPeriod";
-import { AmountTrendAxis } from "./AmountTrendAxis";
-import { chartPercentage } from "./amount-trend-format";
+import { AmountTrendPeriod } from "./AmountTrendPeriod.tsx";
+import { AmountTrendAxis } from "./AmountTrendAxis.tsx";
+import { chartPercentage } from "./amount-trend-format.ts";
 import "./AmountTrendPlot.css";
 
 export interface AmountTrendSeries {
   id: string;
   color: string;
-  dash: string;
-  lines: string[];
 }
 
 export interface AmountTrendPoint {
@@ -16,22 +14,19 @@ export interface AmountTrendPoint {
   shortLabel: string;
   accessibleLabel: string;
   description: string;
-  opensDialog?: boolean;
-  amountY: number | null;
   lineY: number | null;
   segments: {
     id?: string;
-    part?: "reported" | "serviceFee";
+    part?: "reported" | "feeAmount";
     familyId: string;
     top: number;
     height: number;
-    lineY: number | null;
     description: string;
-    actionLabel?: string;
+    actionLabel: string;
   }[];
 }
 
-/** Shared financial chart: signed stacked period bars and period or cumulative lines. */
+/** Shared financial chart: signed stacked period bars and a period or cumulative total line. */
 export function AmountTrendPlot({
   points,
   gapLabels = [],
@@ -45,7 +40,6 @@ export function AmountTrendPlot({
   onSelect,
   onSelectSegment,
   showAxis = true,
-  keyboardNavigation = false,
   onNavigate,
 }: {
   points: readonly (AmountTrendPoint | null)[];
@@ -58,15 +52,13 @@ export function AmountTrendPlot({
   inspectedId: string;
   onInspect: (id: string) => void;
   onSelect: (id: string) => void;
-  onSelectSegment?: (id: string, groupId: string) => void;
+  onSelectSegment: (id: string, groupId: string) => void;
   showAxis?: boolean;
-  keyboardNavigation?: boolean;
   onNavigate?: (id: string) => void;
 }) {
   const plot = useRef<HTMLDivElement>(null);
   function onNavigateKey(event: KeyboardEvent<HTMLButtonElement>, id: string) {
-    if (!keyboardNavigation || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
-      return;
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     const available = points.filter((point) => point !== null);
     const index = available.findIndex((point) => point.id === id);
     const targetIndex =
@@ -95,20 +87,6 @@ export function AmountTrendPlot({
         aria-hidden="true"
         focusable="false"
       >
-        {series.flatMap((entry) =>
-          entry.lines.map((line, index) => (
-            <polyline
-              key={`${entry.id}:${String(index)}`}
-              className="amount-trend-family-line"
-              data-family-id={entry.id}
-              points={line}
-              fill="none"
-              stroke={entry.color}
-              strokeDasharray={entry.dash}
-              vectorEffect="non-scaling-stroke"
-            />
-          )),
-        )}
         {lines.map((line, index) => (
           <polyline
             key={index}
@@ -127,17 +105,7 @@ export function AmountTrendPlot({
         return point ? (
           <AmountTrendPeriod
             key={point.id}
-            {...{
-              point,
-              position,
-              zero,
-              series,
-              onInspect,
-              onSelect,
-              onSelectSegment,
-              keyboardNavigation,
-              onNavigateKey,
-            }}
+            {...{ point, position, series, onInspect, onSelect, onSelectSegment, onNavigateKey }}
             inspected={point.id === inspectedId}
           />
         ) : (

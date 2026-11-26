@@ -1,7 +1,7 @@
 import type { Ref } from "react";
 import { Group, NativeSelect } from "@mantine/core";
 import marketplaces from "./generated/marketplaces.json";
-import { reviewYears } from "./financial-review-view";
+import { reviewYears } from "./financial-review-view.ts";
 
 /** The review covers one marketplace (in its one currency) and one calendar year. */
 export function FinancialReviewScope({

@@ -1,30 +1,33 @@
+import { companyNames } from "./view-model.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "@mantine/core";
-import { fetchFinancialSourceRecord } from "./api";
-import type { FinancialSourceSelection } from "./api/financial-source";
-import type { Identity } from "./auth-session";
-import { DetailData } from "./DetailData";
-import { RowDetail } from "./RowDetail";
+import { apiClient } from "./api/client.ts";
+import type { FinancialSourceSelection } from "./api/financial-source.ts";
+import type { Identity } from "./auth-session.ts";
+import { DetailData } from "./DetailData.tsx";
+import { RowDetail } from "./RowDetail.tsx";
 
 export function FinancialSourceRecord({
   identity,
   selection,
   onClose,
   onExitTransitionEnd,
-  stacked = false,
 }: {
   identity: Identity;
   selection: FinancialSourceSelection | null;
   onClose: () => void;
   onExitTransitionEnd?: () => void;
-  stacked?: boolean;
 }) {
   // Subscribe before the drawer's transition mounts its feedback content.
   const { data, isPending, isFetching, isError, isSuccess, error, refetch } = useQuery({
     queryKey: ["financial-source-record", identity.session.user.id, selection],
     queryFn: ({ signal }) => {
       if (!selection) throw new Error("Choose a source record");
-      return fetchFinancialSourceRecord(identity.session.access_token, selection, signal);
+      return apiClient().fetchFinancialSourceRecord(
+        identity.session.access_token,
+        selection,
+        signal,
+      );
     },
     enabled: selection !== null && identity.account.access_role === "administrator",
     staleTime: Infinity,
@@ -33,14 +36,14 @@ export function FinancialSourceRecord({
   const feedback = { isPending, isFetching, isError, isSuccess, error, refetch };
   return (
     <RowDetail
-      companies={new Map(identity.companies.map((company) => [company.id, company.name]))}
+      companies={companyNames(identity.companies)}
       dataset="finances"
       row={selection ? (data ?? null) : null}
       isAdministrator
       accessToken={identity.session.access_token}
       onClose={onClose}
       onExitTransitionEnd={onExitTransitionEnd}
-      stackId={stacked ? "financial-review-source-record" : undefined}
+      stackId="financial-review-source-record"
       requestFeedback={
         selection && data ? (
           <DetailData query={feedback} label="source record" rowCount={1} emptyMessage="">

@@ -11,19 +11,15 @@ from services.db.supabase.tests.payout_fixtures import (
     prepare_payout,
 )
 from services.db.supabase.tests.rpc_support import assert_rpc_security
-from services.db.supabase.tests.source_fixtures import SourceModelFixture
+from services.db.supabase.tests.source_fixtures import SourceModelFixture, visible
 from services.db.supabase.tests.verification.payout_source_parity import source_period_totals
 
 
 class PayoutSourceParityTests(SourceModelFixture):
-    def read_payout_totals(
-        self, user: str, report: str, *, grouped: bool = True
-    ) -> dict[str, object]:
+    def read_payout_totals(self, user: str, report: str) -> dict[str, object]:
         return cast(
             dict[str, object],
-            self.as_user(user, "select public.payout_report_totals(%s,%s)", (report, grouped))[0][
-                0
-            ],
+            self.as_user(user, "select public.payout_report_totals(%s)", (report,))[0][0],
         )
 
     def assert_same_basis(self, company: str, user: str, report: str, currency: str) -> None:
@@ -33,26 +29,20 @@ class PayoutSourceParityTests(SourceModelFixture):
         self.assertIsNotNone(scope)
         marketplace = cast(tuple[str], scope)[0]
         self.assertIsNotNone(marketplace)
-        for grouped in (False, True):
-            current = source_period_totals(
-                self.connection,
-                user,
-                date(2026, 6, 1),
-                date(2026, 6, 30),
-                company,
-                currency,
-                marketplace,
-                grouped,
-            )
-            self.assertEqual(self.read_payout_totals(user, report, grouped=grouped), current)
+        current = source_period_totals(
+            self.connection, date(2026, 6, 1), company, currency, marketplace
+        )
+        self.assertEqual(self.read_payout_totals(user, report), current)
         live = {
             (source, str(source_id)): (amount, fee, company_amount)
             for source, source_id, amount, fee, company_amount in self.as_user(
                 user,
-                "select source,source_row_id,source_amount,fee_amount,company_amount "
-                "from public.live_company_components where "
-                "activity_date between '2026-06-01' and '2026-06-30' "
-                "and company_id=%s::uuid and marketplace_name=%s and currency=%s",
+                visible(
+                    "select source,source_row_id,source_amount,fee_amount,company_amount "
+                    "from {visible} where "
+                    "posted_date between '2026-06-01' and '2026-06-30' "
+                    "and company_id=%s::uuid and marketplace_name=%s and currency=%s"
+                ),
                 (company, marketplace, currency),
             )
         }
@@ -61,7 +51,7 @@ class PayoutSourceParityTests(SourceModelFixture):
             for source, row_id, *amounts in self.as_user(
                 user,
                 "select source,source_row_id::text,source_amount,fee_amount,company_amount "
-                "from private.read_payout_report_records(%s)",
+                "from private.payout_report_records(%s)",
                 (report,),
             )
         }
@@ -98,7 +88,7 @@ class PayoutSourceParityTests(SourceModelFixture):
                 self.transaction(
                     "1",
                     index + 3,
-                    activity_date="2026-06-30" if index == 60 else "2026-06-15",
+                    posted_date="2026-06-30" if index == 60 else "2026-06-15",
                     kind="Refund" if index == 60 else "Shipment",
                 )
                 for index in range(61)
@@ -122,7 +112,7 @@ class PayoutSourceParityTests(SourceModelFixture):
                 page = cast(dict[str, object], response)
                 self.assertEqual(page["total_count"], str(count))
                 self.assertEqual(
-                    [row["activity_date"] for row in cast(list[dict[str, object]], page["rows"])],
+                    [row["posted_date"] for row in cast(list[dict[str, object]], page["rows"])],
                     [] if expected_day is None else [expected_day],
                 )
 
@@ -131,31 +121,22 @@ class PayoutSourceParityTests(SourceModelFixture):
         self.finances([self.transaction("100"), self.transaction("-20", 4, kind="Refund")])
         report = generate_payout_reports(self, inputs.company)[0][0]
         member = self.member(inputs.company)
-        first = self.as_user(member, "select public.payout_report_totals(%s,true,1,0)", (report,))[
-            0
-        ][0]
-        second = self.as_user(member, "select public.payout_report_totals(%s,true,1,1)", (report,))[
-            0
-        ][0]
-        self.assertEqual(cast(dict[str, object], first)["next_offset"], 1)
-        self.assertIsNone(cast(dict[str, object], second)["next_offset"])
+        first = self.as_user(member, "select public.payout_report_totals(%s,1,0)", (report,))[0][0]
+        second = self.as_user(member, "select public.payout_report_totals(%s,1,1)", (report,))[0][0]
+        self.assertIs(cast(dict[str, object], first)["has_next"], True)
+        self.assertIs(cast(dict[str, object], second)["has_next"], False)
         self.assertEqual(
             cast(list[object], cast(dict[str, object], first)["rows"])
             + cast(list[object], cast(dict[str, object], second)["rows"]),
             self.read_payout_totals(member, report)["rows"],
         )
-        assert_rpc_security(self, "public.payout_report_totals(uuid,boolean,integer,bigint)")
-        for identifier, grouped, limit, offset in (
-            (None, True, 1, 0),
-            (report, None, 1, 0),
-            (report, True, 0, 0),
-            (report, True, 1, -1),
-        ):
+        assert_rpc_security(self, "public.payout_report_totals(uuid,integer,bigint)")
+        for identifier, limit, offset in ((None, 1, 0), (report, 0, 0), (report, 1, -1)):
             with self.assertRaises(psycopg.errors.InvalidParameterValue):
                 self.as_user(
                     member,
-                    "select public.payout_report_totals(%s,%s,%s,%s)",
-                    (identifier, grouped, limit, offset),
+                    "select public.payout_report_totals(%s,%s,%s)",
+                    (identifier, limit, offset),
                 )
         with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.connection.transaction():
             self.connection.execute("set local role anon")

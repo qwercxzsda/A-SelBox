@@ -239,7 +239,7 @@ async function setupDesignWorkspace(page, role) {
   fixture.liveRows = [
     {
       ...liveRow("DESIGN", 1, WORKSPACE_COMPANY),
-      component_type: "TAX_WITHHELD",
+      amount_type: "TAX_WITHHELD",
     },
   ];
   fixture.financesRows = [financesRow(1)];

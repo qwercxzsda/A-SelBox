@@ -10,8 +10,7 @@ from ..amazon.credentials import close_quietly, load_lwa_credentials
 from ..amazon.datetimes import as_utc
 from ..amazon.finances.client import FinancesHttpClient
 from ..amazon.finances.marketplaces import fetch_financial_marketplace_ids
-from ..amazon.marketplaces import get_credential_scope
-from ..amazon.scopes import DEFAULT_AMAZON_SCOPE
+from ..amazon.marketplaces import DEFAULT_AMAZON_SCOPE, get_credential_scope
 from ..finances.acquisition import DEFAULT_MAX_FINANCES_PAGES, download_finances_acquisition
 from ..finances.manifests import write_finances_manifest
 from ..finances.marketplaces import coverage_marketplaces

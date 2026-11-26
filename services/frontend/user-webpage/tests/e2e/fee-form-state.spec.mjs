@@ -42,7 +42,7 @@ test("changing company retains a ready rate preview and both edits survive reloa
     {
       sku: "S1",
       company_id: OTHER_COMPANY,
-      expected_current_version_id: version(11),
+      expected_version_id: version(11),
       periods: [period("5", "2026-09-01", "2026-09-02"), period("6.123456", "2026-09-02")],
     },
   ]);
@@ -67,7 +67,7 @@ test("loading latest settings replaces every live field and checkpoints the new 
   const latestPeriods = [period("8", "2026-09-01", "2026-09-03"), period("9", "2026-09-03")];
   fixture.skuConfigurationItems[0] = item("S1", {
     company_id: OTHER_COMPANY,
-    terms_version_id: version(21),
+    assignment_version_id: version(21),
     periods: latestPeriods,
   });
   await page.getByRole("button", { name: "Refresh saved settings", exact: true }).click();
@@ -99,7 +99,7 @@ test("loading latest settings replaces every live field and checkpoints the new 
     {
       sku: "S1",
       company_id: OTHER_COMPANY,
-      expected_current_version_id: version(21),
+      expected_version_id: version(21),
       periods: [latestPeriods[0], period("9.25", "2026-09-03")],
     },
   ]);

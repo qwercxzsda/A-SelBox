@@ -1,10 +1,10 @@
 import { Stack, Text } from "@mantine/core";
-import type { Company } from "./api";
-import { DeleteCompanyControl } from "./DeleteCompanyControl";
-import { SkuTransactionLink } from "./SkuTransactionLink";
-import { DetailSection } from "./DetailSection";
-import { AdditionalDetails } from "./AdditionalDetails";
-import { formatRecordDate } from "./date-display";
+import type { Company } from "./api/types.ts";
+import { DeleteCompanyControl } from "./DeleteCompanyControl.tsx";
+import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
+import { DetailSection } from "./DetailSection.tsx";
+import { AdditionalDetails } from "./AdditionalDetails.tsx";
+import { formatRecordDate } from "./date-display.ts";
 
 export function CompanyDetails({
   company,

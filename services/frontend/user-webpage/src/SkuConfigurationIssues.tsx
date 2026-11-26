@@ -1,8 +1,8 @@
 import { Alert, Stack, Text } from "@mantine/core";
-import { AlertTable } from "./AlertTable";
-import type { SkuConfigurationRequirement } from "./api/sku-configuration-types";
-import type { SkuFormIssue } from "./sku-configuration-form";
-import { FEE_PERIOD_FROM, FEE_PERIOD_UNTIL } from "./fee-period-labels";
+import { AlertTable } from "./AlertTable.tsx";
+import type { SkuConfigurationRequirement } from "./api/sku-configuration-types.ts";
+import type { SkuFormIssue } from "./sku-configuration-form.ts";
+import { FEE_PERIOD_FROM, FEE_PERIOD_UNTIL } from "./fee-period-labels.ts";
 
 function byMarketplaceAndDate(
   left: SkuConfigurationRequirement,

@@ -9,12 +9,13 @@ from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
 
 class PayoutRefreshQueueTests(SourceModelFixture):
-    def queue_state(self, company: str) -> tuple[int, int, int, bool]:
+    def queue_state(self, company: str) -> tuple[bool, int, bool]:
+        """Whether June is pending, its failure count and whether its next attempt is ahead."""
         return cast(
-            tuple[int, int, int, bool],
+            tuple[bool, int, bool],
             require_row(
                 self.connection.execute(
-                    "select requested_revision,completed_revision,failure_count,"
+                    "select pending,failure_count,"
                     "next_attempt_at > clock_timestamp() from private.payout_report_refresh_state "
                     "where company_id=%s and month='2026-06-01'",
                     (company,),
@@ -22,21 +23,15 @@ class PayoutRefreshQueueTests(SourceModelFixture):
             ),
         )
 
-    def test_success_acknowledges_the_requested_revision_and_keeps_future_work_pending(
-        self,
-    ) -> None:
+    def test_success_completes_the_request_and_keeps_future_work_pending(self) -> None:
         inputs = prepare_payout(self)
-        before = self.queue_state(inputs.company)
-        self.assertGreater(before[0], before[1])
+        self.assertIs(self.queue_state(inputs.company)[0], True)
         self.assertEqual(refresh_payout_reports(self), (1, 1, 0, 0))
-        after = self.queue_state(inputs.company)
-        self.assertEqual(after[:2], (before[0], before[0]))
-        self.assertEqual(after[2], 0)
+        self.assertEqual(self.queue_state(inputs.company)[:2], (False, 0))
         self.assertEqual(
             self.connection.execute(
                 "select count(*) from private.payout_report_refresh_state "
-                "where company_id=%s and month='2026-07-01' "
-                "and requested_revision>completed_revision",
+                "where company_id=%s and month='2026-07-01' and pending",
                 (inputs.company,),
             ).fetchone(),
             (1,),
@@ -47,9 +42,7 @@ class PayoutRefreshQueueTests(SourceModelFixture):
         inputs = prepare_payout(self)
         self.fee(inputs.sku_identity, [])
         self.assertEqual(refresh_payout_reports(self), (1, 0, 0, 1))
-        failed = self.queue_state(inputs.company)
-        self.assertGreater(failed[0], failed[1])
-        self.assertEqual(failed[2:], (1, True))
+        self.assertEqual(self.queue_state(inputs.company), (True, 1, True))
         self.assertEqual(refresh_payout_reports(self), (0, 0, 0, 0))
         self.connection.execute(
             "update private.payout_report_refresh_state set next_attempt_at='-infinity' "
@@ -57,7 +50,7 @@ class PayoutRefreshQueueTests(SourceModelFixture):
             (inputs.company,),
         )
         self.assertEqual(refresh_payout_reports(self), (1, 0, 0, 1))
-        self.assertEqual(self.queue_state(inputs.company)[2:], (2, True))
+        self.assertEqual(self.queue_state(inputs.company), (True, 2, True))
         self.assertEqual(
             self.connection.execute(
                 "select next_attempt_at-last_attempt_at between interval '9 minutes 59 seconds' "
@@ -68,11 +61,9 @@ class PayoutRefreshQueueTests(SourceModelFixture):
             (True,),
         )
         self.fee(inputs.sku_identity, [("2026-01-01", None, "7")])
-        requested = self.queue_state(inputs.company)
-        self.assertGreater(requested[0], failed[0])
-        self.assertEqual(requested[2:], (0, False))
+        self.assertEqual(self.queue_state(inputs.company), (True, 0, False))
         self.assertEqual(refresh_payout_reports(self), (1, 1, 0, 0))
-        self.assertEqual(self.queue_state(inputs.company)[0], self.queue_state(inputs.company)[1])
+        self.assertIs(self.queue_state(inputs.company)[0], False)
 
     def test_repeated_failures_cap_backoff_at_six_hours(self) -> None:
         inputs = prepare_payout(self)
@@ -103,20 +94,20 @@ class PayoutRefreshQueueTests(SourceModelFixture):
         self.assertEqual(refresh_payout_reports(self), (1, 1, 0, 0))
         self.assertEqual(
             self.connection.execute(
-                "select start_date from public.company_payout_reports where company_id=%s",
+                "select month from public.company_payout_reports where company_id=%s",
                 (inputs.company,),
             ).fetchall(),
             [(date(2026, 7, 1),)],
         )
-        self.assertEqual(self.queue_state(inputs.company)[2:], (1, True))
+        self.assertEqual(self.queue_state(inputs.company), (True, 1, True))
 
     def test_idle_worker_skips_thousands_of_clean_company_months(self) -> None:
         inputs = prepare_payout(self)
         refresh_payout_reports(self)
         self.connection.execute(
             "insert into private.payout_report_refresh_state "
-            "(company_id,month,requested_revision,completed_revision) "
-            "select %s,m::date,1,1 from generate_series(date '1800-01-01',date '2026-05-01',"
+            "(company_id,month,pending) "
+            "select %s,m::date,false from generate_series(date '1800-01-01',date '2026-05-01',"
             "interval '1 month') m on conflict do nothing",
             (inputs.company,),
         )
@@ -130,7 +121,7 @@ class PayoutRefreshQueueTests(SourceModelFixture):
         self.assertEqual(refresh_payout_reports(self), (0, 0, 0, 0))
         self.assertEqual(self.connection.execute(counters).fetchone(), before)
         self.connection.execute(
-            "update private.payout_report_refresh_state set requested_revision=2 "
+            "update private.payout_report_refresh_state set pending=true "
             "where company_id=%s and month='2000-01-01'",
             (inputs.company,),
         )
@@ -145,7 +136,7 @@ class PayoutRefreshQueueTests(SourceModelFixture):
         self.fee(inputs.sku_identity, [("2026-01-01", None, "8")])
         self.fee(inputs.sku_identity, [("2026-01-01", None, "9")])
         self.assertEqual(refresh_payout_reports(self), (1, 1, 0, 0))
-        self.assertEqual(self.queue_state(inputs.company)[0], self.queue_state(inputs.company)[1])
+        self.assertIs(self.queue_state(inputs.company)[0], False)
         self.assertEqual(
             self.connection.execute(
                 "select count(*) from public.company_payout_reports"

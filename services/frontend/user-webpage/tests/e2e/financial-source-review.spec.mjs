@@ -18,11 +18,10 @@ const raw = (dataset, args = {}) =>
     fee_base: "4.100000001",
     currency: "USD",
     posted_date: "2026-07-15",
-    activity_date: "2026-07-15",
     route: "STORAGE",
-    component_type: "STORAGE_FEES",
-    native_transaction_id: native,
-    activity_eligible: "true",
+    amount_type: "STORAGE_FEES",
+    transaction_id: native,
+    is_activity: "true",
     ...args,
   });
 async function sourceRoutes(page, records = []) {
@@ -34,13 +33,15 @@ async function sourceRoutes(page, records = []) {
           id: args.p_row_id,
           version_id: args.p_version_id,
         })
-      : [
-          raw("finances", { is_current: "true" }),
-          raw("finances", {
-            id: "0198b50b-701a-7000-8000-000000000043",
-            is_current: "false",
-          }),
-        ];
+      : {
+          rows: [
+            raw("finances", { is_current: "true" }),
+            raw("finances", {
+              id: "0198b50b-701a-7000-8000-000000000043",
+              is_current: "false",
+            }),
+          ],
+        };
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -65,9 +66,11 @@ test("Finances provides an independent exact Amazon ID lookup with current and r
   await expect
     .poll(() => mainRequest()?.args)
     .toMatchObject({
-      p_marketplaces: ["Amazon.co.jp"],
-      p_search_skus: [],
-      p_search_types: [],
+      p_filter: {
+        marketplaces: ["Amazon.co.jp"],
+        search_skus: [],
+        search_amount_types: [],
+      },
     });
   const mainScope = mainRequest().args;
   await page.getByRole("button", { name: "Raw data help", exact: true }).click();
@@ -100,7 +103,7 @@ test("Finances provides an independent exact Amazon ID lookup with current and r
   await expect(table.locator("tbody tr")).toHaveCount(2);
   await expect(table).toContainText("Current");
   await expect(table).toContainText("Retained");
-  expect(requests[0].args).toEqual({ p_native_transaction_id: native, p_limit: 26, p_offset: 0 });
+  expect(requests[0].args).toEqual({ p_transaction_id: native, p_limit: 26, p_offset: 0 });
   expect(mainRequest().args).toEqual(mainScope);
   await captureResponsiveReview(page, testInfo, "transaction-id-drawer");
   await table.locator("tbody tr.inspectable-row").last().click();

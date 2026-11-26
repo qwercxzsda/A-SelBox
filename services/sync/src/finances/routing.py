@@ -1,14 +1,12 @@
 """Derive lookup keys solely from the transaction and its individual item."""
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
-from ..amazon.product_codes import validate_product
+from ..amazon.product_codes import CUSTOMER_ORDER_ID, INBOUND_SHIPMENT_ID, validate_product
 from ..reference.periods import shift_months
-from ..transaction_types.finances import FinancesType
 from .values import array, object_value, text, timestamp
 
 
@@ -16,9 +14,9 @@ from .values import array, object_value, text, timestamp
 class Route:
     name: str
     reference_id: str | None = None
-    reference_month: date | None = None
-    ledger_start: date | None = None
-    ledger_end: date | None = None
+    covered_month: date | None = None
+    ledger_first_month: date | None = None
+    ledger_last_month: date | None = None
 
 
 def context(item: Mapping[str, object], kind: str) -> Mapping[str, object]:
@@ -45,19 +43,20 @@ def _unique(candidates: set[str]) -> str | None:
 
 
 def _shipment_id(links: Mapping[str, str], item: Mapping[str, object]) -> str | None:
-    pattern = re.compile(r"FBA[A-Z0-9]{6,12}")
     candidates = {
         value
         for key in ("ORDER_ID", "SHIPMENT_ID")
-        if (value := links.get(key)) and pattern.fullmatch(value)
+        if (value := links.get(key)) and INBOUND_SHIPMENT_ID.fullmatch(value)
     }
     for value in _item_ids(item, "TRANSACTION_ID"):
-        candidates.update(part for part in value.split(":")[1:] if pattern.fullmatch(part))
+        candidates.update(
+            part for part in value.split(":")[1:] if INBOUND_SHIPMENT_ID.fullmatch(part)
+        )
     return _unique(candidates)
 
 
 def charge_route(
-    definition: FinancesType,
+    route: str,
     item: Mapping[str, object],
     links: Mapping[str, str],
     *,
@@ -68,22 +67,22 @@ def charge_route(
     posted: date,
     zone: ZoneInfo,
 ) -> Route:
-    route = definition.route
+    """Name the lookup of one charge; ``route`` is the default of its Finances type."""
     month = posted.replace(day=1)
     if liquidation:
         if sku is None or asin is not None:
             raise ValueError("Liquidation requires an FNSKU in the item SKU field.")
         validate_product(fnsku=sku)
-        return Route("FNSKU", ledger_start=shift_months(month, -6), ledger_end=month)
+        return Route("FNSKU", ledger_first_month=shift_months(month, -6), ledger_last_month=month)
     validate_product(sku=sku, asin=asin)
-    if definition.route == "SKU":
+    if route == "SKU":
         if sku is None:
-            raise ValueError("Allocated Finances component lacks a source SKU.")
-        return Route("SKU")
+            raise ValueError("Allocated Finances amount lacks a source SKU.")
+        return Route(route)
     if sku is not None:
         raise ValueError("Unexpected SKU on an account or reference charge.")
-    if definition.route == "SELBOX":
-        return Route("SELBOX")
+    if route == "SELBOX":
+        return Route(route)
     if route == "ASIN":
         if asin is None:
             raise ValueError("Returns processing fee requires a product ASIN.")
@@ -92,9 +91,9 @@ def charge_route(
         if end < begin:
             raise ValueError("Reversed returns fee period.")
         return Route(
-            "ASIN",
-            ledger_start=begin.astimezone(zone).date().replace(day=1),
-            ledger_end=end.astimezone(zone).date().replace(day=1),
+            route,
+            ledger_first_month=begin.astimezone(zone).date().replace(day=1),
+            ledger_last_month=end.astimezone(zone).date().replace(day=1),
         )
     order = links.get("ORDER_ID")
     if route == "PROMOTION":
@@ -105,22 +104,22 @@ def charge_route(
             return Route(route, deal)
         return Route(route, order)
     if route == "SHIPMENT":
-        return Route("SHIPMENT", _shipment_id(links, item))
+        return Route(route, _shipment_id(links, item))
     if route == "REMOVAL_ORDER":
-        customer = order and re.fullmatch(r"[0-9]{3}-[0-9]{7}-[0-9]{7}", order)
-        return Route("CUSTOMER_ORDER" if customer else "REMOVAL_ORDER", order)
+        customer = order and CUSTOMER_ORDER_ID.fullmatch(order)
+        return Route("CUSTOMER_ORDER" if customer else route, order)
     if route == "AD_INVOICE":
-        return Route("AD_INVOICE", _unique(_item_ids(item, "INVOICE_ID")))
+        return Route(route, _unique(_item_ids(item, "INVOICE_ID")))
     if route == "STORAGE" and posted.day <= 10:
-        return Route("STORAGE", reference_month=(month - timedelta(days=1)).replace(day=1))
+        return Route(route, covered_month=(month - timedelta(days=1)).replace(day=1))
     if route == "AGED_STORAGE" and posted.day >= 11:
-        return Route("AGED_STORAGE", reference_month=month)
+        return Route(route, covered_month=month)
     raise ValueError("Unrecognized fee route or storage posting date.")
 
 
-def amount_part(component_type: str, path: tuple[str, ...]) -> str:
+def amount_part(amount_type: str, path: tuple[str, ...]) -> str:
     if path and path[-1] == "Promo":
         return "PROMO"
-    if (path and ("Tax" in (path[0], path[-1]))) or component_type == "TAX_RECLASSIFICATION":
+    if (path and ("Tax" in (path[0], path[-1]))) or amount_type == "TAX_RECLASSIFICATION":
         return "TAX"
     return "BASE"

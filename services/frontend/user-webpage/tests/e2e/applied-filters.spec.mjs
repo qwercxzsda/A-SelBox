@@ -58,8 +58,7 @@ for (const width of [1440, 390]) {
       company_id: "company-member-a",
       marketplace_name: index === 1 ? "Amazon.com" : "Amazon.de",
       currency: "USD",
-      start_date: start,
-      end_date: `${start.slice(0, 8)}28`,
+      month: start,
       created_at: "2026-09-27T00:00:00Z",
       source_amount: "100",
       fee_amount: "-5",
@@ -100,7 +99,7 @@ test("clearing payout column filters stays cleared after F5", async ({ page }) =
   await selectColumnOptions(page, "Company", [COMPANY_NAME]);
   await applyReportMonth(page, "2026-06");
   await expect(appliedFilters(page)).toContainText("2 filters applied");
-  await expect.poll(() => fixture.requests.at(-1).params.get("start_date")).toBe("gte.2026-06-01");
+  await expect.poll(() => fixture.requests.at(-1).params.get("month")).toBe("gte.2026-06-01");
 
   await appliedFilters(page).getByRole("button", { name: "Clear filters", exact: true }).click();
   for (let pass = 0; pass < 2; pass += 1) {
@@ -114,7 +113,7 @@ test("clearing payout column filters stays cleared after F5", async ({ page }) =
     .poll(() => fixture.requests.at(-1).endpoint)
     .toBe("/rest/v1/latest_company_payout_reports");
   await expect.poll(() => fixture.requests.at(-1).params.get("company_id")).toBeNull();
-  await expect.poll(() => fixture.requests.at(-1).params.get("start_date")).toBeNull();
+  await expect.poll(() => fixture.requests.at(-1).params.get("month")).toBeNull();
 });
 
 for (const [role, width] of [
@@ -186,10 +185,10 @@ for (const [role, width] of [
     await page.reload();
     await expect(appliedFilters(page).getByRole("button", { name: /^SKU: / })).toHaveCount(0);
     await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Amazon");
-    await expect.poll(() => fixture.requests.at(-1).args.p_skus).toEqual([]);
-    expect(fixture.requests.at(-1).args.p_marketplaces).toEqual(["Amazon.com"]);
-    expect(fixture.requests.at(-1).args.p_company_ids).toEqual(
-      role === "administrator" ? [COMPANY] : [],
+    await expect.poll(() => fixture.requests.at(-1).args.p_filter.skus).toBeUndefined();
+    expect(fixture.requests.at(-1).args.p_filter.marketplaces).toEqual(["Amazon.com"]);
+    expect(fixture.requests.at(-1).args.p_filter.company_ids).toEqual(
+      role === "administrator" ? [COMPANY] : undefined,
     );
     await expect(
       appliedFilters(page).getByRole("button", {

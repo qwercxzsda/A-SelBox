@@ -35,6 +35,13 @@ class ArchiveStorageTests(unittest.TestCase):
         self.assertNotEqual(manifest.document_sha256, manifest.archive_sha256)
         self.assertEqual(manifest.source_compression, "GZIP")
 
+    def test_manifest_accepts_only_lowercase_sha256_digests(self) -> None:
+        manifest = archive_document(MemoryArchiveStorage(), b"source", source_compression=None)
+        for name in ("document_sha256", "archive_sha256"):
+            for value in ("A" * 64, "a" * 63, None):
+                with self.subTest(name=name, value=value), self.assertRaisesRegex(ValueError, name):
+                    replace(manifest, **{name: value})
+
     def test_corruption_and_false_document_evidence_fail_offline(self) -> None:
         storage = MemoryArchiveStorage()
         manifest = archive_document(storage, b"source", source_compression=None)

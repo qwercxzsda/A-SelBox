@@ -5,16 +5,15 @@ import {
   type AssignmentKind,
   type AssignmentWarning,
 } from "./api/assignment-types.ts";
-import { isMarketplace } from "./api/marketplaces.ts";
-import { isJsonObject, isUuid } from "./api/validation.ts";
+import { isMarketplace, isJsonObject, isUuid } from "./api/validation.ts";
 import { matchesSelection, searchLocalList } from "./local-list.ts";
-import type { StatusTone } from "./StatusBadge";
+import type { StatusTone } from "./StatusBadge.tsx";
 import { PAGE_SIZES } from "./view-model.ts";
 import { savedPageIndex, savedPageSize, savedText } from "./saved-values.ts";
 import { nullableValues, writeListPosition } from "./workspace-list-location.ts";
 
 export const ASSIGNMENT_STATUSES = ["needs-setup", "products-disagree", "saved"] as const;
-export type AssignmentStatus = (typeof ASSIGNMENT_STATUSES)[number];
+type AssignmentStatus = (typeof ASSIGNMENT_STATUSES)[number];
 
 export const ASSIGNMENT_STATUS_LABELS: Record<AssignmentStatus, string> = {
   "needs-setup": "Needs setup",
@@ -137,7 +136,7 @@ export function marketplaceSummary(names: readonly string[]): string | null {
 
 /** The drawer context leads with the ID: "ship-300 · Shipment · Amazon.co.jp". */
 export function assignmentContext(row: Assignment): string {
-  return [row.nativeKey, ASSIGNMENT_KIND_LABELS[row.kind], marketplaceSummary(row.marketplaceNames)]
+  return [row.nativeId, ASSIGNMENT_KIND_LABELS[row.kind], marketplaceSummary(row.marketplaceNames)]
     .filter(Boolean)
     .join(" · ");
 }
@@ -151,7 +150,7 @@ export function filterAssignments(
   return searchLocalList(
     items,
     state.search,
-    (row) => row.nativeKey,
+    (row) => row.nativeId,
     companies ? { id: (row) => row.companyId, names: companies } : undefined,
   ).filter(
     (row) =>
@@ -174,7 +173,7 @@ export function newEditorDraft(row: Assignment): AssignmentEditorDraft {
 
 /** The first ID without a company, in list order. */
 export function nextUnassigned(items: readonly Assignment[]): Assignment | null {
-  return searchLocalList(items, "", (row) => row.nativeKey).find((row) => !row.companyId) ?? null;
+  return searchLocalList(items, "", (row) => row.nativeId).find((row) => !row.companyId) ?? null;
 }
 
 /** Read-only list state for a shareable URL; the unsaved editor never enters it. */

@@ -20,7 +20,7 @@ test("Add SKU suggests literal case-insensitive prefixes and opens existing draf
     "administrator",
     ["S1", "ABC-one", "abc-Two", "xABC-middle", "[literal]-sku", " literal SKU "].map(
       (sku, index) =>
-        item(sku, { sku_id: version(index + 1), terms_version_id: version(index + 11) }),
+        item(sku, { key_id: version(index + 1), assignment_version_id: version(index + 11) }),
     ),
   );
   await stageRate(page, "6.123456");

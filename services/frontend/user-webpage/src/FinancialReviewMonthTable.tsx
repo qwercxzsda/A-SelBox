@@ -1,11 +1,11 @@
 import { Table } from "@mantine/core";
-import { formatRecordMonth } from "./date-display";
-import { formatExactAmount } from "./decimal";
-import { EmptyState } from "./EmptyState";
-import type { ReviewAmount, ReviewTotalKey, ReviewYear } from "./financial-review-model";
-import { inspectableRowProps } from "./inspectable-row";
-import { RecordTable, type RecordColumn } from "./RecordTable";
-import { StackedValue } from "./StackedValue";
+import { formatRecordMonth } from "./date-display.ts";
+import { formatExactAmount } from "./decimal.ts";
+import { EmptyState } from "./EmptyState.tsx";
+import type { ReviewAmount, ReviewTotalKey, ReviewYear } from "./financial-review-model.ts";
+import { inspectableRowProps } from "./inspectable-row.ts";
+import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
+import { StackedValue } from "./StackedValue.tsx";
 
 const AMOUNT_COLUMNS: readonly (readonly [ReviewTotalKey, string])[] = [
   ["finances", "Finances"],

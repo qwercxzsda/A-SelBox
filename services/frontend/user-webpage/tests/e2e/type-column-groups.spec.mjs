@@ -71,15 +71,15 @@ for (const width of [1440, 390]) {
       ...liveRow("GROUP", index + 1),
       outcome: category === "SELBOX" ? "SELBOX" : "COMPANY",
       source: category === "STORAGE" ? "STORAGE" : "FINANCES",
-      component_type: type,
-      activity_date: category === "STORAGE" ? "2026-10-30" : "2026-10-31",
-      activity_at:
+      amount_type: type,
+      posted_date: category === "STORAGE" ? "2026-10-30" : "2026-10-31",
+      posted_at:
         category === "STORAGE" ? "2026-10-31T06:59:59.999999Z" : "2026-10-31T12:00:00.000000Z",
     }));
     fixture.assignments = skuAssignments(fixture.liveRows.map(({ sku }) => sku));
     fixture.aggregateRows = [
       summaryBucket("2026-11-01", "0"),
-      { ...summaryBucket("2026-10-31", "20"), component_type: "PRODUCT_SALES" },
+      { ...summaryBucket("2026-10-31", "20"), amount_type: "PRODUCT_SALES" },
     ];
     fixture.breakdownRows = TYPES.filter(([, , , category]) => category !== "SELBOX").map(
       ([type]) => typeBucket(type, "20"),
@@ -89,7 +89,7 @@ for (const width of [1440, 390]) {
     await expect(table.locator("tbody tr")).toHaveCount(TYPES.length, { timeout: 15_000 });
     for (const [index, [type, label, group]] of TYPES.entries()) {
       const value = rowWithSku(page, `GROUP-${String(index + 1).padStart(3, "0")}`).locator(
-        '[data-column="component_type"] .transaction-type',
+        '[data-column="amount_type"] .transaction-type',
       );
       await expect(value.locator(".transaction-type-label")).toHaveText(label);
       await expect(value.locator(".transaction-type-group")).toHaveText(group);
@@ -105,7 +105,7 @@ for (const width of [1440, 390]) {
     expect(
       await page.locator("html").evaluate((element) => element.scrollWidth),
     ).toBeLessThanOrEqual(width);
-    await table.locator('[data-column="component_type"]').last().scrollIntoViewIfNeeded();
+    await table.locator('[data-column="amount_type"]').last().scrollIntoViewIfNeeded();
     await page.screenshot({
       path: testInfo.outputPath(`type-groups-${width}.png`),
       animations: "disabled",
@@ -122,8 +122,8 @@ for (const width of [1440, 390]) {
     await menu.getByRole("button", { name: "Done", exact: true }).click();
     await expect(table.locator("tbody tr")).toHaveCount(1);
     await expect(rowWithSku(page, "GROUP-001")).toBeVisible();
-    expect(fixture.requests.at(-1).args.p_types).toContain("PRODUCT_SALES");
-    expect(fixture.requests.at(-1).args.p_types).not.toContain("Sales & refunds");
+    expect(fixture.requests.at(-1).args.p_filter.amount_types).toContain("PRODUCT_SALES");
+    expect(fixture.requests.at(-1).args.p_filter.amount_types).not.toContain("Sales & refunds");
 
     await page
       .getByRole("button", { name: /^View Last month for Amazon.com in USD by type:/ })

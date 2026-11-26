@@ -1,8 +1,8 @@
 import { Button, Group, Text, VisuallyHidden } from "@mantine/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { AmountTrendAxis } from "./AmountTrendAxis";
-import { AmountTrendPlot, type AmountTrendPoint } from "./AmountTrendPlot";
-import type { projectTransactionTrend } from "./transaction-trend-chart";
+import { AmountTrendAxis } from "./AmountTrendAxis.tsx";
+import { AmountTrendPlot, type AmountTrendPoint } from "./AmountTrendPlot.tsx";
+import type { projectTransactionTrend } from "./transaction-trend-chart.ts";
 
 export interface TrendRevealRequest {
   id: string;
@@ -37,7 +37,6 @@ export function TransactionTrendViewport({
   onInspect,
   onNavigate,
   onSelect,
-  onSelectSegment,
 }: {
   chart: NonNullable<ReturnType<typeof projectTransactionTrend>>;
   points: AmountTrendPoint[];
@@ -48,8 +47,7 @@ export function TransactionTrendViewport({
   revealRequest: TrendRevealRequest | null;
   onInspect: (id: string) => void;
   onNavigate: (id: string) => void;
-  onSelect: (id: string) => void;
-  onSelectSegment: (id: string, groupId: string) => void;
+  onSelect: (id: string, groupId?: string) => void;
 }) {
   const target = useRef<HTMLDivElement>(null);
   const scrollId = useId();
@@ -181,21 +179,13 @@ export function TransactionTrendViewport({
             style={{ "--trend-min-width": `${String(points.length * 14 + 56)}px` } as CSSProperties}
           >
             <AmountTrendPlot
-              {...{
-                points: labeledPoints,
-                currency,
-                inspectedId,
-                onInspect,
-                onNavigate,
-                onSelect,
-                onSelectSegment,
-              }}
+              {...{ points: labeledPoints, currency, inspectedId, onInspect, onNavigate, onSelect }}
+              onSelectSegment={onSelect}
               series={chart.groups}
               lines={chart.lines}
               zero={chart.zero}
               ticks={chart.ticks}
               showAxis={false}
-              keyboardNavigation
             />
           </div>
         </div>

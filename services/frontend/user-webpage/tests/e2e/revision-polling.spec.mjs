@@ -102,11 +102,7 @@ test("unchanged periodic revisions perform one small request and retain every fi
   await page.clock.fastForward(60_000);
   await finishPoll(page, fixture, initial);
   expect(completedPolls(fixture)).toHaveLength(initial + 1);
-  expect(fixture.revisionRequests.at(-1).sources.sort()).toEqual([
-    "fees",
-    "finances",
-    "references",
-  ]);
+  expect(fixture.revisionRequests.at(-1).areas.sort()).toEqual(["fees", "finances", "references"]);
   expect(financialRequests(fixture)).toEqual(financial);
   expect(fixture.identityRequests).toHaveLength(identity);
   expect(fixture.authRequests).toBe(1);
@@ -186,7 +182,7 @@ for (const [source, tab, other] of [["finances", "Finances", "references"]]) {
     pollCount = completedPolls(fixture).length;
     fixture.revisions.fees = "1";
     fixture.aggregateRows[1] = summaryBucket("2026-09-01", "30", {
-      serviceFee: "3",
+      feeAmount: "3",
       companyAmount: "27",
     });
     await page.clock.fastForward(60_000);

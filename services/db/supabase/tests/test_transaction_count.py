@@ -1,55 +1,19 @@
 """The count-only RPC preserves exact filtered membership and caller visibility."""
 
 from itertools import combinations
-from typing import LiteralString, cast
+from typing import cast
 
 import psycopg
-from psycopg import sql
 
-from services.db.supabase.tests import test_transaction_page as page_fixture
 from services.db.supabase.tests.rpc_support import assert_rpc_contract
-from services.db.supabase.tests.search_fixtures import LIVE_SEARCH_FIELDS
-from services.db.supabase.tests.source_fixtures import SourceModelFixture
-
-_ARRAY_FILTERS = ("p_company_ids", "p_skus", "p_marketplaces", "p_sources", "p_types")
-_PARAMETER_TYPES = {
-    "p_date_from": "date",
-    "p_date_to": "date",
-    **{name: "uuid[]" if name == "p_company_ids" else "text[]" for name in _ARRAY_FILTERS},
-    "p_fee_applicable": "boolean",
-    **dict.fromkeys(LIVE_SEARCH_FIELDS, "text[]"),
-    "p_currency": "text",
-}
+from services.db.supabase.tests.transaction_fixtures import (
+    COUNT_PARAMETER_TYPES,
+    TRANSACTION_ARRAY_FILTERS,
+    TransactionPageFixture,
+)
 
 
-class TransactionCountTests(SourceModelFixture):
-    assign = page_fixture.TransactionPageTests.assign
-    financial_fixture = page_fixture.TransactionPageTests.financial_fixture
-    expected_page = page_fixture.TransactionPageTests.expected
-    page = page_fixture.TransactionPageTests.page
-
-    def count(self, user: str, **options: object) -> str:
-        arguments = sql.SQL(", ").join(
-            sql.SQL("{} => %s::{}").format(
-                sql.Identifier(name), sql.SQL(cast(LiteralString, _PARAMETER_TYPES[name]))
-            )
-            for name in options
-        )
-        query = sql.SQL("select public.transaction_count({})").format(arguments)
-        result = self.as_user(
-            user, cast(LiteralString, query.as_string(self.connection)), tuple(options.values())
-        )
-        count = result[0][0]
-        self.assertIsInstance(count, str)
-        self.assertTrue(cast(str, count).isdecimal())
-        return cast(str, count)
-
-    def assert_matches_view(self, user: str, **options: object) -> str:
-        actual = self.count(user, **options)
-        expected = self.expected_page(user, p_include_count=True, **options)["total_count"]
-        self.assertEqual(actual, expected)
-        return actual
-
+class TransactionCountTests(TransactionPageFixture):
     def test_roles_zero_visibility_and_missing_fee_rows_are_counted_exactly(self) -> None:
         company_a, company_b = self.financial_fixture()
         for user, expected in (
@@ -59,19 +23,19 @@ class TransactionCountTests(SourceModelFixture):
             (self.auth_user(), "0"),
         ):
             with self.subTest(user=user):
-                self.assertEqual(self.assert_matches_view(user), expected)
+                self.assertEqual(self.assert_count_matches_view(user), expected)
 
     def test_all_filter_combinations_match_the_complete_live_view(self) -> None:
         company_a, _ = self.financial_fixture()
         filters: dict[str, object] = {
-            "p_date_from": "2026-06-15",
-            "p_date_to": "2026-06-16",
-            "p_company_ids": [company_a],
-            "p_skus": ["SKU"],
-            "p_marketplaces": ["Amazon.com"],
-            "p_sources": ["AD_INVOICE"],
-            "p_types": ["FbaStorageFee"],
-            "p_fee_applicable": False,
+            "date_from": "2026-06-15",
+            "date_to": "2026-06-16",
+            "company_ids": [company_a],
+            "skus": ["SKU"],
+            "marketplaces": ["Amazon.com"],
+            "sources": ["AD_INVOICE"],
+            "amount_types": ["FbaStorageFee"],
+            "fee_applicable": False,
         }
         users = (self.administrator(), self.member(company_a))
         for size in range(len(filters) + 1):
@@ -79,7 +43,7 @@ class TransactionCountTests(SourceModelFixture):
                 options = {name: filters[name] for name in names}
                 for user in users:
                     with self.subTest(user=user, filters=names):
-                        self.assert_matches_view(user, **options)
+                        self.assert_count_matches_view(user, **options)
 
     def test_fee_applicability_counts_match_pages_and_partition_visible_facts(self) -> None:
         company_a, company_b = self.financial_fixture()
@@ -91,9 +55,7 @@ class TransactionCountTests(SourceModelFixture):
         ):
             counts: list[int] = []
             for applicable in (True, False, None):
-                count = self.assert_matches_view(user, p_fee_applicable=applicable)
-                page = self.page(user, p_fee_applicable=applicable, p_include_count=True)
-                self.assertEqual(page["total_count"], count)
+                count = self.assert_count_matches_view(user, fee_applicable=applicable)
                 counts.append(int(count))
             self.assertEqual(counts[0] + counts[1], counts[2])
 
@@ -103,28 +65,31 @@ class TransactionCountTests(SourceModelFixture):
         empty_selections: tuple[object, ...] = (None, [])
         for user in (self.administrator(), member):
             for empty in empty_selections:
-                self.assert_matches_view(
-                    user, p_date_from=None, p_date_to=None, **dict.fromkeys(_ARRAY_FILTERS, empty)
+                self.assert_count_matches_view(
+                    user,
+                    date_from=None,
+                    date_to=None,
+                    **dict.fromkeys(TRANSACTION_ARRAY_FILTERS, empty),
                 )
-            self.assert_matches_view(
+            self.assert_count_matches_view(
                 user,
-                p_company_ids=[company_a, company_b, company_a],
-                p_skus=["SKU", "OTHER", "GAP", "SKU"],
-                p_marketplaces=["Amazon.com", "Amazon.co.uk"],
-                p_sources=["AD_INVOICE", "FINANCES"],
-                p_types=["FbaStorageFee", "PRODUCT_SALES", "PRODUCT_REFUNDS"],
+                company_ids=[company_a, company_b, company_a],
+                skus=["SKU", "OTHER", "GAP", "SKU"],
+                marketplaces=["Amazon.com", "Amazon.co.uk"],
+                sources=["AD_INVOICE", "FINANCES"],
+                amount_types=["FbaStorageFee", "PRODUCT_SALES", "PRODUCT_REFUNDS"],
             )
-            self.assertEqual(self.assert_matches_view(user, p_skus=["not present"]), "0")
+            self.assertEqual(self.assert_count_matches_view(user, skus=["not present"]), "0")
             self.assertEqual(
-                self.assert_matches_view(user, p_sources=["FINANCES'); select 1; --"]), "0"
+                self.assert_count_matches_view(user, sources=["FINANCES'); select 1; --"]), "0"
             )
-        self.assertEqual(self.assert_matches_view(member, p_company_ids=[company_b]), "0")
+        self.assertEqual(self.assert_count_matches_view(member, company_ids=[company_b]), "0")
 
     def test_anonymous_execution_is_denied_and_function_keeps_invoker_security(self) -> None:
         with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.connection.transaction():
             self.connection.execute("set local role anon")
             self.connection.execute("select public.transaction_count()")
-        assert_rpc_contract(self, "transaction_count", _PARAMETER_TYPES)
+        assert_rpc_contract(self, "transaction_count", COUNT_PARAMETER_TYPES)
 
     def test_text_marketplace_counts_match_pages_for_all_roles(self) -> None:
         company_a, company_b = self.financial_fixture()
@@ -143,12 +108,9 @@ class TransactionCountTests(SourceModelFixture):
                 ["Amazon.co.uk"],
             ):
                 with self.subTest(selection=selection):
-                    count = self.assert_matches_view(user, p_marketplaces=selection)
-                    page = self.page(
-                        user, p_marketplaces=selection, p_include_count=True, p_limit=1000
-                    )
+                    count = self.assert_count_matches_view(user, marketplaces=selection)
+                    page = self.page(user, marketplaces=selection, p_limit=1000)
                     self.assertEqual(count, "0" if selection == ["Amazon.co.uk"] else total)
-                    self.assertEqual(count, page["total_count"])
                     self.assertEqual(int(count), len(cast(list[object], page["rows"])))
 
     def test_marketplace_filters_match_exact_stored_values_without_aliases(self) -> None:
@@ -171,25 +133,26 @@ class TransactionCountTests(SourceModelFixture):
             ):
                 with self.subTest(selection=selection):
                     expected = (
-                        self.count(user, p_marketplaces=["Amazon.com"])
+                        self.count(user, marketplaces=["Amazon.com"])
                         if "Amazon.com" in selection
                         else "0"
                     )
                     self.assertEqual(
-                        self.assert_matches_view(user, p_marketplaces=selection), expected
+                        self.assert_count_matches_view(user, marketplaces=selection), expected
                     )
                     self.assertEqual(
-                        self.page(user, p_marketplaces=selection)["total_count"], expected
+                        len(cast(list[object], self.page(user, marketplaces=selection)["rows"])),
+                        min(int(expected), 25),
                     )
 
     def test_invalid_date_bounds_are_rejected(self) -> None:
         administrator = self.administrator()
         invalid: tuple[dict[str, object], ...] = (
-            {"p_date_from": "2026-06-17", "p_date_to": "2026-06-16"},
-            {"p_date_from": "-infinity"},
-            {"p_date_from": "infinity"},
-            {"p_date_to": "-infinity"},
-            {"p_date_to": "infinity"},
+            {"date_from": "2026-06-17", "date_to": "2026-06-16"},
+            {"date_from": "-infinity"},
+            {"date_from": "infinity"},
+            {"date_to": "-infinity"},
+            {"date_to": "infinity"},
         )
         for options in invalid:
             with (
@@ -201,12 +164,12 @@ class TransactionCountTests(SourceModelFixture):
     def test_invalid_filter_shapes_are_rejected(self) -> None:
         company, _ = self.owner()
         administrator = self.administrator()
-        for name in _ARRAY_FILTERS:
+        for name in TRANSACTION_ARRAY_FILTERS:
             value = (
                 company
-                if name == "p_company_ids"
+                if name == "company_ids"
                 else "Amazon.com"
-                if name == "p_marketplaces"
+                if name == "marketplaces"
                 else "SKU"
             )
             for values in ([None], [value, None], [[value]]):

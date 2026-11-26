@@ -7,7 +7,7 @@ import { openRawData } from "./raw-data-fixtures.mjs";
 const STORAGE = "Storage & inventory";
 const EPR_TYPES = registry.filter(({ type }) => type === "EPR_FEES").map(({ type }) => type);
 const sorted = (values) => [...values].sort();
-const typesSent = (fixture) => fixture.requests.at(-1)?.args?.p_types ?? [];
+const typesSent = (fixture) => fixture.requests.at(-1)?.args?.p_filter?.amount_types ?? [];
 const search = (menu) => menu.getByLabel("Search type", { exact: true });
 const checkbox = (menu, name) => menu.getByRole("checkbox", { name, exact: true });
 const typeChip = (page) => page.getByRole("button", { name: /^Type: / });

@@ -8,12 +8,12 @@ import {
   UnstyledButton,
   VisuallyHidden,
 } from "@mantine/core";
-import { OptionSearch, type ColumnMenuFilter } from "./ColumnFilters";
+import { OptionSearch, type ColumnMenuFilter } from "./ColumnFilters.tsx";
 import {
   searchTransactionTypeGroups,
   transactionTypeGroups,
   type TransactionTypeGroup,
-} from "./transaction-type-groups";
+} from "./transaction-type-groups.ts";
 import "./TransactionTypeFilter.css";
 
 type TypeFilter = Extract<ColumnMenuFilter, { kind: "selection" }>;

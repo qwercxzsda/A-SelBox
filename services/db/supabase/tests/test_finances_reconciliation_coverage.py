@@ -22,7 +22,7 @@ class FinancesReconciliationCoverageTests(SourceModelFixture):
         return {
             str(row[0])
             for row in self.connection.execute(
-                "select activity_date from private.current_finances_reconciled_days(null,"
+                "select day from private.reconciled_finances_days("
                 "'2026-06-01','2026-06-30','Amazon.com')"
             )
         }
@@ -67,20 +67,12 @@ class FinancesReconciliationCoverageTests(SourceModelFixture):
         self.assertEqual(publish_payout(self, inputs), report)
         self.assertEqual(
             self.connection.execute(
-                "select private.finances_batch_matches_current(%s,'2026-06-15','2026-06-15')",
+                "select a.asked_from is not null,a.asked_until is not null,"
+                "a.reconciliation_start_date,a.reconciliation_end_date "
+                "from private.source_preprocess_batches b "
+                "join private.source_acquisitions a on a.id=b.acquisition_id where b.id=%s",
                 (partial_batch,),
-            ).fetchone(),
-            (False,),
-        )
-        administrator = self.administrator()
-        self.assertEqual(
-            self.as_user(
-                administrator,
-                "select posted_after is not null,posted_before is not null,"
-                "reconciliation_start_date,reconciliation_end_date "
-                "from public.finances_preprocess_results where id=%s",
-                (partial_batch,),
-            ),
+            ).fetchall(),
             [(True, True, None, None)],
         )
         self.connection.execute("set constraints all immediate")
@@ -107,7 +99,7 @@ class FinancesReconciliationCoverageTests(SourceModelFixture):
     def test_new_partial_day_transaction_cannot_reuse_old_empty_day_proof(self) -> None:
         inputs = prepare_payout(self)
         original = publish_payout(self, inputs)
-        self.partial_observation([self.transaction("50", 4, activity_date="2026-06-16")], "16")
+        self.partial_observation([self.transaction("50", 4, posted_date="2026-06-16")], "16")
         days = self.covered_days()
         self.assertEqual(len(days), 29)
         self.assertIn("2026-06-15", days)
@@ -119,7 +111,7 @@ class FinancesReconciliationCoverageTests(SourceModelFixture):
             publish_payout(self, inputs)
         reconciled = self.acquisition(start="2026-06-16", end="2026-06-16")
         self.finances(
-            [self.transaction("50", 4, activity_date="2026-06-16")],
+            [self.transaction("50", 4, posted_date="2026-06-16")],
             acquisition_id=reconciled,
         )
         self.assertEqual(len(self.covered_days()), 30)

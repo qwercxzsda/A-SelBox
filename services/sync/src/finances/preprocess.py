@@ -9,7 +9,7 @@ from ..archives.storage import ArchiveStorage, load_document_archive
 from ..reference.currencies import currency_unit
 from ..source_serialization import content_sha256
 from .acquisition_models import FinancesAcquisition
-from .components import build_components
+from .amounts import build_amounts
 from .lifecycle import TransactionLifecycle, release_transaction_ids
 from .marketplaces import financial_marketplace_name, financial_marketplace_timezone
 from .models import FinancesSummary, FinancesTransaction, PreparedFinances
@@ -33,31 +33,31 @@ def _period(value: object) -> date:
 @dataclass(frozen=True, slots=True)
 class _ArchivedRecord:
     fields: Mapping[str, object]
-    page_number: int
+    document_number: int
     record_number: int
 
 
 def _coverage(acquisition: FinancesAcquisition) -> dict[str, str]:
     coverage: dict[str, str] = {}
-    for market in acquisition.coverage_marketplaces:
-        identifier = market.marketplace_id
+    for marketplace in acquisition.coverage_marketplaces:
+        identifier = marketplace.marketplace_id
         name = financial_marketplace_name(identifier)
         zone = financial_marketplace_timezone(identifier)
-        if market.marketplace_name != name or market.time_zone != zone.key:
+        if marketplace.marketplace_name != name or marketplace.time_zone != zone.key:
             raise ValueError("Finances coverage differs from the canonical marketplace registry.")
         coverage[identifier] = name
     return coverage
 
 
 def prepare_finances_acquisition(
-    acquisition: FinancesAcquisition, storage: ArchiveStorage, currency_decimals: Mapping[str, int]
+    acquisition: FinancesAcquisition, storage: ArchiveStorage
 ) -> PreparedFinances:
     coverage = _coverage(acquisition)
     native, summary_records = _load_records(acquisition, storage)
-    transactions = _transactions(acquisition, native, coverage, currency_decimals)
+    transactions = _transactions(acquisition, native, coverage)
     summaries = tuple(_summary(record, acquisition, coverage) for record in summary_records)
     for summary in summaries:
-        currency_unit(summary.currency, currency_decimals)
+        currency_unit(summary.currency)
     keys = [
         (row.marketplace_id, row.account_type, row.currency, row.period_start, row.period_end)
         for row in summaries
@@ -111,7 +111,6 @@ def _transactions(
     acquisition: FinancesAcquisition,
     native: Mapping[str, _ArchivedRecord],
     coverage: Mapping[str, str],
-    currency_decimals: Mapping[str, int],
 ) -> tuple[FinancesTransaction, ...]:
     lifecycles = {
         identifier: TransactionLifecycle.from_native(record.fields)
@@ -119,38 +118,34 @@ def _transactions(
     }
     releases = release_transaction_ids(lifecycles)
     for identifier, lifecycle in lifecycles.items():
-        if (
-            lifecycle.original
-            and lifecycle.original in lifecycles
-            and lifecycles[lifecycle.original].released != identifier
+        original = (
+            lifecycles.get(lifecycle.deferred_transaction_id)
+            if lifecycle.deferred_transaction_id
+            else None
+        )
+        released = (
+            lifecycles.get(lifecycle.release_transaction_id)
+            if lifecycle.release_transaction_id
+            else None
+        )
+        if (original is not None and original.release_transaction_id != identifier) or (
+            released is not None and released.deferred_transaction_id != identifier
         ):
             raise ValueError("An original and its release in the same answer must name each other.")
-        if (
-            lifecycle.released
-            and lifecycle.released in lifecycles
-            and lifecycles[lifecycle.released].original != identifier
-        ):
-            raise ValueError("An original and its release in the same answer must name each other.")
+    end = acquisition.posted_before or acquisition.downloaded_at
     result: list[FinancesTransaction] = []
     for identifier, record in native.items():
-        row = record.fields
         lifecycle = lifecycles[identifier]
-        market = lifecycle.marketplace
-        if market not in coverage:
+        marketplace_id = lifecycle.marketplace_id
+        if marketplace_id not in coverage:
             raise ValueError("Finances response contains a marketplace outside declared coverage.")
-        posted = timestamp(row.get("postedDate"))
-        local_date = posted.astimezone(financial_marketplace_timezone(market)).date()
-        end = acquisition.posted_before or acquisition.downloaded_at
+        posted = timestamp(record.fields.get("postedDate"))
         if not acquisition.posted_after <= posted < end:
             raise ValueError(
                 "Finances response contains a transaction outside its timestamp request."
             )
-        result.append(
-            _transaction(
-                record, identifier, lifecycle, releases, posted, local_date, currency_decimals
-            )
-        )
-    return tuple(sorted(result, key=lambda row: row.native_transaction_id))
+        result.append(_transaction(record, identifier, lifecycle, releases, posted))
+    return tuple(sorted(result, key=lambda row: row.transaction_id))
 
 
 def _transaction(
@@ -159,35 +154,33 @@ def _transaction(
     lifecycle: TransactionLifecycle,
     releases: set[str],
     posted: datetime,
-    local_date: date,
-    currency_decimals: Mapping[str, int],
 ) -> FinancesTransaction:
     row = record.fields
-    status = lifecycle.status
+    status = lifecycle.transaction_status
     if status not in {"DEFERRED", "DEFERRED_RELEASED", "RELEASED"}:
         raise ValueError("Unknown Finances transaction status.")
-    original, released = lifecycle.original, lifecycle.released
-    if original and status != "RELEASED":
+    if lifecycle.deferred_transaction_id and status != "RELEASED":
         raise ValueError("Conflicting Finances lifecycle state.")
+    marketplace_id = lifecycle.marketplace_id
     return FinancesTransaction(
-        identifier,
-        lifecycle.marketplace,
-        financial_marketplace_name(lifecycle.marketplace),
-        local_date,
-        lifecycle.account,
-        lifecycle.kind,
-        status,
-        posted,
-        lifecycle.currency,
-        lifecycle.amount,
-        original,
-        released,
-        lifecycle.is_activity(identifier, releases),
-        record.page_number,
-        record.record_number,
-        build_components(row, currency_decimals),
-        related_ids(row.get("relatedIdentifiers")).get("ORDER_ID")
-        if lifecycle.kind in {"Shipment", "Refund"}
+        transaction_id=identifier,
+        marketplace_id=marketplace_id,
+        marketplace_name=financial_marketplace_name(marketplace_id),
+        posted_date=posted.astimezone(financial_marketplace_timezone(marketplace_id)).date(),
+        account_type=lifecycle.account_type,
+        transaction_type=lifecycle.transaction_type,
+        transaction_status=status,
+        posted_at=posted,
+        currency=lifecycle.currency,
+        total_amount=lifecycle.total_amount,
+        deferred_transaction_id=lifecycle.deferred_transaction_id,
+        release_transaction_id=lifecycle.release_transaction_id,
+        is_activity=lifecycle.is_activity(identifier, releases),
+        document_number=record.document_number,
+        record_number=record.record_number,
+        amounts=build_amounts(row),
+        customer_order_id=related_ids(row.get("relatedIdentifiers")).get("ORDER_ID")
+        if lifecycle.transaction_type in {"Shipment", "Refund"}
         else None,
     )
 
@@ -199,21 +192,21 @@ def _summary(
 ) -> FinancesSummary:
     row = record.fields
     metadata = object_value(row.get("partnerMetadata"))
-    market = text(metadata.get("marketplaceId"))
-    if market not in coverage:
+    marketplace_id = text(metadata.get("marketplaceId"))
+    if marketplace_id not in coverage:
         raise ValueError("Finances Summary contains an undeclared marketplace.")
     start, end = _period(row.get("periodStart")), _period(row.get("periodEnd"))
     if (start, end) != (acquisition.reconciliation_start_date, acquisition.reconciliation_end_date):
         raise ValueError("Finances Summary returned a different reporting period.")
     total, currency = money(row.get("netProceeds"))
     return FinancesSummary(
-        market,
-        coverage[market],
-        account_type(metadata.get("accountType")),
-        currency,
-        start,
-        end,
-        total,
-        record.page_number,
-        record.record_number,
+        marketplace_id=marketplace_id,
+        marketplace_name=coverage[marketplace_id],
+        account_type=account_type(metadata.get("accountType")),
+        currency=currency,
+        period_start=start,
+        period_end=end,
+        net_proceeds=total,
+        document_number=record.document_number,
+        record_number=record.record_number,
     )

@@ -7,11 +7,12 @@ from uuid import uuid7
 import psycopg
 
 from services.db.supabase.tests.reference_fixture import ReferenceFixture
+from services.db.supabase.tests.source_fixtures import visible
 
 
 class ReferenceOutcomeTests(ReferenceFixture):
     def test_utc_count_and_trend_keep_local_day_reference_ownership(self) -> None:
-        self.assign_sku("A", self.company)
+        self.assign("A", self.company)
         self.reference(
             "INVENTORY_LEDGER",
             "2026-01",
@@ -24,7 +25,7 @@ class ReferenceOutcomeTests(ReferenceFixture):
             "end": "2026-01-01",
             "date": "2026-01-31",
         }
-        self.finance(
+        self.insert_finances(
             [
                 {**charge, "instant": "2026-01-31T18:00:00Z", "amount": -9},
                 {**charge, "instant": "2026-02-01T01:00:00Z", "amount": -3},
@@ -32,21 +33,21 @@ class ReferenceOutcomeTests(ReferenceFixture):
         )
         self.assertEqual(
             self.one(
-                "select public.transaction_count(p_date_from=>'2026-02-01',"
-                "p_date_to=>'2026-02-01',p_marketplaces=>array['Amazon.com'])"
+                """select public.transaction_count('{"date_from": "2026-02-01", """
+                """"date_to": "2026-02-01", "marketplaces": ["Amazon.com"]}')"""
             ),
             "1",
         )
         rows = self.connection.execute(
-            "select r->>'period_start',r->>'reported_amount' from jsonb_array_elements("
-            "public.transaction_totals(p_date_from=>'2026-02-01',p_date_to=>'2026-02-01',"
+            "select r->>'period_start',r->>'source_amount' from jsonb_array_elements("
+            """public.transaction_totals('{"date_from": "2026-02-01", "date_to": "2026-02-01"}',"""
             "p_granularity=>'day')->'rows') r"
         ).fetchall()
         self.assertEqual(rows, [("2026-02-01", "-3")])
 
     def test_ledger_differences_and_duplicate_removal_rows(self) -> None:
-        self.assign_sku("A", self.company)
-        self.assign_sku("B", self.other)
+        self.assign("A", self.company)
+        self.assign("B", self.other)
         first = self.reference(
             "INVENTORY_LEDGER",
             "2026-01",
@@ -71,7 +72,7 @@ class ReferenceOutcomeTests(ReferenceFixture):
             "ledger_last_month": "2026-01-01",
         }
         self.reference("REMOVAL_ORDER", "remove", [row, row])
-        self.finance(
+        self.insert_finances(
             [
                 {"route": "REMOVAL_ORDER", "key": "remove", "amount": "-2.2"},
                 {"route": "REMOVAL_ORDER", "key": "remove", "amount": "-4.4", "date": "2026-02-15"},
@@ -101,7 +102,8 @@ class ReferenceOutcomeTests(ReferenceFixture):
         )
         found = dict(
             self.connection.execute(
-                "select reason,sum(base_amount+tax_amount) from private.financial_outcomes "
+                "select reason,sum(base_amount+tax_amount) "
+                "from private.calculate_amounts(null, null) "
                 "where reason is not null group by reason"
             ).fetchall()
         )
@@ -119,7 +121,7 @@ class ReferenceOutcomeTests(ReferenceFixture):
         totals = dict(
             self.connection.execute("""
             select extract(month from posted_date)::int,sum(base_amount+tax_amount)
-            from private.financial_outcomes group by 1""").fetchall()
+            from private.calculate_amounts(null, null) group by 1""").fetchall()
         )
         self.assertEqual(totals, {1: Decimal("-12.2"), 2: Decimal("-4.4")})
         # February's charge is explained by January's anchor and warehouse rows.
@@ -132,7 +134,10 @@ class ReferenceOutcomeTests(ReferenceFixture):
             Decimal("-4.4"),
         )
         self.assertEqual(
-            self.one("select sum(source_amount) from private.company_components"), Decimal("-6.6")
+            self.one(
+                "select sum(source_amount) from private.company_outcomes(null, null, null, null)"
+            ),
+            Decimal("-6.6"),
         )
         self.assertEqual(
             self.one(
@@ -155,9 +160,93 @@ class ReferenceOutcomeTests(ReferenceFixture):
         self.assertIn(("INVENTORY_LEDGER",), pinned)
         self.assertEqual(pinned.count(("FINANCES",)), 2)
 
+    def test_monthly_report_reaches_other_months_only_through_its_documents(self) -> None:
+        self.assign("A", self.company, rate="10")
+        ledger = self.reference(
+            "INVENTORY_LEDGER",
+            "2026-01",
+            [{"month": "2026-01-01", "sku": "A", "fnsku": "X000000001", "asin": "B000000001"}],
+        )
+        removal = self.reference(
+            "REMOVAL_ORDER",
+            "remove",
+            [
+                {
+                    "currency": "USD",
+                    "base_amount": "3",
+                    "fee_amount": "3.3",
+                    "removal_order_id": "remove",
+                    "requested_at": "2026-01-01",
+                    "last_updated_at": "2026-01-10",
+                    "order_type": "Disposal",
+                    "order_status": "Completed",
+                    "disposed_quantity": "1",
+                    "tax_amount": "0.3",
+                    "fnsku": "X000000001",
+                    "ledger_first_month": "2026-01-01",
+                    "ledger_last_month": "2026-01-01",
+                }
+            ],
+        )
+        sale = {"route": "SKU", "sku": "A", "type": "PRODUCT_SALES"}
+        charge = {"route": "REMOVAL_ORDER", "key": "remove"}
+        # The removal order is charged in both months; its rows take January's date.
+        self.insert_finances(
+            [
+                {**sale, "amount": 100, "fee_base": 100, "date": "2026-01-10"},
+                {**sale, "amount": 50, "fee_base": 50, "date": "2026-02-10"},
+                {**charge, "amount": "-2.2", "date": "2026-01-20"},
+                {**charge, "amount": "-1.1", "date": "2026-02-20"},
+            ]
+        )
+        january_sale, february_sale, january_charge, february_charge = (
+            row[0]
+            for row in self.connection.execute(
+                "select t.version_id from private.finances_transactions t "
+                "join private.finances_amounts a using (version_id) "
+                "order by a.route desc, t.posted_date"
+            ).fetchall()
+        )
+        expected = {
+            "2026-01-01": (
+                (2, Decimal("96.7"), Decimal(-10), Decimal("86.7")),
+                {january_sale, january_charge, february_charge, removal, ledger},
+            ),
+            "2026-02-01": (
+                (1, Decimal(50), Decimal(-5), Decimal(45)),
+                {february_sale, january_charge, february_charge, removal, ledger},
+            ),
+        }
+        for month, (totals, pins) in expected.items():
+            with self.subTest(month=month):
+                report = self.one(
+                    "select report_id from private.generate_company_payout_reports(%s,%s)",
+                    (self.company, month),
+                )
+                self.assertEqual(
+                    self.connection.execute(
+                        "select record_count,source_amount,fee_amount,company_amount "
+                        "from public.company_payout_reports where id=%s",
+                        (report,),
+                    ).fetchone(),
+                    totals,
+                )
+                self.assertEqual(
+                    {
+                        row[0]
+                        for row in self.connection.execute(
+                            "select version_id from private.payout_report_source_versions "
+                            "where report_id=%s",
+                            (report,),
+                        ).fetchall()
+                    },
+                    pins,
+                )
+        self.connection.execute("set constraints all immediate")
+
     def test_defaults_and_pinned_report(self) -> None:
-        self.assign_sku("A", self.company, 10)
-        self.finance(
+        self.assign("A", self.company, rate="10")
+        self.insert_finances(
             [
                 {
                     "route": "SKU",
@@ -234,7 +323,7 @@ class ReferenceOutcomeTests(ReferenceFixture):
         )
         self.assertEqual(
             self.one(
-                "select sum(company_amount) from private.read_payout_report_records(%s)", (report,)
+                "select sum(company_amount) from private.payout_report_records(%s)", (report,)
             ),
             83,
         )
@@ -244,8 +333,9 @@ class ReferenceOutcomeTests(ReferenceFixture):
         )
         self.assertEqual(
             self.one(
-                """select (public.transaction_totals('2026-01-01','2026-01-31')->'rows'->0
-                 ->>'company_amount')::numeric"""
+                """select (public.transaction_totals(
+                    '{"date_from": "2026-01-01", "date_to": "2026-01-31"}'
+                )->'rows'->0->>'company_amount')::numeric"""
             ),
             83,
         )
@@ -257,12 +347,15 @@ class ReferenceOutcomeTests(ReferenceFixture):
             "select set_config('request.jwt.claim.sub',%s,true)", (str(user_id),)
         )
         self.connection.execute("set local role authenticated")
-        self.assertEqual(self.one("select count(*) from public.live_company_components"), 0)
+        self.assertEqual(self.one(visible("select count(*) from {visible}")), 0)
         with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.connection.transaction():
-            self.connection.execute("select * from public.financial_outcomes").fetchall()
+            self.connection.execute(
+                "select * from public.financial_outcome_page("
+                "'DIFFERENCE','2026-01-01','Amazon.com')"
+            ).fetchall()
 
     def test_storage_month_uses_country_rows_and_aged_snapshot_units(self) -> None:
-        self.assign_sku("A", self.company)
+        self.assign("A", self.company)
         self.reference(
             "INVENTORY_LEDGER",
             "2026-01",
@@ -294,24 +387,30 @@ class ReferenceOutcomeTests(ReferenceFixture):
         self.reference(
             "AGED_STORAGE", "2026-01", [aged, aged | {"snapshot_at": "2026-01-15T08:01:00Z"}]
         )
-        self.finance(
+        self.insert_finances(
             [
                 {"route": "STORAGE", "month": "2026-01-01", "amount": "-1.01"},
                 {"route": "AGED_STORAGE", "month": "2026-01-01", "amount": "-2.01"},
             ]
         )
         self.assertEqual(
-            self.one("select sum(source_amount) from private.company_components"), Decimal("-3.015")
+            self.one(
+                "select sum(source_amount) from private.company_outcomes(null, null, null, null)"
+            ),
+            Decimal("-3.015"),
         )
         self.assertEqual(
-            self.one("select base_amount from private.financial_outcomes where reason='ROUNDING'"),
+            self.one(
+                "select base_amount from private.calculate_amounts(null, null) "
+                "where reason='ROUNDING'"
+            ),
             Decimal("-0.005"),
         )
 
     def test_missing_rate_only_blocks_its_owner_and_members_see_their_report(self) -> None:
-        self.assign_sku("A", self.company)
-        self.assign_sku("B", self.other, 10)
-        self.finance(
+        self.assign("A", self.company)
+        self.assign("B", self.other, rate="10")
+        self.insert_finances(
             [
                 {"route": "SKU", "sku": "A", "amount": 1, "fee_base": 1},
                 {"route": "SKU", "sku": "B", "amount": 10, "fee_base": 10},
@@ -320,7 +419,8 @@ class ReferenceOutcomeTests(ReferenceFixture):
         )
         self.assertEqual(
             self.one(
-                "select count(*) from private.financial_outcomes where reason='NO_ASSIGNMENT'"
+                "select count(*) from private.calculate_amounts(null, null) "
+                "where reason='NO_ASSIGNMENT'"
             ),
             1,
         )
@@ -341,7 +441,7 @@ class ReferenceOutcomeTests(ReferenceFixture):
         )
         self.connection.execute("select set_config('request.jwt.claim.sub',%s,true)", (str(user),))
         self.connection.execute("set local role authenticated")
-        self.assertEqual(self.one("select count(*) from public.live_company_components"), 1)
+        self.assertEqual(self.one(visible("select count(*) from {visible}")), 1)
         self.assertEqual(
             self.one(
                 "select public.payout_report_totals(%s)->'rows'->0->>'company_amount'", (report,)
@@ -358,7 +458,7 @@ class ReferenceOutcomeTests(ReferenceFixture):
             )
 
     def test_cleared_promotion_remains_unassigned_and_records_the_administrator(self) -> None:
-        self.assign_sku("PARENT", self.company)
+        self.assign("PARENT", self.company)
         self.reference("PROMOTION", "autumn", [{"sku": "PARENT"}])
         self.assertEqual(self.one("select private.default_reference_assignments()"), 1)
         previous = self.one("select id from private.current_reference_assignments")
@@ -395,7 +495,7 @@ class ReferenceOutcomeTests(ReferenceFixture):
         self.connection.execute("reset role")
         self.assertEqual(self.one("select private.default_reference_assignments()"), 0)
         self.assertEqual(
-            self.one("select warning from private.assignment_candidates where native_key='autumn'"),
+            self.one("select warning from private.assignment_candidates where native_id='autumn'"),
             "NO_ASSIGNMENT",
         )
 
@@ -435,8 +535,8 @@ class ReferenceOutcomeTests(ReferenceFixture):
         self.assertEqual(result, ("3.125", "3.125", "US"))
 
     def test_release_copy_supplies_order_skus_without_counting_release_money(self) -> None:
-        self.assign_sku("A", self.company)
-        self.finance(
+        self.assign("A", self.company)
+        self.insert_finances(
             [
                 {
                     "route": "SKU",
@@ -450,13 +550,13 @@ class ReferenceOutcomeTests(ReferenceFixture):
         )
         self.assertEqual(
             self.connection.execute(
-                "select company_id,base_amount from private.financial_outcomes"
+                "select company_id,base_amount from private.calculate_amounts(null, null)"
             ).fetchall(),
             [(self.company, -6)],
         )
 
     def test_rounding_and_reconciliation_discrepancy_are_distinct(self) -> None:
-        self.assign_sku("A", self.company)
+        self.assign("A", self.company)
         self.reference(
             "INVENTORY_LEDGER",
             "2026-01",
@@ -481,12 +581,12 @@ class ReferenceOutcomeTests(ReferenceFixture):
                 }
             ],
         )
-        self.finance([{"route": "STORAGE", "month": "2026-01-01", "amount": "-1.20"}])
+        self.insert_finances([{"route": "STORAGE", "month": "2026-01-01", "amount": "-1.20"}])
         self.assertEqual(
             dict(
                 self.connection.execute(
-                    "select reason,base_amount from private.financial_outcomes where reason is "
-                    "not null"
+                    "select reason,base_amount from private.calculate_amounts(null, null) "
+                    "where reason is not null"
                 ).fetchall()
             ),
             {"ROUNDING": Decimal("-0.005"), "TOTALS_DIFFER": Decimal("-0.19")},

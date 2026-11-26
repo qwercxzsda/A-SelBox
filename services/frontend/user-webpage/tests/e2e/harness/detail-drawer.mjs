@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import { Button, MantineProvider } from "@mantine/core";
 import "@mantine/core/styles.css";
 import "../../../src/design-system.css";
-import "../../../src/index.css";
 import { appTheme } from "../../../src/design-system.ts";
 import { DetailDrawer } from "../../../src/DetailDrawer.tsx";
 

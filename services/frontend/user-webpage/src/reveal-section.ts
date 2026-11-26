@@ -1,4 +1,4 @@
-import { anchorScrollReserves } from "./scroll-reserve";
+import { anchorScrollReserves } from "./scroll-reserve.ts";
 
 /** Focus a stable results or controls region and bring it into view. */
 export function revealSection(section: HTMLElement | null) {

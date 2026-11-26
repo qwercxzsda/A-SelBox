@@ -1,19 +1,19 @@
-import type { MarketplaceSummary, OpenSummaryBreakdown, SummaryState } from "./summary-types";
+import type { MarketplaceSummary, OpenSummaryBreakdown, SummaryState } from "./summary-types.ts";
 import { Title } from "@mantine/core";
 import { useState, type CSSProperties, type ReactNode } from "react";
-import type { SummaryFilter } from "./SummaryFilters";
-import { AlertTable } from "./AlertTable";
-import { ErrorAlert } from "./ErrorAlert";
-import { MarketplaceTotalsTable } from "./MarketplaceTotalsTable";
-import { TotalsDateControl } from "./TotalsDateControl";
-import { TransactionSummaryHeading } from "./TransactionSummaryHeading";
-import { SummaryDatePicker } from "./SummaryDatePicker";
+import type { SummaryFilter } from "./SummaryFilters.tsx";
+import { AlertTable } from "./AlertTable.tsx";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { MarketplaceTotalsTable } from "./MarketplaceTotalsTable.tsx";
+import { TotalsDateControl } from "./TotalsDateControl.tsx";
+import { TransactionSummaryHeading } from "./TransactionSummaryHeading.tsx";
+import { SummaryDatePicker } from "./SummaryDatePicker.tsx";
 import {
   TOTALS_PERIODS,
   TOTALS_PERIOD_LABELS,
   type DateRange,
   type TotalsPeriod,
-} from "./summary-periods";
+} from "./summary-periods.ts";
 import "./CurrentTotals.css";
 
 interface TotalsFailure {

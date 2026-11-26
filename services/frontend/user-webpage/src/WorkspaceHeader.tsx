@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Group, Title } from "@mantine/core";
-import { HelpPopover } from "./HelpPopover";
-import { LoadingStatus, type LoadingState } from "./LoadingStatus";
+import { HelpPopover } from "./HelpPopover.tsx";
+import { LoadingStatus, type LoadingState } from "./LoadingStatus.tsx";
 
 export function WorkspaceHeader({
   title,
@@ -12,7 +12,7 @@ export function WorkspaceHeader({
   title: string;
   help: ReactNode;
   actions?: ReactNode;
-  status?: LoadingState;
+  status: LoadingState;
 }) {
   return (
     <header className="workspace-header">

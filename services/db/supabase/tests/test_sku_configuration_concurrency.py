@@ -68,7 +68,8 @@ class SkuConfigurationConcurrencyTests(ConfigurationFixture):
 
             future = executor.submit(competing_save)
             try:
-                wait_for_block(observer, "configuration-stale-worker", wait_event="advisory")
+                # The worker waits for the row lock of the first SKU's key.
+                wait_for_block(observer, "configuration-stale-worker", wait_event="transactionid")
             finally:
                 winner.commit()
             self.assertEqual(future.result(timeout=12), ("PT409", "SKU_CONFIGURATION_STALE"))

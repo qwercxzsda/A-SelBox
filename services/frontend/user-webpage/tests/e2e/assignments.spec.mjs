@@ -190,7 +190,7 @@ test("the needs-setup alert opens the next ID in the editor and a save names it"
     p_seller_namespace: "us-seller",
     p_amazon_scope: "NA",
     p_kind: "PROMOTION",
-    p_native_key: "a-unassigned",
+    p_native_id: "a-unassigned",
     p_company_id: PRODUCT_COMPANY,
     p_memo: "Administrator updated assignment",
     p_expected_version_id: null,
@@ -389,7 +389,7 @@ test("a version saved elsewhere while editing blocks Save until the editor loads
   Object.assign(fixture.referenceAssignments[0], {
     company_id: null,
     current_version_id: NEWER_VERSION,
-    assignment_origin: "ADMINISTRATOR",
+    origin: "ADMINISTRATOR",
     warning: "NO_ASSIGNMENT",
   });
   fixture.revisions.references = String(Number(fixture.revisions.references) + 1);

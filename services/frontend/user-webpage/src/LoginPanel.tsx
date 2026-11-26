@@ -1,14 +1,14 @@
 import { useEffect, useRef, type SubmitEvent } from "react";
 import { Alert, Button, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
-import { AuthPanel } from "./AuthPanel";
+import { AuthPanel } from "./AuthPanel.tsx";
 
 interface LoginPanelProps {
   mode: "sign-in" | "sign-up";
   email: string;
-  errorMessage: string | null;
-  statusMessage: string | null;
+  error: string | null;
+  status: string | null;
   statusTitle: string;
-  isSubmitting: boolean;
+  pending: boolean;
   onModeChange: (mode: "sign-in" | "sign-up" | "recover") => void;
   onEmailChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
@@ -19,10 +19,10 @@ interface LoginPanelProps {
 export function LoginPanel({
   mode,
   email,
-  errorMessage,
-  statusMessage,
+  error,
+  status,
   statusTitle,
-  isSubmitting,
+  pending,
   onModeChange,
   onEmailChange,
   onPasswordChange,
@@ -37,8 +37,8 @@ export function LoginPanel({
     heading.current?.focus();
   }, [mode]);
   useEffect(() => {
-    if (errorMessage || statusMessage) feedbackRef.current?.focus();
-  }, [errorMessage, statusMessage]);
+    if (error || status) feedbackRef.current?.focus();
+  }, [error, status]);
   return (
     <AuthPanel>
       <div>
@@ -51,20 +51,20 @@ export function LoginPanel({
           </Text>
         ) : null}
       </div>
-      {errorMessage ? (
+      {error ? (
         <Alert ref={feedbackRef} tabIndex={-1} color="red" role="alert">
-          {errorMessage}
+          {error}
         </Alert>
       ) : null}
-      {statusMessage ? (
+      {status ? (
         <Alert ref={feedbackRef} tabIndex={-1} color="cyan" role="status" title={statusTitle}>
-          {statusMessage}
+          {status}
         </Alert>
       ) : null}
       <form onSubmit={onSubmit}>
         <Stack gap="md">
           <TextInput
-            disabled={isSubmitting}
+            disabled={pending}
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
@@ -82,7 +82,7 @@ export function LoginPanel({
             visibilityToggleFocusable
             autoComplete={signingUp ? "new-password" : "current-password"}
             description={signingUp ? "Use at least 8 characters." : undefined}
-            disabled={isSubmitting}
+            disabled={pending}
             minLength={signingUp ? 8 : undefined}
             label="Password"
             name="password"
@@ -92,14 +92,14 @@ export function LoginPanel({
             required
             value={password}
           />
-          <Button loading={isSubmitting} type="submit">
-            {isSubmitting ? (signingUp ? "Creating account…" : "Signing in…") : action}
+          <Button loading={pending} type="submit">
+            {pending ? (signingUp ? "Creating account…" : "Signing in…") : action}
           </Button>
         </Stack>
       </form>
       {!signingUp ? (
         <Button
-          disabled={isSubmitting}
+          disabled={pending}
           variant="subtle"
           onClick={() => {
             onModeChange("recover");
@@ -109,7 +109,7 @@ export function LoginPanel({
         </Button>
       ) : null}
       <Button
-        disabled={isSubmitting}
+        disabled={pending}
         onClick={() => {
           onModeChange(signingUp ? "sign-in" : "sign-up");
         }}

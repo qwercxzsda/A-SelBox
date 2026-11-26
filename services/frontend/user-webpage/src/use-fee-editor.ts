@@ -1,8 +1,11 @@
 import { useRef, type SetStateAction } from "react";
-import type { SkuConfigurationChange, SkuConfigurationItem } from "./api";
-import { createSkuDraft, formPaths, newSkuItem, sameSkuDraft } from "./sku-configuration-form";
-import { useDrawerFocusReturn } from "./use-drawer-focus-return";
-import type { FeeEditorState, FeeViewState, ViewStateProps } from "./workspace-view-state";
+import type {
+  SkuConfigurationChange,
+  SkuConfigurationItem,
+} from "./api/sku-configuration-types.ts";
+import { createSkuDraft, formPaths, newSkuItem, sameSkuDraft } from "./sku-configuration-form.ts";
+import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
+import type { FeeEditorState, FeeViewState, ViewStateProps } from "./workspace-view-state.ts";
 
 function editorKey(editor: Pick<FeeEditorState, "sku" | "isNew">): string {
   return editor.isNew ? "new" : `sku:${editor.sku}`;

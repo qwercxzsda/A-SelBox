@@ -33,7 +33,7 @@ class InventoryAcquisitionTests(unittest.TestCase):
         sleep = Mock()
         with (
             patch(
-                "services.sync.src.amazon.reports.documents.download_presigned_report_bytes",
+                "services.sync.src.amazon.reports.documents.download_presigned_bytes",
                 return_value=gzip.compress(original),
             ),
             patch.object(
@@ -149,7 +149,7 @@ class InventoryAcquisitionTests(unittest.TestCase):
         storage = MemoryArchiveStorage()
         with (
             patch(
-                "services.sync.src.amazon.reports.documents.download_presigned_report_bytes",
+                "services.sync.src.amazon.reports.documents.download_presigned_bytes",
                 return_value=b"sku\tavailable\nitem\t1\n",
             ),
             patch(MODULE + ".persist_inventory_acquisition", return_value="saved") as publish,

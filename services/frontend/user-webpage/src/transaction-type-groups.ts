@@ -1,20 +1,15 @@
 import type { FilterOption } from "./filter-options.ts";
 import {
+  TRANSACTION_TYPE_GROUPS,
   isRegisteredTransactionType,
   transactionTypeGroup,
-} from "./transaction-type-family-catalog.ts";
-
-import { TRANSACTION_TYPE_GROUPS, type TypeGroupId } from "./transaction-type-families.ts";
+  type TypeGroupId,
+} from "./transaction-type-families.ts";
 
 export interface TransactionTypeGroup {
   id: TypeGroupId;
   label: string;
   options: FilterOption[];
-}
-
-/** Row sublabels use the same broad group as filters and amount breakdowns. */
-export function transactionTypeGroupLabel(value: string): string {
-  return transactionTypeGroup(value).label;
 }
 
 export function transactionTypeGroups(options: readonly FilterOption[]): TransactionTypeGroup[] {

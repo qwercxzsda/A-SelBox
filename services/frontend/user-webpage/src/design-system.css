@@ -1,4 +1,8 @@
 :root {
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   --ui-canvas: #f3f6f8;
   --ui-surface: #fff;
   --ui-surface-subtle: #f7f9fb;
@@ -315,4 +319,8 @@ body {
   .workspace-header-title h2 {
     font-size: 22px;
   }
+}
+
+#root {
+  min-height: 100svh;
 }

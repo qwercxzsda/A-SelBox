@@ -20,10 +20,10 @@ for (const [dataset, tab] of [
     fixture.roles["member-a"] = "administrator";
     const type = "PRODUCT_SALES";
     const fields = [
-      ["sku", 'Needle_%*.\\"(sample)', "p_search_skus"],
-      ["component_type", type, "p_search_types"],
-      ["marketplace_name", "Amazon.co.jp", "p_search_marketplaces"],
-      ...(dataset === "live" ? [["source", "FINANCES", "p_search_sources"]] : []),
+      ["sku", 'Needle_%*.\\"(sample)', "search_skus"],
+      ["amount_type", type, "search_amount_types"],
+      ["marketplace_name", "Amazon.co.jp", "search_marketplaces"],
+      ...(dataset === "live" ? [["source", "FINANCES", "search_sources"]] : []),
     ];
     const cases = fields.map(([field, term, argument], index) => ({
       term,
@@ -34,9 +34,9 @@ for (const [dataset, tab] of [
         currency: "USD",
         marketplace_name: "Amazon.com",
         sku: `SEARCH-${index}`,
-        component_type: "PRODUCT_REFUNDS",
-        resolution_status: "MISSING_FEE",
-        native_transaction_id: "native-only",
+        amount_type: "PRODUCT_REFUNDS",
+        fee_status: "MISSING_FEE",
+        transaction_id: "native-only",
         selbox_group: "ACCOUNT_FEE",
         [field]: term,
       },
@@ -49,15 +49,19 @@ for (const [dataset, tab] of [
     const table = page.getByRole("table", { name: "Financial records", exact: true });
     for (const { term, argument, row } of cases) {
       await page.getByLabel("Search", { exact: true }).fill(` ${term.toLowerCase()} `);
-      await expect.poll(() => fixture.requests.at(-1).args?.[argument]).toContain(term);
-      await expect.poll(() => fixture.countRequests.at(-1).args?.[argument]).toContain(term);
+      await expect.poll(() => fixture.requests.at(-1).args?.p_filter[argument]).toContain(term);
+      await expect
+        .poll(() => fixture.countRequests.at(-1).args?.p_filter[argument])
+        .toContain(term);
       await expect(table.getByRole("row")).toHaveCount(2);
       await expect(table.getByRole("cell", { name: row.sku, exact: true })).toBeVisible();
       expect(fixture.requests.at(-1).args).not.toHaveProperty("p_search");
     }
     if (dataset === "live") {
       await page.getByLabel("Search", { exact: true }).fill("Monthly storage report");
-      await expect.poll(() => fixture.requests.at(-1).args.p_search_sources).toEqual(["STORAGE"]);
+      await expect
+        .poll(() => fixture.requests.at(-1).args.p_filter.search_sources)
+        .toEqual(["STORAGE"]);
       await expect(table.getByRole("row")).toHaveCount(cases.length);
     }
     for (const hidden of [
@@ -75,14 +79,14 @@ for (const [dataset, tab] of [
       await expect.poll(() => fixture.requests.length).toBeGreaterThan(previous);
       await expect(page.getByText(DATASET_NO_MATCH[dataset], { exact: true })).toBeVisible();
       await expect(table.getByRole("row")).toHaveCount(1);
-      const args = fixture.requests.at(-1).args;
+      const filter = fixture.requests.at(-1).args.p_filter;
       for (const key of [
-        "p_search_skus",
-        "p_search_types",
-        "p_search_marketplaces",
-        ...(dataset === "live" ? ["p_search_sources"] : []),
+        "search_skus",
+        "search_amount_types",
+        "search_marketplaces",
+        ...(dataset === "live" ? ["search_sources"] : []),
       ])
-        expect(args[key]).toEqual([]);
+        expect(filter[key]).toEqual([]);
     }
     await page.getByLabel("Search", { exact: true }).clear();
     await expect(table.getByRole("row")).toHaveCount(cases.length + 1);
@@ -95,21 +99,21 @@ test("search combines SKU and displayed Type matches with OR before applying col
   const fixture = await mockSupabase(page);
   fixture.roles["member-a"] = "administrator";
   fixture.liveRows = [
-    { ...liveRow("FEE-UNREGISTERED", 1), component_type: "PRODUCT_SALES" },
-    { ...liveRow("STORAGE", 1), source: "STORAGE", component_type: "STORAGE_FEES" },
-    { ...liveRow("OTHER", 1), component_type: "PRODUCT_SALES" },
+    { ...liveRow("FEE-UNREGISTERED", 1), amount_type: "PRODUCT_SALES" },
+    { ...liveRow("STORAGE", 1), source: "STORAGE", amount_type: "STORAGE_FEES" },
+    { ...liveRow("OTHER", 1), amount_type: "PRODUCT_SALES" },
   ];
   await signIn(page);
   await page.getByLabel("Search", { exact: true }).fill(" fee ");
   const table = page.getByRole("table", { name: "Financial records", exact: true });
   await expect(table.getByRole("row")).toHaveCount(3);
-  expect(fixture.requests.at(-1).args.p_search_skus).toEqual(["FEE-UNREGISTERED-001"]);
-  expect(fixture.requests.at(-1).args.p_search_types).toContain("STORAGE_FEES");
+  expect(fixture.requests.at(-1).args.p_filter.search_skus).toEqual(["FEE-UNREGISTERED-001"]);
+  expect(fixture.requests.at(-1).args.p_filter.search_amount_types).toContain("STORAGE_FEES");
   const menu = await openColumn(page, "SKU");
   await menu.getByRole("checkbox", { name: "FEE-UNREGISTERED-001", exact: true }).check();
   await menu.getByRole("button", { name: "Close options", exact: true }).click();
   await expect(table.getByRole("row")).toHaveCount(2);
-  expect(fixture.requests.at(-1).args.p_skus).toEqual(["FEE-UNREGISTERED-001"]);
+  expect(fixture.requests.at(-1).args.p_filter.skus).toEqual(["FEE-UNREGISTERED-001"]);
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await page.getByLabel("Search", { exact: true }).fill("storage fee");
   await expect(table.getByRole("row")).toHaveCount(2);

@@ -14,7 +14,7 @@ function applicabilityRows() {
       fee_rate_percent: null,
       fee_amount: null,
       company_amount: null,
-      resolution_status: "MISSING_FEE",
+      fee_status: "MISSING_FEE",
     },
     ...Array.from({ length: 24 }, (_, index) => liveRow("APPLIED", index + 1)),
     ...Array.from({ length: 2 }, (_, index) => ({
@@ -22,12 +22,11 @@ function applicabilityRows() {
       fee_base: null,
       fee_rate_percent: "0",
       fee_amount: "0",
-      resolution_status: "NOT_APPLICABLE",
+      fee_status: "NOT_APPLICABLE",
     })),
   ].map((row) => ({
     ...row,
-    component_type:
-      row.resolution_status === "NOT_APPLICABLE" ? "SHIPPING_CREDITS" : "PRODUCT_SALES",
+    amount_type: row.fee_status === "NOT_APPLICABLE" ? "SHIPPING_CREDITS" : "PRODUCT_SALES",
   }));
 }
 
@@ -39,8 +38,8 @@ test("fee applicability resets pagination, includes zero and missing rates, and 
   fixture.aggregateRows = [
     ...fixture.liveRows.map((row) => ({
       ...row,
-      ...summaryBucket(row.activity_date, row.source_amount, {
-        serviceFee: row.fee_amount,
+      ...summaryBucket(row.posted_date, row.source_amount, {
+        feeAmount: row.fee_amount,
         companyAmount: row.company_amount,
         knownCompanyCount: row.company_amount === null ? 0 : 1,
       }),
@@ -66,8 +65,11 @@ test("fee applicability resets pagination, includes zero and missing rates, and 
   await expect(menu.getByRole("button", { name: /first/ })).toHaveCount(0);
   await menu.getByRole("checkbox", { name: "Applicable", exact: true }).check();
   await expect(page.getByRole("form", { name: "Page 1 of 2", exact: true })).toBeVisible();
-  expect(fixture.requests.at(-1).args).toMatchObject({ p_offset: 0, p_fee_applicable: true });
-  expect(fixture.countRequests.at(-1).args.p_fee_applicable).toBe(true);
+  expect(fixture.requests.at(-1).args).toMatchObject({
+    p_offset: 0,
+    p_filter: { fee_applicable: true },
+  });
+  expect(fixture.countRequests.at(-1).args.p_filter.fee_applicable).toBe(true);
   await expect(rowWithSku(page, "ZERO-FEE-001")).toBeVisible();
   await expect(rowWithSku(page, "MISSING-FEE-001")).toBeVisible();
   await expect(
@@ -86,8 +88,8 @@ test("fee applicability resets pagination, includes zero and missing rates, and 
   await menu.getByRole("checkbox", { name: "Applicable", exact: true }).uncheck();
   await expect(page.getByRole("form", { name: "Page 1 of 1", exact: true })).toBeVisible();
   await expect(tableFor(page).getByRole("row")).toHaveCount(3);
-  expect(fixture.requests.at(-1).args.p_fee_applicable).toBe(false);
-  expect(fixture.countRequests.at(-1).args.p_fee_applicable).toBe(false);
+  expect(fixture.requests.at(-1).args.p_filter.fee_applicable).toBe(false);
+  expect(fixture.countRequests.at(-1).args.p_filter.fee_applicable).toBe(false);
   await expect(
     rowWithSku(page, "NON-APPLICABLE-001").locator(
       '[data-column="fee_amount"] .stacked-cell-secondary',
@@ -102,20 +104,22 @@ test("fee applicability resets pagination, includes zero and missing rates, and 
 
   await sortBy(page, "Reported amount", "Highest first");
   await expect.poll(() => fixture.requests.at(-1).args?.p_order_by).toBe("amount");
-  expect(fixture.requests.at(-1).args.p_fee_applicable).toBe(false);
+  expect(fixture.requests.at(-1).args.p_filter.fee_applicable).toBe(false);
   await page.getByLabel("Search", { exact: true }).fill("NON-APPLICABLE");
   await expect.poll(() => fixture.countRequests.at(-1).transport).toBe("rpc");
-  expect(fixture.requests.at(-1).args.p_fee_applicable).toBe(false);
-  expect(fixture.countRequests.at(-1).args.p_fee_applicable).toBe(false);
+  expect(fixture.requests.at(-1).args.p_filter.fee_applicable).toBe(false);
+  expect(fixture.countRequests.at(-1).args.p_filter.fee_applicable).toBe(false);
   await expect(tableFor(page).getByRole("row")).toHaveCount(3);
   await expect(summaryAmount(summaries.selected, "Reported amount")).toHaveText("3.25 USD");
   await expect(summaries.day).toContainText("No transactions");
   await expect(summaries.month).toContainText("No transactions");
   expect(fixture.aggregateRequests.length).toBeGreaterThan(summaryRequestsBefore);
   expect(fixture.latestRequests.length).toBe(latestRequestsBefore);
-  expect(fixture.latestRequests.every(({ args }) => args.p_fee_applicable === null)).toBe(true);
-  expect(fixture.aggregateRequests.at(-1).args.p_fee_applicable).toBe(false);
-  expect(fixture.aggregateRequests.at(-1).args.p_search_skus).toEqual([
+  expect(
+    fixture.latestRequests.every(({ args }) => args.p_filter.fee_applicable === undefined),
+  ).toBe(true);
+  expect(fixture.aggregateRequests.at(-1).args.p_filter.fee_applicable).toBe(false);
+  expect(fixture.aggregateRequests.at(-1).args.p_filter.search_skus).toEqual([
     "NON-APPLICABLE-001",
     "NON-APPLICABLE-002",
   ]);
@@ -125,7 +129,7 @@ test("fee applicability resets pagination, includes zero and missing rates, and 
   menu = await openColumn(page, "Service fee");
   await expect(menu.getByRole("checkbox", { name: "Not applicable", exact: true })).toBeChecked();
   await menu.getByRole("button", { name: "Clear service fee", exact: true }).click();
-  await expect.poll(() => fixture.requests.at(-1).args.p_fee_applicable).toBeNull();
+  await expect.poll(() => fixture.requests.at(-1).args.p_filter.fee_applicable).toBeUndefined();
 });
 
 for (const width of [1280, 390]) {
@@ -136,7 +140,7 @@ for (const width of [1280, 390]) {
     const fixture = await mockSupabase(page);
     const longType = "LongUnbrokenCustomTransactionType".repeat(5);
     fixture.liveRows = [
-      { ...liveRow("QUANTITY", 1), quantity: "1234.5", component_type: longType },
+      { ...liveRow("QUANTITY", 1), quantity: "1234.5", amount_type: longType },
       { ...liveRow("QUANTITY", 2), quantity: "0" },
       { ...liveRow("QUANTITY", 3), quantity: null },
     ];
@@ -156,7 +160,7 @@ for (const width of [1280, 390]) {
     const companyAmount = table.getByRole("columnheader", { name: "Company amount", exact: true });
     await expect(companyAmount.getByRole("button")).toHaveCount(0);
     await expect(companyAmount).not.toHaveAttribute("aria-sort");
-    const type = rowWithSku(page, "QUANTITY-001").locator('[data-column="component_type"] > span');
+    const type = rowWithSku(page, "QUANTITY-001").locator('[data-column="amount_type"] > span');
     expect(await type.getAttribute("title")).toContain(longType);
     const primary = type.locator(".transaction-type-label");
     await expect(type.locator(".transaction-type-group")).toHaveText("Other fees & adjustments");

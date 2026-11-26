@@ -10,8 +10,8 @@ from psycopg.conninfo import make_conninfo
 from services.db.supabase.tests.concurrency_support import wait_for_block
 from services.db.supabase.tests.integration_support import TransactionDatabase
 from services.db.supabase.tests.local_database import DEFAULT_DATABASE_URL
+from services.db.supabase.tests.publication_fixtures import create_company
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
-from services.sync.src.database.company_terms import create_company
 
 _CREATE = "select id::text,name,created from public.create_company(%s)"
 

@@ -6,6 +6,7 @@ from typing import LiteralString, cast
 
 import psycopg
 
+from services.db.supabase.tests.local_database import DOMAIN_VALUES
 from services.db.supabase.tests.reference_fixture import ReferenceFixture
 
 _MONTHS: LiteralString = "select * from public.financial_review_months(%s,%s)"
@@ -16,15 +17,21 @@ _GROUPED_OUTCOMES: LiteralString = """
         case when outcome='DIFFERENCE' then reason end,
         case when outcome='SELBOX' then selbox_group end,
         sum(base_amount),sum(tax_amount),count(*)
-    from public.financial_outcomes
+    from private.calculate_amounts(null, null)
     where marketplace_name=%s and extract(year from posted_date)=%s
     group by 1,2,3,4,5"""
+# The page's record columns, read from every outcome.
+_RECORDS: LiteralString = """
+    select source,source_row_id,source_version_id,seller_namespace,amazon_scope,marketplace_name,
+        currency,posted_date,amount_type,outcome,selbox_group,reason,reference_id,sku,
+        to_jsonb(skus),fnsku,asin,base_amount,tax_amount,company_id
+    from private.calculate_amounts(null, null)"""
 _NATIVE_FINANCES: LiteralString = """
     select date_trunc('month',posted_date)::date,currency,'FINANCES',null,null,
         coalesce(sum(amount) filter (where amount_part<>'TAX'),0),
         coalesce(sum(amount) filter (where amount_part='TAX'),0),count(*)
-    from private.finances_component_details
-    where is_current and activity_eligible and marketplace_name=%s
+    from private.finances_amount_details
+    where is_current and is_activity and marketplace_name=%s
         and extract(year from posted_date)=%s
     group by 1,2"""
 # Finances minus Company, SelBox and Difference for each month, for base and tax.
@@ -44,12 +51,12 @@ def _by_key(rows: list[tuple[object, ...]]) -> dict[Key, Key]:
 class FinancialReviewTests(ReferenceFixture):
     def setUp(self) -> None:
         super().setUp()
-        self.administrator = self.account("administrator")
+        self.administrator_id = self.account("administrator")
 
     def review_charges(self) -> None:
         """Every outcome, reason and group across two marketplaces, years and seller accounts."""
-        self.assign_sku("A", self.company)
-        self.assign_sku("B", self.other)
+        self.assign("A", self.company)
+        self.assign("B", self.other)
         self.reference(
             "INVENTORY_LEDGER",
             "2026-01",
@@ -89,7 +96,7 @@ class FinancialReviewTests(ReferenceFixture):
         }
         self.reference("STORAGE", "2026-01", [storage])
         ledger = {"start": "2026-01-01", "end": "2026-01-01"}
-        self.finance(
+        self.insert_finances(
             [
                 {"route": "SKU", "sku": "A", "amount": "3", "date": "2026-02-01"},
                 {"route": "SKU", "sku": "A", "amount": "0.3", "part": "TAX", "date": "2026-02-01"},
@@ -129,7 +136,7 @@ class FinancialReviewTests(ReferenceFixture):
             ]
         )
         # A second seller account in the same marketplace adds to the same months.
-        self.finance(
+        self.insert_finances(
             [
                 {"route": "SKU", "sku": "A", "amount": "4", "date": "2026-01-10"},
                 {"route": "SKU", "sku": "MISSING", "amount": "0.75"},
@@ -138,8 +145,11 @@ class FinancialReviewTests(ReferenceFixture):
             seller="second-seller",
         )
 
+    def vocabulary(self, domain: str) -> list[str]:
+        return cast(list[str], self.one(DOMAIN_VALUES, (domain,)))
+
     def months(self, marketplace: str, year: int) -> list[tuple[object, ...]]:
-        return self.as_user(self.administrator, _MONTHS, (marketplace, year))
+        return self.as_user(self.administrator_id, _MONTHS, (marketplace, year))
 
     def page(
         self,
@@ -151,7 +161,9 @@ class FinancialReviewTests(ReferenceFixture):
         offset: int = 0,
     ) -> list[tuple[object, ...]]:
         return self.as_user(
-            self.administrator, _PAGE, (outcome, month, "Amazon.com", reason, group, limit, offset)
+            self.administrator_id,
+            _PAGE,
+            (outcome, month, "Amazon.com", reason, group, limit, offset),
         )
 
     def test_months_equal_grouped_outcomes_and_balance_finances(self) -> None:
@@ -160,7 +172,7 @@ class FinancialReviewTests(ReferenceFixture):
             with self.subTest(marketplace=marketplace, year=year):
                 months = self.months(marketplace, year)
                 expected = (
-                    self.as_user(self.administrator, _GROUPED_OUTCOMES, (marketplace, year))
+                    self.connection.execute(_GROUPED_OUTCOMES, (marketplace, year)).fetchall()
                     + self.connection.execute(_NATIVE_FINANCES, (marketplace, year)).fetchall()
                 )
                 self.assertEqual(_by_key(months), _by_key(expected))
@@ -170,7 +182,7 @@ class FinancialReviewTests(ReferenceFixture):
                     [row[:5] for row in months],
                     sorted((row[:5] for row in months), key=lambda key: tuple(map(str, key))),
                 )
-                imbalances = self.as_user(self.administrator, _IMBALANCES, (marketplace, year))
+                imbalances = self.as_user(self.administrator_id, _IMBALANCES, (marketplace, year))
                 self.assertTrue(imbalances)
                 self.assertEqual({row[2:] for row in imbalances}, {(0, 0)})
         january = {
@@ -204,18 +216,18 @@ class FinancialReviewTests(ReferenceFixture):
         # Every reason and group the database defines occurs, so the page tests cover each.
         self.assertEqual(
             {reason for (measure, reason) in january if measure == "DIFFERENCE"},
-            set(cast(list[str], self.one("select private.difference_reasons()"))),
+            set(self.vocabulary("private.difference_reason")),
         )
         self.assertEqual(
             {group for (measure, group) in january if measure == "SELBOX"},
-            set(cast(list[str], self.one("select enum_range(null::private.selbox_group)::text[]"))),
+            set(self.vocabulary("private.selbox_group")),
         )
 
     def test_amount_counts_equal_outcome_page_rows(self) -> None:
         self.review_charges()
         # Each reason or group, and each whole outcome, against its unpaged outcome list.
         checks = self.as_user(
-            self.administrator,
+            self.administrator_id,
             """
             with months as (
                 select * from public.financial_review_months('Amazon.com',2026)
@@ -235,8 +247,8 @@ class FinancialReviewTests(ReferenceFixture):
             ) p
             """,
         )
-        reasons = cast(list[str], self.one("select private.difference_reasons()"))
-        groups = cast(list[str], self.one("select enum_range(null::private.selbox_group)::text[]"))
+        reasons = self.vocabulary("private.difference_reason")
+        groups = self.vocabulary("private.selbox_group")
         self.assertEqual(
             {(row[1], row[2] or row[3]) for row in checks if row[0] == date(2026, 1, 1)},
             {("SELBOX", None), ("DIFFERENCE", None)}
@@ -256,13 +268,12 @@ class FinancialReviewTests(ReferenceFixture):
         ):
             with self.subTest(outcome=outcome, month=month):
                 rows = self.page(outcome, month)
-                expected = self.as_user(
-                    self.administrator,
-                    "select * from public.financial_outcomes where outcome=%s "
-                    "and marketplace_name='Amazon.com' and date_trunc('month',posted_date)=%s "
+                expected = self.connection.execute(
+                    _RECORDS + " where outcome=%s and marketplace_name='Amazon.com' "
+                    "and date_trunc('month',posted_date)=%s "
                     "order by posted_date desc,source_row_id,reason",
                     (outcome, month),
-                )
+                ).fetchall()
                 self.assertEqual(len(rows), count)
                 self.assertEqual(rows, expected)
                 pages = [
@@ -310,7 +321,7 @@ class FinancialReviewTests(ReferenceFixture):
                     self.subTest(params=params),
                     self.assertRaises(psycopg.errors.InvalidParameterValue),
                 ):
-                    self.as_user(self.administrator, query, params)
+                    self.as_user(self.administrator_id, query, params)
 
     def test_review_rejects_member_and_unassigned_accounts(self) -> None:
         self.review_charges()
@@ -320,8 +331,10 @@ class FinancialReviewTests(ReferenceFixture):
             (_PAGE, ("DIFFERENCE", date(2026, 1, 1), "Amazon.com", None, None, 50, 0)),
             ("select * from private.monthly_outcomes(null,null,null)", ()),
         )
-        for role, company in (("member", self.company), ("unassigned", None)):
-            user = self.account(role, company)
+        for role, user in (
+            ("member", self.account("member", self.company)),
+            ("unassigned", self.account("unassigned")),
+        ):
             for query, params in reads:
                 with (
                     self.subTest(role=role, query=query),

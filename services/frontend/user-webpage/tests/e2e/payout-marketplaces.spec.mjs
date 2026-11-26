@@ -11,8 +11,7 @@ function report(number, marketplace, amount, overrides = {}) {
   return {
     id: reportId(number),
     company_id: COMPANY,
-    start_date: "2026-06-01",
-    end_date: "2026-06-30",
+    month: "2026-06-01",
     marketplace_name: marketplace,
     currency: "EUR",
     source_amount: amount,

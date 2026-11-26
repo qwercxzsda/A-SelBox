@@ -1,5 +1,6 @@
 import { Button, NativeSelect } from "@mantine/core";
-import { transactionTrendDateLabel, type TransactionTrendPoint } from "./transaction-trend-chart";
+import { summaryDateLabel } from "./summary-periods.ts";
+import type { TransactionTrendPoint } from "./transaction-trend-chart.ts";
 
 export function TransactionTrendNavigation({
   points,
@@ -46,7 +47,7 @@ export function TransactionTrendNavigation({
           }}
           data={points.map((point) => ({
             value: point.periodStart,
-            label: transactionTrendDateLabel(point),
+            label: summaryDateLabel(point),
           }))}
         />
         <Button

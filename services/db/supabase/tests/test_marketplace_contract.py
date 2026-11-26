@@ -1,15 +1,16 @@
-"""Text marketplace storage retains the shared labels and existing null rules."""
+"""The database and the sync service state the same marketplaces and currencies."""
 
 import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from services.db.supabase.tests import test_company_terms as terms_fixture
-from services.db.supabase.tests.payout_fixtures import prepare_payout
+from services.db.supabase.tests.local_database import require_row
+from services.db.supabase.tests.payout_fixtures import prepare_payout, publish_scope
 from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
 from services.sync.src.amazon.marketplace_names import (
     MARKETPLACE_NAMES,
 )
+from services.sync.src.reference.currencies import CURRENCY_DECIMALS
 
 _SCALAR_COLUMNS = {
     "public.sku_fee_periods": True,
@@ -20,8 +21,6 @@ _INVALID_LABELS = ("Unknown marketplace", "", " ", "amazon.com", " Amazon.com", 
 
 
 class MarketplaceContractTests(SourceModelFixture):
-    publish_terms = terms_fixture.CompanyTermsTests.publish_terms
-
     def test_text_columns_and_checks_match_python_labels_and_nullability(self) -> None:
         relations = list(_SCALAR_COLUMNS)
         columns = self.connection.execute(
@@ -44,6 +43,21 @@ class MarketplaceContractTests(SourceModelFixture):
                 self.connection.execute("select %s::public.marketplace_name", (name,)).fetchone(),
                 (name,),
             )
+
+    def test_currency_constants_match_the_sync_registry(self) -> None:
+        decimals = self.connection.execute(
+            "select code, private.currency_decimals(code) from unnest(%s::text[]) as code",
+            (list(CURRENCY_DECIMALS),),
+        ).fetchall()
+        self.assertEqual(dict(decimals), CURRENCY_DECIMALS)
+        # The function lists every code the domain accepts, so it may name no other.
+        listed = self.connection.execute(
+            "select array_agg(distinct code[1]) from regexp_matches(pg_get_functiondef("
+            "'private.currency_decimals(text)'::regprocedure), '''([A-Z]{3})''', 'g') as code"
+        ).fetchone()
+        self.assertCountEqual(require_row(listed)[0], CURRENCY_DECIMALS)
+        with self.assertRaises(psycopg.errors.CheckViolation), self.connection.transaction():
+            self.connection.execute("select 'XXX'::private.currency_code")
 
     def assert_stored_marketplace_constraints(self, relation: str) -> None:
         column = "marketplace_name"
@@ -70,15 +84,7 @@ class MarketplaceContractTests(SourceModelFixture):
 
     def test_publication_and_direct_storage_preserve_marketplace_boundaries(self) -> None:
         inputs = prepare_payout(self)
-        payload: dict[str, object] = {
-            "company_id": inputs.company,
-            "marketplace_name": "Amazon.com",
-            "currency": "USD",
-            "start_date": "2026-06-01",
-            "end_date": "2026-06-30",
-            "change_reason": "Verify stored market",
-        }
-        self.call("publish_company_payout_report", payload | {"id": new_id()})
+        publish_scope(self, inputs.company)
         self.assertEqual(
             self.connection.execute(
                 "select count(*) from private.finances_transactions where marketplace_name is null"
@@ -93,8 +99,5 @@ class MarketplaceContractTests(SourceModelFixture):
                 self.assertRaises(psycopg.errors.CheckViolation),
                 self.connection.transaction(),
             ):
-                self.call(
-                    "publish_company_payout_report",
-                    payload | {"id": new_id(), "marketplace_name": name},
-                )
+                publish_scope(self, inputs.company, marketplace_name=name)
         self.connection.execute("set constraints all immediate")

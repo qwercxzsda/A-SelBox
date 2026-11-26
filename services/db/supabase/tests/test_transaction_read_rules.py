@@ -5,24 +5,21 @@ from typing import LiteralString
 
 import psycopg
 
-from services.db.supabase.tests.financial_fixtures import FinancialFixture
 from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
-_INLINE_HELPERS = ("private.calculate_service_fee(numeric,numeric)",)
+_INLINE_HELPERS = ("private.calculate_fee_amount(numeric,numeric)",)
 _HELPERS = (
     *_INLINE_HELPERS,
-    "private.mature_cutoff_date()",
-    "private.financial_account_visible()",
-    "private.validate_transaction_filters(date,date,uuid[],text[],text[],text[],text[],boolean)",
-    "private.validate_page_bounds(integer,bigint)",
+    "private.validate_selection(anyarray)",
+    "private.validate_page_bounds(integer,bigint,integer)",
 )
 
 
 class TransactionReadRulesTests(SourceModelFixture):
-    assign = FinancialFixture.assign
+    assign = SourceModelFixture.assign
 
-    def test_only_sale_and_refund_principal_components_have_finances_fee_bases(self) -> None:
+    def test_only_sale_and_refund_principal_amounts_have_finances_fee_bases(self) -> None:
         self.finances(
             [
                 self.transaction("100"),
@@ -32,8 +29,7 @@ class TransactionReadRulesTests(SourceModelFixture):
         )
         self.assertCountEqual(
             self.connection.execute(
-                "select component_type,fee_base from public.finances_preprocess_entries "
-                "where is_current"
+                "select amount_type,fee_base from private.finances_amount_records where is_current"
             ).fetchall(),
             [
                 ("PRODUCT_SALES", Decimal(100)),
@@ -42,7 +38,7 @@ class TransactionReadRulesTests(SourceModelFixture):
             ],
         )
 
-    def test_service_fee_sign_zero_null_and_precision_examples(self) -> None:
+    def test_fee_amount_sign_zero_null_and_precision_examples(self) -> None:
         examples = (
             ("100", "5", "-5"),
             ("-25", "5", "1.25"),
@@ -57,7 +53,7 @@ class TransactionReadRulesTests(SourceModelFixture):
             with self.subTest(base=base, rate=rate):
                 self.assertEqual(
                     self.connection.execute(
-                        "select private.calculate_service_fee(%s::numeric,%s::numeric)",
+                        "select private.calculate_fee_amount(%s::numeric,%s::numeric)",
                         (base, rate),
                     ).fetchone(),
                     (Decimal(expected) if expected is not None else None,),
@@ -69,11 +65,17 @@ class TransactionReadRulesTests(SourceModelFixture):
             "select private.validate_page_bounds(1001,0)",
             "select private.validate_page_bounds(25,-1)",
             "select private.validate_page_bounds(25,9007199254740992)",
-            "select private.validate_transaction_filters('2026-06-02','2026-06-01',null,null,null)",
-            "select private.validate_transaction_filters('infinity',null,null,null,null)",
-            "select private.validate_transaction_filters(null,null,null,array[null],null)",
-            "select private.validate_transaction_filters(null,null,null,array[['a'],['b']],null)",
-            "select private.validate_transaction_filters(null,null,null,null,null,null,null,true)",
+            "select private.transaction_filter("
+            """'{"date_from":"2026-06-02","date_to":"2026-06-01"}')""",
+            """select private.transaction_filter('{"date_from":"infinity"}')""",
+            """select private.transaction_filter('{"skus":[null]}')""",
+            """select private.transaction_filter('{"skus":[["a"],["b"]]}')""",
+            """select private.transaction_filter('{"sku":["a"]}')""",
+            "select private.transaction_filter('[]')",
+            "select private.transaction_filter(null)",
+            "select private.validate_selection(array[null]::text[])",
+            "select private.validate_selection(array[['a'],['b']])",
+            "select private.validate_page_bounds(101,0,100)",
         )
         for query in queries:
             with (
@@ -114,13 +116,15 @@ class TransactionReadRulesTests(SourceModelFixture):
         ).fetchall()
         self.assertEqual(rows, [])
 
-    def test_current_terms_use_exact_sku_identity_and_do_not_broaden_member_scope(self) -> None:
+    def test_current_assignments_use_exact_sku_identity_and_do_not_broaden_member_scope(
+        self,
+    ) -> None:
         first, first_sku = self.owner()
         second, second_sku = self.owner("SKU ")
         self.fee(first_sku, [("2026-01-01", None, "5")])
         self.fee(second_sku, [("2026-01-01", None, "9")])
         self.assign("UNASSIGNED", None)
-        query = "select sku,company_id::text from private.current_sku_terms order by sku"
+        query = "select sku,company_id::text from private.current_sku_assignments order by sku"
         self.assertEqual(
             self.as_user(self.administrator(), query),
             [
@@ -136,6 +140,6 @@ class TransactionReadRulesTests(SourceModelFixture):
             "select c.reloptions,has_table_privilege('authenticated',c.oid,'SELECT'),"
             "has_table_privilege('anon',c.oid,'SELECT'),"
             "has_table_privilege('service_role',c.oid,'SELECT') "
-            "from pg_class c where c.oid='private.current_sku_terms'::regclass"
+            "from pg_class c where c.oid='private.current_sku_assignments'::regclass"
         ).fetchone()
         self.assertEqual(row, (["security_invoker=true"], True, False, False))

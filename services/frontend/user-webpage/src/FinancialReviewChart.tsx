@@ -1,14 +1,14 @@
 import { useId, useState } from "react";
 import { Group, Paper, Title } from "@mantine/core";
-import { REVIEW_REASONS, type ReviewReason } from "./api/financial-review";
-import { REVIEW_REASON_LABELS } from "./categories";
-import { projectDifferenceChart } from "./financial-review-chart";
-import type { ReviewYear } from "./financial-review-model";
-import { reviewMonthCount } from "./financial-review-view";
-import { EmptyState } from "./EmptyState";
-import { FinancialReviewChartLegend } from "./FinancialReviewChartLegend";
-import { FinancialReviewChartPlot } from "./FinancialReviewChartPlot";
-import { HelpPopover } from "./HelpPopover";
+import { REVIEW_REASONS, type ReviewReason } from "./api/financial-review.ts";
+import { REVIEW_REASON_LABELS } from "./categories.ts";
+import { projectDifferenceChart } from "./financial-review-chart.ts";
+import type { ReviewYear } from "./financial-review-model.ts";
+import { reviewMonthCount } from "./financial-review-view.ts";
+import { EmptyState } from "./EmptyState.tsx";
+import { FinancialReviewChartLegend } from "./FinancialReviewChartLegend.tsx";
+import { FinancialReviewChartPlot } from "./FinancialReviewChartPlot.tsx";
+import { HelpPopover } from "./HelpPopover.tsx";
 
 const REASON_HELP: Record<ReviewReason, string> = {
   NO_ASSIGNMENT: "No company is assigned to the SKU or ID.",

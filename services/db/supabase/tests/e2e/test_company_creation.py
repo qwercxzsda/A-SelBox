@@ -15,11 +15,11 @@ class CompanyCreationApiTests(LocalWorkflowCase):
             "POST",
             "/rest/v1/rpc/workspace_revisions",
             token=administrator,
-            json={"p_sources": ["fees"]},
+            json={"p_areas": ["fees"]},
         ).json()["revisions"]["fees"]
         name = f"New company {uuid7()}"
         response = self.stack.request(
-            "POST", _ENDPOINT, token=administrator, json={"company_name": f" \t{name}\n "}
+            "POST", _ENDPOINT, token=administrator, json={"p_name": f" \t{name}\n "}
         )
         self.assertEqual(response.status_code, 200)
         company = response.json()[0]
@@ -30,11 +30,11 @@ class CompanyCreationApiTests(LocalWorkflowCase):
             "POST",
             "/rest/v1/rpc/workspace_revisions",
             token=administrator,
-            json={"p_sources": ["fees"]},
+            json={"p_areas": ["fees"]},
         ).json()["revisions"]["fees"]
         self.assertNotEqual(after, revision)
         duplicate = self.stack.request(
-            "POST", _ENDPOINT, token=administrator, json={"company_name": name.upper()}
+            "POST", _ENDPOINT, token=administrator, json={"p_name": name.upper()}
         )
         self.assertEqual(duplicate.status_code, 200)
         self.assertEqual(duplicate.json(), [{**company, "created": False}])
@@ -51,14 +51,12 @@ class CompanyCreationApiTests(LocalWorkflowCase):
         _, unassigned = self.create_auth_user(user_metadata={"access_role": "administrator"})
         for token in (None, unassigned):
             for name in ("Unauthorized", " "):
-                denied = self.stack.request(
-                    "POST", _ENDPOINT, token=token, json={"company_name": name}
-                )
+                denied = self.stack.request("POST", _ENDPOINT, token=token, json={"p_name": name})
                 self.assertIn(denied.status_code, (401, 403))
                 self.assertEqual(denied.json()["code"], "42501")
         for name in (None, "", " \n\t ", "x" * 201):
             invalid = self.stack.request(
-                "POST", _ENDPOINT, token=administrator, json={"company_name": name}
+                "POST", _ENDPOINT, token=administrator, json={"p_name": name}
             )
             self.assertEqual(invalid.status_code, 400)
             self.assertEqual(invalid.json()["code"], "22023")

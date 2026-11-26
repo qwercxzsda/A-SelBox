@@ -1,18 +1,18 @@
 import { useRef, type RefObject } from "react";
-import type { Assignment } from "./api/assignment-types";
-import { AssignmentAppliedFilters } from "./AssignmentAppliedFilters";
-import { AssignmentTable } from "./AssignmentTable";
+import type { Assignment } from "./api/assignment-types.ts";
+import { AssignmentAppliedFilters } from "./AssignmentAppliedFilters.tsx";
+import { AssignmentTable } from "./AssignmentTable.tsx";
 import {
   CLEARED_ASSIGNMENT_FILTERS,
   filterAssignments,
   type AssignmentListState,
-} from "./assignments-view";
-import { EmptyState } from "./EmptyState";
-import { ListPageNavigation } from "./ListPageNavigation";
-import { ListToolbar } from "./ListToolbar";
-import { paginateLocalList } from "./local-list";
-import { showsBottomPager } from "./pagination";
-import { revealSection } from "./reveal-section";
+} from "./assignments-view.ts";
+import { EmptyState } from "./EmptyState.tsx";
+import { ListPageNavigation } from "./ListPageNavigation.tsx";
+import { ListToolbar } from "./ListToolbar.tsx";
+import { paginateLocalList } from "./local-list.ts";
+import { showsBottomPager } from "./pagination.ts";
+import { revealSection } from "./reveal-section.ts";
 
 function emptyTitle(filtered: boolean, administrator: boolean) {
   if (filtered) return "No matching assignments";
@@ -86,12 +86,6 @@ export function AssignmentList({
           canPrevious,
           canNext,
           ariaLabel: "Assignments pagination",
-          onPrevious: () => {
-            changePage(page.pageIndex - 1);
-          },
-          onNext: () => {
-            changePage(page.pageIndex + 1);
-          },
           onPageChange: changePage,
         }}
         rowCount={page.visibleItems.length}

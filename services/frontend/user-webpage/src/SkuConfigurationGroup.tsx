@@ -1,12 +1,15 @@
 import { useId } from "react";
 import { Group, Table, Title } from "@mantine/core";
-import { StatusBadge } from "./StatusBadge";
-import type { SkuConfigurationItem, SkuConfigurationPeriod } from "./api";
-import { inspectableRowProps } from "./inspectable-row";
-import { FEE_STATUS_LABELS, FEE_STATUS_TONES, type FeeStatus } from "./fee-status";
-import { FeePeriodDateCells } from "./SkuFeePeriods";
-import { TableDisclosure } from "./TableDisclosure";
-import { currentFeePeriods, feeRateLabel, utcToday } from "./fee-rate-summary";
+import { StatusBadge } from "./StatusBadge.tsx";
+import type {
+  SkuConfigurationItem,
+  SkuConfigurationPeriod,
+} from "./api/sku-configuration-types.ts";
+import { inspectableRowProps } from "./inspectable-row.ts";
+import { FEE_STATUS_LABELS, FEE_STATUS_TONES, type FeeStatus } from "./fee-status.ts";
+import { FeePeriodDateCells } from "./SkuFeePeriods.tsx";
+import { TableDisclosure } from "./TableDisclosure.tsx";
+import { currentFeePeriods, feeRateLabel, utcToday } from "./fee-rate-summary.ts";
 import "./GroupedTable.css";
 
 function FeeStatusLabels({ statuses }: { statuses: readonly FeeStatus[] }) {

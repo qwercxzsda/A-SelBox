@@ -1,11 +1,11 @@
 """Isolated checks for complete successful archive manifests and offline retrieval."""
 
-from services.db.supabase.tests.finances_fixtures import finances_capture, native_transaction
 from services.db.supabase.tests.integration_support import (
     DatabaseTestCase,
     TransactionDatabase,
 )
 from services.db.supabase.tests.local_database import require_row
+from services.db.supabase.tests.native_finances import finances_capture, native_transaction
 from services.sync.src.archives.serialization import document_from_payload
 from services.sync.src.finances.acquisition_models import FinancesAcquisition
 from services.sync.src.finances.acquisition_serialization import finances_acquisition_from_payload

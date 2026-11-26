@@ -297,6 +297,9 @@
   width: 14px;
   height: 12px;
   background-color: #64748b;
+}
+.transaction-trend-chart .amount-trend-bar[data-part="feeAmount"],
+.transaction-trend-fee-key > span {
   background-image: repeating-linear-gradient(
     -45deg,
     rgb(255 255 255 / 85%) 0,

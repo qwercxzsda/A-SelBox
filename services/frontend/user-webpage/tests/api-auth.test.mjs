@@ -157,11 +157,12 @@ test("client configuration requires a publishable key and rejects JWT and secret
 test("company and SKU lookups advance by actual returned rows under a smaller server page cap", async () => {
   const rows = [0, 1, 2].map((index) => ({
     id: `identity-${index}`,
+    key_id: `key-${index}`,
     name: `Company ${index}`,
     created_at: "2026-08-01T12:34:56Z",
     sku: `SKU_${index}`,
     company_id: "company-a",
-    terms_version_id: `version-${index}`,
+    assignment_version_id: `version-${index}`,
   }));
   for (const method of ["fetchCompanies", "fetchSkuAssignments"]) {
     const offsets = [];

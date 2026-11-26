@@ -1,6 +1,6 @@
 import { Modal, Text } from "@mantine/core";
-import { DateFilter } from "./DateFilter";
-import type { DateRange } from "./summary-periods";
+import { DateFilter } from "./DateFilter.tsx";
+import type { DateRange } from "./summary-periods.ts";
 
 export function SummaryDatePicker({
   opened,

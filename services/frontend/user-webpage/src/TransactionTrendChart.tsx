@@ -1,20 +1,18 @@
 import { Text } from "@mantine/core";
 import { useState } from "react";
-import type { AmountTrendPoint } from "./AmountTrendPlot";
-import { TRANSACTION_TYPE_GROUPS, type TypeGroupId } from "./transaction-type-families";
-import type { DateRange } from "./summary-periods";
+import type { TransactionTrendGranularity } from "./api/types.ts";
+import type { AmountTrendPoint } from "./AmountTrendPlot.tsx";
+import type { TypeGroupId } from "./transaction-type-families.ts";
+import { summaryDateLabel, type DateRange } from "./summary-periods.ts";
 import {
   projectTransactionTrend,
-  transactionTrendDateLabel,
   transactionTrendPoints,
-  transactionTrendShortLabel,
   type TransactionTrendAmount,
-  type TransactionTrendGranularity,
-} from "./transaction-trend-chart";
-import { describeTrendAmounts, trendAmountText } from "./transaction-trend-labels";
-import { TransactionTrendInspection } from "./TransactionTrendInspection";
-import { TransactionTrendViewport, type TrendRevealRequest } from "./TransactionTrendViewport";
-import { MissingFeeRateNote } from "./FinancialAmounts";
+} from "./transaction-trend-chart.ts";
+import { describeTrendAmounts, trendAmountText } from "./transaction-trend-labels.ts";
+import { TransactionTrendInspection } from "./TransactionTrendInspection.tsx";
+import { TransactionTrendViewport, type TrendRevealRequest } from "./TransactionTrendViewport.tsx";
+import { MissingFeeRateNote } from "./FinancialAmounts.tsx";
 import "./TransactionTrendChart.css";
 
 function readPoints(
@@ -52,23 +50,19 @@ export function TransactionTrendChart({
   const { points, error } = readPoints(rows, granularity, range);
   const chart = projectTransactionTrend(points);
   const inspected = points.find((point) => point.periodStart === inspectedPeriod) ?? points.at(-1);
-  const periodName = granularity === "day" ? "day" : "week";
-  const title = granularity === "day" ? "Daily" : "Weekly";
   const scope = `${marketplace} (${currency})`;
   const missingFeeCount = points.reduce((count, point) => count + point.missingFeeCount, 0);
-  const groupLabels = new Map(TRANSACTION_TYPE_GROUPS.map((group) => [group.id, group.label]));
   function navigate(id: string) {
     setInspectedPeriod(id);
     setRevealRequest((current) => ({ id, revision: (current?.revision ?? 0) + 1 }));
   }
   function openPeriod(id: string, groupId?: string) {
     const point = points.find((entry) => entry.periodStart === id);
-    const group =
-      groupId === undefined
-        ? undefined
-        : TRANSACTION_TYPE_GROUPS.find((entry) => entry.id === groupId);
-    if (point && (groupId === undefined || group))
-      onSelect({ from: point.from, to: point.to }, group?.id);
+    if (point)
+      onSelect(
+        { from: point.from, to: point.to },
+        point.groups.find((group) => group.id === groupId)?.id,
+      );
   }
   if (error)
     return (
@@ -82,28 +76,27 @@ export function TransactionTrendChart({
         No matching transactions
       </Text>
     );
-  const plotted: AmountTrendPoint[] = (chart?.points ?? []).map((point) => ({
-    id: point.periodStart,
-    shortLabel: transactionTrendShortLabel(point.from),
-    accessibleLabel: `Open transaction totals for ${transactionTrendDateLabel(point)} in ${scope}`,
-    description: `${transactionTrendDateLabel(point)}: ${describeTrendAmounts(point, currency, point.missingFeeCount)}; ${String(point.rowCount)} transactions`,
-    opensDialog: true,
-    amountY: null,
-    lineY: point.lineY,
-    segments: point.segments.map((segment) => {
-      const group = point.groups.find((entry) => entry.id === segment.familyId);
-      const label = groupLabels.get(segment.familyId) ?? segment.familyId;
-      return {
+  const plotted: AmountTrendPoint[] = (chart?.points ?? []).map((point) => {
+    const dates = summaryDateLabel(point);
+    const action = `Open transaction totals for ${dates} in ${scope}`;
+    return {
+      id: point.periodStart,
+      // Axis ticks show MM-DD, the visible part of the period's YYYY-MM-DD name.
+      shortLabel: point.from.slice(5),
+      accessibleLabel: action,
+      description: `${dates}: ${describeTrendAmounts(point, currency)}; ${String(point.rowCount)} transactions`,
+      lineY: point.lineY,
+      segments: point.segments.map(({ group, amount, ...segment }) => ({
         ...segment,
-        description: `${label}: ${describeTrendAmounts(group, currency, segment.missingFeeCount)}. ${segment.part === "serviceFee" ? "Service fee" : "Reported"} contribution: ${trendAmountText(segment.amount, currency, "companyAmount", segment.missingFeeCount)}`,
-        actionLabel: `${label}: Open transaction totals for ${transactionTrendDateLabel(point)} in ${scope}, ${segment.part === "serviceFee" ? "service fee" : "reported"} contribution`,
-      };
-    }),
-  }));
+        description: `${group.label}: ${describeTrendAmounts(group, currency)}. ${segment.part === "feeAmount" ? "Service fee" : "Reported"} contribution: ${trendAmountText(amount, currency, "companyAmount", group.missingFeeCount)}`,
+        actionLabel: `${group.label}: ${action}, ${segment.part === "feeAmount" ? "service fee" : "reported"} contribution`,
+      })),
+    };
+  });
   return (
     <figure
       className="transaction-trend-chart"
-      aria-label={`${title} company amount trend for ${scope}`}
+      aria-label={`${granularity === "day" ? "Daily" : "Weekly"} company amount trend for ${scope}`}
     >
       <MissingFeeRateNote count={missingFeeCount} mb={6} />
       {chart ? (
@@ -112,13 +105,12 @@ export function TransactionTrendChart({
           points={plotted}
           currency={currency}
           scope={scope}
-          periodName={periodName}
+          periodName={granularity}
           inspectedId={inspected.periodStart}
           revealRequest={revealRequest}
           onInspect={setInspectedPeriod}
           onNavigate={navigate}
           onSelect={openPeriod}
-          onSelectSegment={openPeriod}
         />
       ) : (
         <Text size="sm" c="dimmed">
@@ -126,7 +118,7 @@ export function TransactionTrendChart({
         </Text>
       )}
       {chart?.points.some((point) =>
-        point.segments.some((segment) => segment.part === "serviceFee"),
+        point.segments.some((segment) => segment.part === "feeAmount"),
       ) ? (
         <div className="transaction-trend-fee-key">
           <span aria-hidden="true" />
@@ -138,7 +130,7 @@ export function TransactionTrendChart({
         inspected={inspected}
         currency={currency}
         scope={scope}
-        periodName={periodName}
+        periodName={granularity}
         colors={new Map(chart?.groups.map((group) => [group.id, group.color]) ?? [])}
         onNavigate={navigate}
         onSelect={onSelect}

@@ -1,23 +1,23 @@
 import { useEffect } from "react";
 import { Drawer } from "@mantine/core";
-import { asReviewReason, asSelboxGroup } from "./api/financial-review";
-import { decodeFinancialSourceSelection } from "./api/financial-source";
-import { isJsonObject } from "./api/validation";
-import type { Identity } from "./auth-session";
-import { formatRecordMonth } from "./date-display";
-import { decodeDetailPage } from "./detail-view-state";
-import { DetailDrawer } from "./DetailDrawer";
-import { DetailSection } from "./DetailSection";
-import type { ReviewYear } from "./financial-review-model";
-import { selectionFor, type ReviewSelection } from "./financial-review-view";
-import type { OpenedOutcome } from "./FinancialReviewOutcomeTable";
-import { FinancialReviewBreakdown } from "./FinancialReviewBreakdown";
-import { FinancialReviewMonthNavigation } from "./FinancialReviewMonthNavigation";
-import { FinancialReviewTotals } from "./FinancialReviewTotals";
-import { FinancialSourceRecord } from "./FinancialSourceRecord";
-import { PayoutReadiness } from "./PayoutReadiness";
-import { useDrawerFocusReturn } from "./use-drawer-focus-return";
-import { useWorkspacePreference } from "./use-workspace-preference";
+import { asReviewReason, asSelboxGroup } from "./api/financial-review.ts";
+import { decodeFinancialSourceSelection } from "./api/financial-source.ts";
+import { isJsonObject } from "./api/validation.ts";
+import type { Identity } from "./auth-session.ts";
+import { formatRecordMonth } from "./date-display.ts";
+import { decodeDetailPage } from "./detail-view-state.ts";
+import { DetailDrawer } from "./DetailDrawer.tsx";
+import { DetailSection } from "./DetailSection.tsx";
+import type { ReviewYear } from "./financial-review-model.ts";
+import { selectionFor, type ReviewSelection } from "./financial-review-view.ts";
+import type { OpenedOutcome } from "./FinancialReviewOutcomeTable.tsx";
+import { FinancialReviewBreakdown } from "./FinancialReviewBreakdown.tsx";
+import { FinancialReviewMonthNavigation } from "./FinancialReviewMonthNavigation.tsx";
+import { FinancialReviewTotals } from "./FinancialReviewTotals.tsx";
+import { FinancialSourceRecord } from "./FinancialSourceRecord.tsx";
+import { PayoutReadiness } from "./PayoutReadiness.tsx";
+import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
 
 /**
  * List names: "<outcome>:<marketplace>:<month>:<reason or group>" for records and
@@ -230,7 +230,6 @@ export function FinancialReviewMonthDetail({
       <FinancialSourceRecord
         identity={identity}
         selection={month ? (record?.source ?? null) : null}
-        stacked
         onClose={() => {
           setRecord(null);
         }}

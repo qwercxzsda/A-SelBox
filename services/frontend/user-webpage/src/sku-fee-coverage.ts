@@ -1,21 +1,11 @@
-import marketplaces from "./generated/marketplaces.json" with { type: "json" };
-import { requireCalendarDate } from "./api/filters.ts";
+import { isCalendarDate } from "./api/filters.ts";
 import { isFeeRate } from "./api/sku-configuration-codec.ts";
+import { isMarketplace } from "./api/validation.ts";
 import type {
   SkuConfigurationPeriod,
   SkuConfigurationRequirement,
 } from "./api/sku-configuration-types.ts";
 
-const MARKETPLACES = new Set<string>(marketplaces);
-export const isMarketplace = (value: string) => MARKETPLACES.has(value);
-export function isCalendarDate(value: string): boolean {
-  try {
-    requireCalendarDate(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
 interface Interval {
   valid_from: string;
   valid_to: string | null;

@@ -6,7 +6,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { WorkspaceContext } from "./workspace-preferences-context";
+import { WorkspaceContext } from "./workspace-preferences-context.ts";
 
 /**
  * A workspace preference with two setters: the first records a user's change (a new history entry

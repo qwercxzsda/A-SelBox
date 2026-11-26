@@ -483,7 +483,7 @@ for (const role of ["member", "administrator"]) {
     const catalogs = workspace.identityRequests.length;
 
     await poll(page, workspace);
-    expect(workspace.revisionRequests.at(-1).sources).toContain("inventory");
+    expect(workspace.revisionRequests.at(-1).areas).toContain("inventory");
     expect(inventory.requests).toHaveLength(reads);
     expect(financialReads(workspace)).toEqual(financial);
     expect(workspace.identityRequests).toHaveLength(catalogs);
@@ -513,7 +513,7 @@ for (const role of ["member", "administrator"]) {
       options: workspace.optionRequests.length,
     });
     if (role === "member")
-      expect(workspace.revisionRequests.at(-1).sources).toEqual(["fees", "inventory"]);
+      expect(workspace.revisionRequests.at(-1).areas).toEqual(["fees", "inventory"]);
 
     const previousCatalogs = workspace.identityRequests.length;
     inventory.rows = [inventoryRow("NEW-OWNERSHIP")];

@@ -1,8 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
 import { useForm } from "@mantine/form";
-import type { SkuConfigurationChange } from "./api";
-import type { FeeEditorState } from "./workspace-view-state";
-import { movePeriodPaths, sameFeePeriods } from "./sku-configuration-form";
+import type { SkuConfigurationChange } from "./api/sku-configuration-types.ts";
+import type { FeeEditorState } from "./workspace-view-state.ts";
+import { movePeriodPaths, sameFeePeriods } from "./sku-configuration-form.ts";
 
 export function useSkuEditorForm(
   editing: FeeEditorState,

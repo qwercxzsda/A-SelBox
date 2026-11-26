@@ -47,7 +47,7 @@ export function reviewOutcome(index, overrides = {}) {
     marketplace_name: "Amazon.com",
     currency: "USD",
     posted_date: "2025-01-15",
-    component_type: "STORAGE_FEES",
+    amount_type: "STORAGE_FEES",
     outcome: "DIFFERENCE",
     reason: "NO_ASSIGNMENT",
     selbox_group: null,
@@ -62,12 +62,12 @@ export function reviewOutcome(index, overrides = {}) {
   };
 }
 
-/** January's rounding record is a balancing entry (KEY), as the database computes it. */
+/** January's rounding record is a balancing entry, which the database gives the source FINANCES. */
 const REVIEW_OUTCOMES = [
   reviewOutcome(1, { fnsku: "X000000001", asin: "B000000001" }),
   reviewOutcome(2, { source: "STORAGE", posted_date: "2025-01-10" }),
   reviewOutcome(3, {
-    source: "KEY",
+    source: "FINANCES",
     reason: "ROUNDING",
     base_amount: "-0.0002",
     tax_amount: "0",
@@ -78,7 +78,7 @@ const REVIEW_OUTCOMES = [
     outcome: "SELBOX",
     reason: null,
     selbox_group: "ACCOUNT_FEE",
-    component_type: "SUBSCRIPTION_FEES",
+    amount_type: "SUBSCRIPTION_FEES",
     sku: null,
     base_amount: "-5",
     tax_amount: "-0.5",

@@ -1,13 +1,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Text } from "@mantine/core";
-import { DETAIL_PAGE_SIZE } from "./api/pagination";
-import { ErrorAlert } from "./ErrorAlert";
-import { loadErrorDetail } from "./load-error";
-import { LoadingStatus } from "./LoadingStatus";
-import { lastPageIndex } from "./pagination";
-import { DetailPagination, type DetailPaginationState } from "./DetailPagination";
-import { revealSection } from "./reveal-section";
-import { drawerScroller, useScrollReserve } from "./scroll-reserve";
+import { DETAIL_PAGE_SIZE } from "./api/pagination.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { loadErrorDetail } from "./load-error.ts";
+import { LoadingStatus } from "./LoadingStatus.tsx";
+import { lastPageIndex } from "./pagination.ts";
+import { DetailPagination, type DetailPaginationState } from "./DetailPagination.tsx";
+import { revealSection } from "./reveal-section.ts";
+import { drawerScroller, useScrollReserve } from "./scroll-reserve.ts";
 
 interface DetailQuery {
   isPending: boolean;
@@ -71,6 +71,21 @@ export function DetailData({
     else focusResults();
     pagination?.onPageChange(page);
   }
+  const pager = (bottom: boolean) =>
+    visiblePagination ? (
+      <DetailPagination
+        pagination={{
+          ...visiblePagination,
+          onPageChange: (page) => {
+            changePage(page, bottom);
+          },
+        }}
+        label={label}
+        rowCount={rowCount}
+        disabled={query.isFetching}
+        bottom={bottom}
+      />
+    ) : null;
   return (
     <div
       ref={sectionRef}
@@ -106,34 +121,9 @@ export function DetailData({
           {emptyMessage}
         </Text>
       ) : null}
-      {visiblePagination ? (
-        <DetailPagination
-          pagination={{
-            ...visiblePagination,
-            onPageChange: (page) => {
-              changePage(page, false);
-            },
-          }}
-          label={label}
-          rowCount={rowCount}
-          disabled={query.isFetching}
-        />
-      ) : null}
+      {pager(false)}
       {children}
-      {visiblePagination && rowCount > 10 ? (
-        <DetailPagination
-          pagination={{
-            ...visiblePagination,
-            onPageChange: (page) => {
-              changePage(page, true);
-            },
-          }}
-          label={label}
-          rowCount={rowCount}
-          disabled={query.isFetching}
-          bottom
-        />
-      ) : null}
+      {rowCount > 10 ? pager(true) : null}
     </div>
   );
 }

@@ -1,9 +1,9 @@
 import { useQuery, type QueryKey } from "@tanstack/react-query";
-import { fetchFinancialOutcomes } from "./api";
-import type { OutcomeFilters } from "./api/financial-review";
-import type { Identity } from "./auth-session";
-import { DetailData } from "./DetailData";
-import { FinancialReviewOutcomeTable, type OpenedOutcome } from "./FinancialReviewOutcomeTable";
+import { apiClient } from "./api/client.ts";
+import type { OutcomeFilters } from "./api/financial-review.ts";
+import type { Identity } from "./auth-session.ts";
+import { DetailData } from "./DetailData.tsx";
+import { FinancialReviewOutcomeTable, type OpenedOutcome } from "./FinancialReviewOutcomeTable.tsx";
 
 /**
  * One outcome's records keep the previous rows while another page, month, reason or group
@@ -56,7 +56,7 @@ export function FinancialReviewRecords({
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) =>
-      fetchFinancialOutcomes(identity.session.access_token, filters, pageIndex, signal),
+      apiClient().fetchFinancialOutcomes(identity.session.access_token, filters, pageIndex, signal),
     placeholderData: (previous, previousQuery) =>
       previousQuery && sameOutcomeRecords(previousQuery.queryKey, queryKey) ? previous : undefined,
   });

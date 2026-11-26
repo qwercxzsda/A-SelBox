@@ -51,45 +51,8 @@ class Numeric:
         coefficient += right_coefficient * 10 ** (right_exponent - exponent)
         return Numeric(_decimal_from_components(coefficient, exponent))
 
-    def __radd__(self, other: int) -> Numeric:
-        return self + other
-
-    def __sub__(self, other: object) -> Numeric:
-        if not isinstance(other, Numeric | int) or isinstance(other, bool):
-            return NotImplemented
-        return self + -Numeric(other)
-
-    def __rsub__(self, other: object) -> Numeric:
-        if not isinstance(other, Numeric | int) or isinstance(other, bool):
-            return NotImplemented
-        return Numeric(other) - self
-
-    def __mul__(self, other: object) -> Numeric:
-        if not isinstance(other, Numeric | int) or isinstance(other, bool):
-            return NotImplemented
-        left_coefficient, left_exponent = _components(self.value)
-        right = other if isinstance(other, Numeric) else Numeric(other)
-        right_coefficient, right_exponent = _components(right.value)
-        return Numeric(
-            _decimal_from_components(
-                left_coefficient * right_coefficient, left_exponent + right_exponent
-            )
-        )
-
-    def __rmul__(self, other: int) -> Numeric:
-        return self * other
-
-    def __neg__(self) -> Numeric:
-        return Numeric(self.value.copy_negate())
-
-    def __abs__(self) -> Numeric:
-        return Numeric(self.value.copy_abs())
-
     def __bool__(self) -> bool:
         return bool(self.value)
-
-    def __int__(self) -> int:
-        return int(self.value)
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, Numeric):
@@ -130,5 +93,3 @@ def _decimal_from_components(coefficient: int, exponent: int) -> Decimal:
 
 
 ZERO = Numeric(0)
-
-__all__ = ["NUMERIC_PRECISION_BOUND", "ZERO", "Numeric", "NumericBoundError"]

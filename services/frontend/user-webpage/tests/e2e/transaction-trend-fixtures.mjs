@@ -23,8 +23,8 @@ export function trendBucket(
   const source = type === "STORAGE_FEES" ? "STORAGE" : "FINANCES";
   return {
     ...summaryBucket(date, amount, options),
-    activity_at: `${date}T12:00:00.000000Z`,
-    component_type: type,
+    posted_at: `${date}T12:00:00.000000Z`,
+    amount_type: type,
     source,
     sku,
     company_id: TREND_COMPANY,
@@ -39,7 +39,7 @@ export async function setupTrendPage(page, role = "member", extraRows = []) {
   fixture.assignments = skuAssignments(["ALPHA", "BETA"], TREND_COMPANY);
   fixture.aggregateRows = [
     trendBucket("2026-11-15", "1"),
-    trendBucket("2026-11-14", "100", { serviceFee: "-5", companyAmount: "95" }),
+    trendBucket("2026-11-14", "100", { feeAmount: "-5", companyAmount: "95" }),
     trendBucket("2026-11-14", "-10", { type: "STORAGE_FEES" }),
     trendBucket("2026-11-13", "20", { sku: "BETA" }),
     trendBucket("2026-11-14", "30", { marketplace: "Amazon.ca", currency: "CAD" }),
@@ -51,8 +51,8 @@ export async function setupTrendPage(page, role = "member", extraRows = []) {
   fixture.liveRows = fixture.aggregateRows.map((row, index) => ({
     ...liveRow("TREND", index + 1, TREND_COMPANY),
     ...row,
-    source_amount: row.reported_amount,
-    fee_amount: row.service_fee,
+    source_amount: row.source_amount,
+    fee_amount: row.fee_amount,
   }));
   await signIn(page);
   await expect(page.getByRole("region", { name: "Current totals", exact: true })).toBeVisible({

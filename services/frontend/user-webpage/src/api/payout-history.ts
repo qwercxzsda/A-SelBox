@@ -14,22 +14,21 @@ interface PayoutScopeOptions extends PayoutReportScope {
   signal?: AbortSignal;
 }
 
-export interface FetchPayoutHistoryOptions extends PayoutScopeOptions {
+interface FetchPayoutHistoryOptions extends PayoutScopeOptions {
   pageIndex: number;
 }
 
-export interface FetchPayoutVersionOptions extends PayoutScopeOptions {
+interface FetchPayoutVersionOptions extends PayoutScopeOptions {
   reportId: string;
 }
 
 function payoutScopeParams(scope: PayoutReportScope): URLSearchParams {
   requirePayoutScope(scope);
-  const { companyId, startDate, endDate, currency, marketplaceName } = scope;
+  const { companyId, month, currency, marketplaceName } = scope;
   return new URLSearchParams({
     select: DATASET_CONFIG.payouts.selectColumns.join(","),
     company_id: `eq.${companyId}`,
-    start_date: `eq.${startDate}`,
-    end_date: `eq.${endDate}`,
+    month: `eq.${month}`,
     currency: currency === null ? "is.null" : `eq.${currency}`,
     marketplace_name: marketplaceName === null ? "is.null" : `eq.${marketplaceName}`,
   });

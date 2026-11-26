@@ -7,7 +7,7 @@ import { applyDates } from "./table-actions.mjs";
 const companyId = "0198b50b-701a-7000-8000-000000000001";
 const reportId = "0198b50b-701a-7000-8000-000000000002";
 const date = "2026-06-30";
-const fields = ["reportedAmount", "serviceFee", "companyAmount"];
+const fields = ["sourceAmount", "feeAmount", "companyAmount"];
 const labels = ["Reported amount", "Service fee", "Company amount"];
 
 function recordRow(table, sku) {
@@ -23,7 +23,7 @@ function sumKnown(rows, field) {
 
 function totals(rows) {
   return {
-    serviceFee: sumKnown(rows, "fee_amount"),
+    feeAmount: sumKnown(rows, "fee_amount"),
     companyAmount: sumKnown(rows, "company_amount"),
     rowCount: rows.length,
     knownCompanyCount: rows.filter((row) => row.company_amount !== null).length,
@@ -33,12 +33,12 @@ function totals(rows) {
 function record(type, amount, index, fee = "0") {
   return {
     ...liveRow(type, index, companyId),
-    activity_date: date,
-    component_type: type,
+    posted_date: date,
+    amount_type: type,
     source_amount: amount,
     fee_amount: fee,
     company_amount: fee === null ? null : String(Number(amount) + Number(fee)),
-    resolution_status: fee === null ? "MISSING_FEE" : fee === "0" ? "NOT_APPLICABLE" : "APPLIED",
+    fee_status: fee === null ? "MISSING_FEE" : fee === "0" ? "NOT_APPLICABLE" : "APPLIED",
     fee_base: fee === "0" ? null : amount,
     fee_rate_percent: fee === "0" || fee === null ? null : "5",
   };
@@ -55,8 +55,8 @@ async function setRecords(page, rows, user = "member-a", role = "member") {
     companyId,
   );
   fixture.aggregateRows = [summaryBucket(date, sumKnown(rows, "source_amount"), totals(rows))];
-  fixture.breakdownRows = [...new Set(rows.map((row) => row.component_type))].map((type) => {
-    const selected = rows.filter((row) => row.component_type === type);
+  fixture.breakdownRows = [...new Set(rows.map((row) => row.amount_type))].map((type) => {
+    const selected = rows.filter((row) => row.amount_type === type);
     return typeBucket(type, sumKnown(selected, "source_amount"), totals(selected));
   });
   return fixture;
@@ -147,8 +147,7 @@ for (const [user, role] of [
           id: reportId,
           company_id: companyId,
           currency: "USD",
-          start_date: "2026-06-01",
-          end_date: date,
+          month: "2026-06-01",
           created_at: "2026-09-27",
           source_amount: sumKnown(rows, "source_amount"),
           fee_amount: sumKnown(rows, "fee_amount"),
@@ -208,13 +207,15 @@ for (const [user, role] of [
       await expect(records.getByRole("row")).toHaveCount(3);
       await expect(recordRow(records, "PRODUCT_SALES-001")).toBeVisible();
       await expect(recordRow(records, "PRODUCT_REFUNDS-002")).toBeVisible();
-      expect(fixture.summaryRecordRequests.at(-1).args.p_types).toEqual(groups[0][2]);
+      expect(fixture.summaryRecordRequests.at(-1).args.p_filter.amount_types).toEqual(groups[0][2]);
       await summary
         .getByRole("button", { name: "View Product refunds records", exact: true })
         .click();
       await expect(records.getByRole("row")).toHaveCount(2);
       await expect(recordRow(records, "PRODUCT_REFUNDS-002")).toBeVisible();
-      expect(fixture.summaryRecordRequests.at(-1).args.p_types).toEqual(["PRODUCT_REFUNDS"]);
+      expect(fixture.summaryRecordRequests.at(-1).args.p_filter.amount_types).toEqual([
+        "PRODUCT_REFUNDS",
+      ]);
       await summary.getByRole("button", { name: "Sales & refunds details", exact: true }).click();
       for (const [name] of groups) {
         const group = summary.getByRole("button", { name: `${name} details`, exact: true });

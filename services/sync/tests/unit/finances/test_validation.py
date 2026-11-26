@@ -8,10 +8,9 @@ from uuid import uuid7
 
 from services.sync.src.finances.acquisition_models import FinancesAcquisition
 from services.sync.src.finances.preprocess import prepare_finances_acquisition
-from services.sync.src.finances.validation import revision_digest, validate_finances_candidate
+from services.sync.src.finances.validation import validate_finances_candidate, version_digest
 from services.sync.src.numeric import Numeric
 from services.sync.tests.support.archives import MemoryArchiveStorage
-from services.sync.tests.support.currencies import CURRENCY_DECIMALS
 from services.sync.tests.support.finances import finances_acquisition, native_transaction
 
 
@@ -21,9 +20,7 @@ class CandidateValidationTests(unittest.TestCase):
         self.acquisition = finances_acquisition(
             self.storage, [native_transaction()], summary_amount="100"
         )
-        self.prepared = prepare_finances_acquisition(
-            self.acquisition, self.storage, CURRENCY_DECIMALS
-        )
+        self.prepared = prepare_finances_acquisition(self.acquisition, self.storage)
 
     def accepted(self) -> dict[str, object]:
         return {
@@ -71,7 +68,7 @@ class CandidateValidationTests(unittest.TestCase):
             after=datetime(2026, 7, 31, 17, tzinfo=UTC),
             summary_amount="100",
         )
-        prepared = prepare_finances_acquisition(acquisition, self.storage, CURRENCY_DECIMALS)
+        prepared = prepare_finances_acquisition(acquisition, self.storage)
         result = validate_finances_candidate(acquisition, prepared, [], [])
         self.assertEqual(len(result.transactions), 3)
         self.assertEqual(
@@ -89,7 +86,7 @@ class CandidateValidationTests(unittest.TestCase):
             [native_transaction("tail", posted="2026-08-03T11:00:00Z")],
             after=datetime(2026, 8, 3, 10, tzinfo=UTC),
         )
-        prepared = prepare_finances_acquisition(acquisition, self.storage, CURRENCY_DECIMALS)
+        prepared = prepare_finances_acquisition(acquisition, self.storage)
         self.assertEqual(validate_finances_candidate(acquisition, prepared, [], []), prepared)
         self.assertIsNone(acquisition.reconciliation_start_date)
         self.assertIsNone(acquisition.reconciliation_end_date)
@@ -100,10 +97,10 @@ class CandidateValidationTests(unittest.TestCase):
             [native_transaction("tail", posted="2026-08-03T11:00:00Z")],
             after=datetime(2026, 8, 3, 10, tzinfo=UTC),
         )
-        prepared = prepare_finances_acquisition(acquisition, self.storage, CURRENCY_DECIMALS)
+        prepared = prepare_finances_acquisition(acquisition, self.storage)
         outside = self.accepted()
         outside.update(
-            native_transaction_id="unobserved",
+            transaction_id="unobserved",
             posted_date=date(2026, 8, 3),
             posted_at=datetime(2026, 8, 3, 11, 59, tzinfo=UTC),
             capture_started_at=acquisition.capture_started_at - timedelta(seconds=1),
@@ -113,25 +110,23 @@ class CandidateValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing from complete coverage"):
             validate_finances_candidate(acquisition, prepared, [outside], [])
 
-    def test_equal_numeric_values_and_changed_archive_locations_reuse_revision_identity(
+    def test_equal_numeric_values_and_changed_archive_locations_reuse_version_identity(
         self,
     ) -> None:
         original = self.prepared.transactions[0]
         changed = replace(
             original,
-            source_page_number=5,
-            source_record_number=17,
+            document_number=5,
+            record_number=17,
             total_amount=Numeric("100.00"),
-            components=(
-                replace(
-                    original.components[0], amount=Numeric("100.0"), fee_base=Numeric("100.000")
-                ),
+            amounts=(
+                replace(original.amounts[0], amount=Numeric("100.0"), fee_base=Numeric("100.000")),
             ),
         )
-        self.assertEqual(revision_digest(original), revision_digest(changed))
+        self.assertEqual(version_digest(original), version_digest(changed))
         self.assertNotEqual(
-            revision_digest(original),
-            revision_digest(replace(original, transaction_status="RELEASED")),
+            version_digest(original),
+            version_digest(replace(original, transaction_status="RELEASED")),
         )
 
     def test_missing_previously_accepted_identity_fails_even_when_new_total_matches(self) -> None:
@@ -190,9 +185,7 @@ class CandidateValidationTests(unittest.TestCase):
         transaction = self.prepared.transactions[0]
         invalid = replace(
             transaction,
-            components=(
-                replace(transaction.components[0], amount=Numeric(99), fee_base=Numeric(99)),
-            ),
+            amounts=(replace(transaction.amounts[0], amount=Numeric(99), fee_base=Numeric(99)),),
         )
         with self.assertRaisesRegex(ValueError, "partition"):
             validate_finances_candidate(
@@ -202,7 +195,7 @@ class CandidateValidationTests(unittest.TestCase):
     def test_outside_scope_current_links_are_used_to_validate_the_full_candidate(self) -> None:
         original = self.accepted()
         original.update(
-            native_transaction_id="original",
+            transaction_id="original",
             release_transaction_id="A",
             posted_date=self.acquisition.posted_after.date() - timedelta(days=1),
             posted_at=self.acquisition.posted_after - timedelta(days=1),
@@ -214,7 +207,7 @@ class CandidateValidationTests(unittest.TestCase):
             summaries=(replace(self.prepared.summaries[0], net_proceeds=Numeric(0)),),
         )
         result = validate_finances_candidate(self.acquisition, candidate, [original], [])
-        self.assertFalse(result.transactions[0].activity_eligible)
+        self.assertFalse(result.transactions[0].is_activity)
 
     def test_redownload_cannot_change_activity_on_an_accepted_transaction(self) -> None:
         transaction = replace(
@@ -233,7 +226,7 @@ class CandidateValidationTests(unittest.TestCase):
     def test_link_change_cannot_silently_rewrite_an_unobserved_transaction(self) -> None:
         outside = self.accepted()
         outside.update(
-            native_transaction_id="release",
+            transaction_id="release",
             transaction_status="RELEASED",
             posted_date=self.acquisition.comparable_end_at.date() + timedelta(days=1),
             posted_at=self.acquisition.comparable_end_at + timedelta(days=1),
@@ -244,17 +237,17 @@ class CandidateValidationTests(unittest.TestCase):
                 self.acquisition, replace(self.prepared, transactions=(transaction,)), [outside], []
             )
 
-    def test_financial_component_rules_fail_in_python_before_any_publication(self) -> None:
+    def test_financial_amount_rules_fail_in_python_before_any_publication(self) -> None:
         transaction = self.prepared.transactions[0]
-        component = transaction.components[0]
+        amount = transaction.amounts[0]
         for invalid, message in (
-            (replace(component, sku=None), "SKU"),
-            (replace(component, quantity=Numeric(-1)), "quantity"),
-            (replace(component, fee_base=Numeric(99)), "fee base"),
-            (replace(component, breakdown_indexes=(-1, 0)), "breakdown"),
+            (replace(amount, sku=None), "SKU"),
+            (replace(amount, quantity=Numeric(-1)), "quantity"),
+            (replace(amount, fee_base=Numeric(99)), "fee base"),
+            (replace(amount, breakdown_indexes=(-1, 0)), "breakdown"),
         ):
             candidate = replace(
-                self.prepared, transactions=(replace(transaction, components=(invalid,)),)
+                self.prepared, transactions=(replace(transaction, amounts=(invalid,)),)
             )
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 validate_finances_candidate(self.acquisition, candidate, [], [])

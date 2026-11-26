@@ -12,9 +12,9 @@ export const period = (rate = "5", from = "2026-09-01", to = null) => ({
 });
 export const item = (sku, overrides = {}) => ({
   sku,
-  sku_id: version(sku === "S1" ? 1 : 2),
+  key_id: version(sku === "S1" ? 1 : 2),
   company_id: COMPANY,
-  terms_version_id: version(sku === "S1" ? 11 : 12),
+  assignment_version_id: version(sku === "S1" ? 11 : 12),
   periods: [period()],
   requirements: [
     { marketplace_name: "Amazon.com", valid_from: "2026-09-01", valid_to: "2026-09-03" },
@@ -60,10 +60,10 @@ export async function setup(
   fixture.assignments = items
     .filter((row) => row.company_id)
     .map((row) => ({
-      id: row.sku_id,
+      key_id: row.key_id,
       sku: row.sku,
       company_id: row.company_id,
-      terms_version_id: row.terms_version_id,
+      assignment_version_id: row.assignment_version_id,
     }));
   configure(fixture);
   await signIn(page);

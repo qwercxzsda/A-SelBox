@@ -1,15 +1,14 @@
-import type { CanonicalRow } from "./api";
-import type { FinancialSourceSelection } from "./api/financial-source";
-import { asReviewReason, asSelboxGroup, type ReviewOutcome } from "./api/financial-review";
-import { humanizeCode, REVIEW_REASON_LABELS, SELBOX_GROUP_LABELS } from "./categories";
-import { formatExactAmount, sumExactDecimals } from "./decimal";
-import type { DetailColumn } from "./detail-columns";
-import { DetailTable } from "./DetailTable";
-import { StackedValue } from "./StackedValue";
+import type { CanonicalRow } from "./api/types.ts";
+import type { FinancialSourceSelection } from "./api/financial-source.ts";
+import { asReviewReason, asSelboxGroup, type ReviewOutcome } from "./api/financial-review.ts";
+import { REVIEW_REASON_LABELS, SELBOX_GROUP_LABELS } from "./categories.ts";
+import { formatExactAmount, sumExactDecimals } from "./decimal.ts";
+import { type DetailColumn, DetailTable } from "./DetailTable.tsx";
+import { StackedValue } from "./StackedValue.tsx";
 
 const DIFFERENCE_COLUMNS: DetailColumn[] = [
   { key: "posted_date", label: "Posting date", kind: "date" },
-  { key: "component_type", label: "Type", kind: "type" },
+  { key: "amount_type", label: "Type", kind: "type" },
   { key: "source", label: "Source", kind: "source" },
   { key: "reference_id", label: "Reference ID" },
   { key: "sku", label: "SKU" },
@@ -17,7 +16,7 @@ const DIFFERENCE_COLUMNS: DetailColumn[] = [
 ];
 const SELBOX_COLUMNS: DetailColumn[] = [
   { key: "posted_date", label: "Posting date", kind: "date" },
-  { key: "component_type", label: "Type", kind: "type" },
+  { key: "amount_type", label: "Type", kind: "type" },
   { key: "source", label: "Source", kind: "source" },
   { key: "amount", label: "Amount", kind: "amount" },
 ];
@@ -44,14 +43,9 @@ function recordKey(row: CanonicalRow) {
   ]);
 }
 
-/** A balancing entry (KEY) is computed from a Finances charge and opens that charge's record. */
-function opensFinances(row: CanonicalRow) {
-  return row.source === "FINANCES" || row.source === "KEY";
-}
-
 /** Only Finances records have a source-record view. */
 function sourceSelection(row: CanonicalRow): FinancialSourceSelection | null {
-  return opensFinances(row) && row.source_row_id && row.source_version_id
+  return row.source === "FINANCES" && row.source_row_id && row.source_version_id
     ? { source: "FINANCES", rowId: row.source_row_id, versionId: row.source_version_id }
     : null;
 }
@@ -91,7 +85,6 @@ export function FinancialReviewOutcomeTable({
         if (source) onOpenRecord({ key: recordKey(row), source });
       }}
       renderCell={(row, column) => {
-        if (column.key === "source" && row.source === "KEY") return humanizeCode("FINANCES");
         if (column.key === "amount")
           return (
             <StackedValue

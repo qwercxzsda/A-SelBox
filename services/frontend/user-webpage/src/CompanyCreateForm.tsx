@@ -1,12 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Group, Stack, TextInput } from "@mantine/core";
-import { ApiError, type Company } from "./api";
-import { useCompanyDirectory } from "./company-directory-context";
-import { ErrorAlert } from "./ErrorAlert";
-import { saveError, saveErrorText, type SaveError } from "./save-error";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { useMountedRef } from "./use-mounted-ref";
-import { useActionFeedbackFocus } from "./use-action-feedback-focus";
+import { ApiError } from "./api/transport.ts";
+import type { Company } from "./api/types.ts";
+import { useCompanyDirectory } from "./company-directory-context.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { saveError, saveErrorText, type SaveError } from "./save-error.ts";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { useActionFeedbackFocus } from "./use-action-feedback-focus.ts";
 
 function knownReason(error: unknown): string | undefined {
   if (!(error instanceof ApiError)) return undefined;
@@ -32,7 +32,14 @@ export function CompanyCreateForm({ onCreated }: { onCreated: (company: Company)
     problem ? saveErrorText(problem) : (visibleNotice?.message ?? null),
     sectionRef,
   );
-  const mounted = useMountedRef();
+  // A form closed while its request runs reports nothing and calls no handler.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const pending = useRef(false);
   if (!canManage) return null;
 

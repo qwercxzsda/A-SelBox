@@ -1,15 +1,15 @@
 import { Button, Skeleton, Title } from "@mantine/core";
 import { useState, type ReactNode } from "react";
-import type { TransactionTrendTotal, TransactionTrendGranularity } from "./api/types";
-import type { DateRange, PeriodDefinition } from "./summary-periods";
-import type { SummaryFilter } from "./SummaryFilters";
-import { ErrorAlert } from "./ErrorAlert";
-import { TransactionSummaryHeading } from "./TransactionSummaryHeading";
-import { SummaryDatePicker } from "./SummaryDatePicker";
-import { TotalsDateControl } from "./TotalsDateControl";
-import { TransactionTrendChart } from "./TransactionTrendChart";
-import type { TypeGroupId } from "./transaction-type-families";
-import { TRANSACTION_TREND_LABELS } from "./transaction-trend-periods";
+import type { TransactionTrendTotal, TransactionTrendGranularity } from "./api/types.ts";
+import type { DateRange, PeriodDefinition } from "./summary-periods.ts";
+import type { SummaryFilter } from "./SummaryFilters.tsx";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { TransactionSummaryHeading } from "./TransactionSummaryHeading.tsx";
+import { SummaryDatePicker } from "./SummaryDatePicker.tsx";
+import { TotalsDateControl } from "./TotalsDateControl.tsx";
+import { TransactionTrendChart } from "./TransactionTrendChart.tsx";
+import type { TypeGroupId } from "./transaction-type-families.ts";
+import { TRANSACTION_TREND_LABELS } from "./transaction-trend-periods.ts";
 import "./TransactionTrends.css";
 
 export function TransactionTrends({
@@ -43,8 +43,8 @@ export function TransactionTrends({
   onShowFilters: () => void;
   onOpenBreakdown: (
     range: DateRange,
-    marketplace: string,
     currency: string,
+    marketplace: string,
     focusedGroup?: TypeGroupId,
   ) => void;
 }) {
@@ -150,7 +150,7 @@ export function TransactionTrends({
                     granularity={granularity}
                     range={definition.range}
                     onSelect={(range, focusedGroup) => {
-                      onOpenBreakdown(range, group.marketplace, currency, focusedGroup);
+                      onOpenBreakdown(range, currency, group.marketplace, focusedGroup);
                     }}
                   />
                 ))

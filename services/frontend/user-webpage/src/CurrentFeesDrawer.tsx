@@ -1,24 +1,23 @@
 import { useRef } from "react";
 import { Button } from "@mantine/core";
-import type { SkuConfigurationItem } from "./api";
-import type { Identity } from "./auth-session";
-import { DetailDrawer } from "./DetailDrawer";
-import { SkuConfigurationDetails } from "./SkuConfigurationDetails";
-import { SkuConfigurationEditor } from "./SkuConfigurationEditor";
-import { SkuFeeSchedules } from "./SkuFeeSchedules";
-import { newSkuItem, type SkuFormIssue } from "./sku-configuration-form";
-import type { useFeeEditor } from "./use-fee-editor";
-import { companyLabel } from "./view-model";
-import type { FeeEditorState, FeeViewState } from "./workspace-view-state";
+import type { SkuConfigurationItem } from "./api/sku-configuration-types.ts";
+import type { Identity } from "./auth-session.ts";
+import { DetailDrawer } from "./DetailDrawer.tsx";
+import { SkuConfigurationDetails } from "./SkuConfigurationDetails.tsx";
+import { SkuConfigurationEditor } from "./SkuConfigurationEditor.tsx";
+import { SkuFeeSchedules } from "./SkuFeeSchedules.tsx";
+import { newSkuItem, type SkuFormIssue } from "./sku-configuration-form.ts";
+import type { useFeeEditor } from "./use-fee-editor.ts";
+import { companyLabel } from "./view-model.ts";
+import type { FeeEditorState, FeeViewState } from "./workspace-view-state.ts";
 import "./EditingDrawer.css";
 
 /** "SKU · company" for a saved SKU, "SKU · New SKU" while adding one. */
 function feeEditorContext(
   editing: FeeEditorState,
-  savedItems: readonly SkuConfigurationItem[],
+  saved: SkuConfigurationItem | undefined,
   companies: Map<string, string>,
 ) {
-  const saved = savedItems.find((item) => item.sku === editing.sku);
   const scope = editing.isNew || !saved ? "New SKU" : companyLabel(saved.company_id, companies);
   return editing.sku ? `${editing.sku} · ${scope}` : scope;
 }
@@ -52,10 +51,8 @@ export function CurrentFeesDrawer({
   const administrator = identity.account.access_role === "administrator";
   const { drafts, editing, selectedSku } = viewState;
   const { closeDetails, closeEditor, editSku } = feeEditor;
-  const editorItem =
-    administrator && editing
-      ? (savedItems.find((item) => item.sku === editing.sku) ?? newSkuItem(editing.sku))
-      : null;
+  const savedEditorItem = editing ? savedItems.find((item) => item.sku === editing.sku) : undefined;
+  const editorItem = administrator && editing ? (savedEditorItem ?? newSkuItem(editing.sku)) : null;
   const selectedItem = effectiveItems.find((item) => item.sku === selectedSku) ?? null;
   const selectedSavedItem = savedItems.find((item) => item.sku === selectedSku) ?? null;
   const selectedHasDraft = administrator && drafts.some((draft) => draft.sku === selectedSku);
@@ -80,7 +77,7 @@ export function CurrentFeesDrawer({
       title={editing ? "Fee editor" : "Fee details"}
       context={
         editing
-          ? feeEditorContext(editing, savedItems, companies)
+          ? feeEditorContext(editing, savedEditorItem, companies)
           : selectedItem
             ? `${selectedItem.sku} · ${companyLabel(selectedItem.company_id, companies)}`
             : ""

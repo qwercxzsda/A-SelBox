@@ -4,7 +4,7 @@ import { requireCalendarDate } from "./filters.ts";
 import { sameAccount } from "../workspace-revisions.ts";
 import { readWorkspaceRevisions } from "./workspace.ts";
 import type { AppAccount, CanonicalRow } from "./types.ts";
-import marketplaces from "../generated/marketplaces.json" with { type: "json" };
+import { isMarketplace } from "./validation.ts";
 
 export const INVENTORY_CAPTURE_COLUMNS = [
   "capture_id",
@@ -74,7 +74,7 @@ function decodeInventoryRow(row: CanonicalRow): InventoryRow {
 }
 
 function requireMarketplace(marketplace: string): void {
-  if (marketplace !== "" && !marketplaces.includes(marketplace))
+  if (marketplace !== "" && !isMarketplace(marketplace))
     throw new Error("Inventory marketplace is invalid");
 }
 
@@ -110,8 +110,8 @@ export function createInventoryApi(transport: ApiTransport) {
       expectedAccount: AppAccount,
       signal?: AbortSignal,
     ): Promise<InventoryRow[]> {
-      const sources = ["fees", "inventory"] as const;
-      const scope = { accessToken, sources, operation: "Inventory", signal };
+      const areas = ["fees", "inventory"] as const;
+      const scope = { accessToken, areas, operation: "Inventory", signal };
       signal?.throwIfAborted();
       const before = await readWorkspaceRevisions(transport, scope);
       if (
@@ -133,7 +133,7 @@ export function createInventoryApi(transport: ApiTransport) {
       signal?.throwIfAborted();
       const after = await readWorkspaceRevisions(transport, scope);
       if (!sameAccount(before.account, after.account)) throw new ApiError("Inventory access", 403);
-      if (sources.some((source) => before.revisions[source] !== after.revisions[source]))
+      if (areas.some((area) => before.revisions[area] !== after.revisions[area]))
         throw new Error("Inventory changed while loading.");
       return rows;
     },

@@ -59,7 +59,7 @@ const TABS = [
       fixture.liveRows = ROWS.map((index) => ({
         ...liveRow("ALPHA", index + 1),
         marketplace_name: spread(index).marketplace_name,
-        activity_date: spread(index).day,
+        posted_date: spread(index).day,
       }));
     },
     filter: marketplaceFilter,
@@ -91,8 +91,7 @@ const TABS = [
           company_id: "company-member-a",
           marketplace_name: MARKETPLACES[index % 4],
           currency: "USD",
-          start_date: start.slice(0, 10),
-          end_date: `${start.slice(0, 8)}28`,
+          month: start.slice(0, 10),
           created_at: "2026-09-27T13:20:10Z",
           source_amount: "100",
           fee_amount: "-5",
@@ -148,8 +147,8 @@ const TABS = [
     setup: (fixture) => {
       const items = ROWS.map((index) =>
         item(`SKU-${padded(index)}`, {
-          sku_id: version(1000 + index),
-          terms_version_id: version(3000 + index),
+          key_id: version(1000 + index),
+          assignment_version_id: version(3000 + index),
           company_id: COMPANIES[index % 4],
           periods: [{ ...period(), marketplace_name: MARKETPLACES[index % 4] }],
           requirements: [],
@@ -157,10 +156,10 @@ const TABS = [
       );
       fixture.skuConfigurationItems = items;
       fixture.assignments = items.map((row) => ({
-        id: row.sku_id,
+        key_id: row.key_id,
         sku: row.sku,
         company_id: row.company_id,
-        terms_version_id: row.terms_version_id,
+        assignment_version_id: row.assignment_version_id,
       }));
     },
     filter: marketplaceFilter,

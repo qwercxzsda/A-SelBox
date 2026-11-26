@@ -3,11 +3,11 @@
 import unittest
 from uuid import uuid7
 
-from services.db.supabase.tests.finances_fixtures import finances_capture, native_transaction
 from services.db.supabase.tests.integration_support import (
     DatabaseTestCase,
     TransactionDatabase,
 )
+from services.db.supabase.tests.native_finances import finances_capture, native_transaction
 from services.sync.src.finances.acquisition_models import FinancesAcquisition
 from services.sync.src.finances.workflow import preprocess_finances_acquisition
 from services.sync.tests.support.archives import MemoryArchiveStorage
@@ -34,8 +34,8 @@ class TestArchiveToLive(DatabaseTestCase):
             preprocess_finances_acquisition(self.database, self.storage, capture)
         by_type = dict(
             self.connection.execute(
-                "select component_type,sum(base_amount + tax_amount) from "
-                "private.financial_outcomes group by component_type"
+                "select amount_type,sum(base_amount + tax_amount) from "
+                "private.calculate_amounts(null, null) group by amount_type"
             ).fetchall()
         )
         self.assertEqual(

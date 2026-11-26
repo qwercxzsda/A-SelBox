@@ -1,6 +1,9 @@
-import type { DateRange, PeriodDefinition } from "./summary-periods";
-import type { TotalsPeriod } from "./summary-periods";
-import { summaryDateLabel } from "./summary-date-label";
+import {
+  summaryDateLabel,
+  type DateRange,
+  type PeriodDefinition,
+  type TotalsPeriod,
+} from "./summary-periods.ts";
 
 export function TotalsDateControl({
   period,

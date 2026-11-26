@@ -26,12 +26,12 @@ function adminItem(overrides = {}) {
     kind: "CAMPAIGN",
     seller_namespace: "us-seller",
     amazon_scope: "NA",
-    native_key: "campaign-42",
+    native_id: "campaign-42",
     marketplace_names: ["Amazon.com"],
     company_id: COMPANY_ID,
     key_id: KEY_ID,
     current_version_id: VERSION_ID,
-    assignment_origin: "AUTOMATIC",
+    origin: "AUTOMATIC",
     warning: null,
     suggested_company_id: COMPANY_ID,
     products: [{ sku: "SKU-1", asin: "B0TESTASIN", company_id: COMPANY_ID }],
@@ -39,7 +39,7 @@ function adminItem(overrides = {}) {
   };
 }
 
-const REVIEW_FIELDS = new Set(["assignment_origin", "warning", "suggested_company_id", "products"]);
+const REVIEW_FIELDS = new Set(["origin", "warning", "suggested_company_id", "products"]);
 
 function memberItem(overrides = {}) {
   return Object.fromEntries(
@@ -62,12 +62,12 @@ test("the complete list is one POST and decodes administrator and member items",
   const requests = [];
   const unassigned = adminItem({
     kind: "SHIPMENT",
-    native_key: "FBA15ABC",
+    native_id: "FBA15ABC",
     marketplace_names: [],
     company_id: null,
     key_id: null,
     current_version_id: null,
-    assignment_origin: null,
+    origin: null,
     warning: "NO_ASSIGNMENT",
     suggested_company_id: null,
     products: [],
@@ -83,7 +83,7 @@ test("the complete list is one POST and decodes administrator and member items",
     kind: "CAMPAIGN",
     sellerNamespace: "us-seller",
     amazonScope: "NA",
-    nativeKey: "campaign-42",
+    nativeId: "campaign-42",
     marketplaceNames: ["Amazon.com"],
     companyId: COMPANY_ID,
     keyId: KEY_ID,
@@ -118,14 +118,14 @@ test("unknown codes, marketplaces and inconsistent items are rejected", async ()
     [adminItem({ kind: "SKU" }), /Unknown assignment kind/],
     [adminItem({ amazon_scope: "na" }), /Unknown Amazon region na/],
     [adminItem({ warning: "NEW_WARNING" }), /Unknown assignment warning/],
-    [adminItem({ assignment_origin: "IMPORTED" }), /Unknown assignment origin/],
+    [adminItem({ origin: "IMPORTED" }), /Unknown assignment origin/],
     [adminItem({ marketplace_names: ["Amazon.example"] }), /Unknown assignment marketplace/],
     [adminItem({ marketplace_names: ["Amazon.de", "Amazon.de"] }), /marketplace twice/],
     [adminItem({ warning: "NO_ASSIGNMENT" }), /status that does not match/],
     [adminItem({ company_id: null }), /status that does not match/],
     [adminItem({ current_version_id: null }), /key without its current version/],
-    [adminItem({ assignment_origin: null }), /origin that does not match its key/],
-    [adminItem({ ...never, assignment_origin: "ADMINISTRATOR" }), /origin that does not match/],
+    [adminItem({ origin: null }), /origin that does not match its key/],
+    [adminItem({ ...never, origin: "ADMINISTRATOR" }), /origin that does not match/],
     [adminItem({ products: null }), /Invalid product hints/],
     [adminItem({ products: [{ sku: 1, asin: null, company_id: null }] }), /Invalid product hint/],
     [
@@ -138,7 +138,7 @@ test("unknown codes, marketplaces and inconsistent items are rejected", async ()
     [without(adminItem(), "company_id"), /missing company_id/],
     [without(adminItem(), "suggested_company_id"), /missing suggested_company_id/],
     // An administrator never receives the member shape.
-    [memberItem(), /missing assignment_origin, warning, suggested_company_id, products/],
+    [memberItem(), /missing origin, warning, suggested_company_id, products/],
   ])
     await assert.rejects(
       jsonClient({ items: [item] }).fetchReferenceAssignments("access", "administrator"),
@@ -240,7 +240,7 @@ test("a blank reason saves the default memo with the expected version", async ()
     p_seller_namespace: "us-seller",
     p_amazon_scope: "NA",
     p_kind: "CAMPAIGN",
-    p_native_key: "campaign-42",
+    p_native_id: "campaign-42",
     p_company_id: COMPANY_ID,
     p_memo: DEFAULT_ASSIGNMENT_MEMO,
     p_expected_version_id: OLDER_VERSION_ID,
@@ -280,15 +280,15 @@ test("search, filters and the next unassigned ID follow the reference ID order",
   const rows = decodeReferenceAssignments(
     {
       items: [
-        adminItem({ native_key: "b-promo", kind: "PROMOTION", marketplace_names: ["Amazon.de"] }),
+        adminItem({ native_id: "b-promo", kind: "PROMOTION", marketplace_names: ["Amazon.de"] }),
         adminItem({
-          native_key: "a-shipment",
+          native_id: "a-shipment",
           kind: "SHIPMENT",
           marketplace_names: ["Amazon.com", "Amazon.de"],
           company_id: null,
           warning: "NO_ASSIGNMENT",
         }),
-        adminItem({ native_key: "c-campaign", company_id: OTHER_COMPANY_ID }),
+        adminItem({ native_id: "c-campaign", company_id: OTHER_COMPANY_ID }),
       ],
     },
     "administrator",
@@ -299,14 +299,14 @@ test("search, filters and the next unassigned ID follow the reference ID order",
   ]);
   const view = (patch = {}) => ({ ...decodeAssignmentList(null), ...patch });
   const keys = (state, names = companies) =>
-    filterAssignments(rows, state, names).map((row) => row.nativeKey);
+    filterAssignments(rows, state, names).map((row) => row.nativeId);
   assert.deepEqual(keys(view()), ["a-shipment", "b-promo", "c-campaign"]);
   assert.deepEqual(keys(view({ search: "SOUTH" })), ["c-campaign"]);
   assert.deepEqual(keys(view({ search: "south" }), null), []);
   assert.deepEqual(keys(view({ marketplaces: ["Amazon.de"] })), ["a-shipment", "b-promo"]);
   assert.deepEqual(keys(view({ companyIds: [null] })), ["a-shipment"]);
   assert.deepEqual(keys(view({ statuses: ["saved"], kinds: ["CAMPAIGN"] })), ["c-campaign"]);
-  assert.equal(nextUnassigned(rows)?.nativeKey, "a-shipment");
+  assert.equal(nextUnassigned(rows)?.nativeId, "a-shipment");
   // The drawer context leads with the ID, like every other drawer.
   assert.equal(assignmentContext(rows[0]), "b-promo · Promotion · Amazon.de");
   assert.equal(assignmentContext(rows[1]), "a-shipment · Shipment · 2 marketplaces");

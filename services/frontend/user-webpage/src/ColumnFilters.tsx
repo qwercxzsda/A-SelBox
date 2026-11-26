@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Button, Checkbox, Group, Stack, Text } from "@mantine/core";
-import type { FilterOption } from "./filter-options";
-import { SearchInput } from "./SearchInput";
+import type { FilterOption } from "./filter-options.ts";
+import { SearchInput } from "./SearchInput.tsx";
 
 export type ColumnMenuFilter =
   | {
@@ -33,7 +33,7 @@ export function OptionSearch({
   onResetScroll,
   placeholder = label,
 }: {
-  inputRef?: RefObject<HTMLInputElement | null>;
+  inputRef: RefObject<HTMLInputElement | null>;
   label: string;
   search: string;
   onChange: (value: string) => void;

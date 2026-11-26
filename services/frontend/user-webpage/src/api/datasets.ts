@@ -1,40 +1,25 @@
-import { DATASET_CONFIG, isTableDataset, type DatasetConfig } from "./config.ts";
-import { parseTotalCount, parseExactCount } from "./content-range.ts";
+import {
+  DATASET_CONFIG,
+  isTableDataset,
+  isTransactionDataset,
+  type DatasetConfig,
+} from "./config.ts";
+import { parseTotalCount, parseExactCount, isCurrency } from "./validation.ts";
 import { datasetFilterValues } from "./filters.ts";
 import { mapDatasetRows } from "./row-mappers.ts";
-import { payoutSearchFilter } from "./payout-search.ts";
-import { buildSearchFilter } from "./search.ts";
+import { buildSearchFilter, payoutMonthFilters } from "./search.ts";
 import {
   decodeTransactionPage,
-  isTransactionDataset,
-  transactionFilterArguments,
+  transactionFilter,
   transactionPageArguments,
 } from "./transaction-page.ts";
-import { ApiError, requireAccessToken, type ApiTransport } from "./transport.ts";
+import { ApiError, type ApiTransport } from "./transport.ts";
 import { validatePagination } from "./pagination.ts";
-import { isCurrency } from "./validation.ts";
-import type {
-  TableDatasetKey,
-  DatasetSort,
-  FetchDatasetPageOptions,
-  FetchDatasetCountOptions,
-  PageResult,
-} from "./types.ts";
+import type { FetchDatasetPageOptions, FetchDatasetCountOptions, PageResult } from "./types.ts";
 
 const SORT_DIRECTIONS: ReadonlySet<string> = new Set(["asc", "desc"]);
 
-function datasetEndpoint(options: FetchDatasetCountOptions) {
-  const config: DatasetConfig = DATASET_CONFIG[options.dataset];
-  if (!config.endpoint) throw new Error("This dataset uses the transaction API");
-  return config.endpoint;
-}
-
-function validatePageRequest(
-  dataset: TableDatasetKey,
-  pageIndex: number,
-  pageSize: number,
-  sort: DatasetSort,
-): void {
+function validatePageRequest({ dataset, pageIndex, pageSize, sort }: FetchDatasetPageOptions) {
   if (!isTableDataset(dataset)) throw new Error("Dataset is invalid");
   validatePagination(pageIndex, pageSize);
   if (!SORT_DIRECTIONS.has(sort.direction)) throw new Error("Sort direction is invalid");
@@ -43,12 +28,12 @@ function validatePageRequest(
   }
 }
 
+/** The filters that decide which rows a REST dataset's page and count cover. */
 async function buildMembershipParams(
   transport: ApiTransport,
   options: FetchDatasetCountOptions,
 ): Promise<URLSearchParams> {
   const { dataset, search, filters } = options;
-  if (!isTableDataset(dataset)) throw new Error("Dataset is invalid");
   const params = new URLSearchParams();
   const values = datasetFilterValues(dataset, filters);
   if (values.companyIds.length) params.set("company_id", `in.(${values.companyIds.join(",")})`);
@@ -58,7 +43,6 @@ async function buildMembershipParams(
     params.set("currency", `eq.${options.currency}`);
   }
   const config: DatasetConfig = DATASET_CONFIG[dataset];
-  // Filter values are validated against the dataset's own filter columns above.
   if (values.selections.marketplace_name.length)
     params.set(
       "marketplace_name",
@@ -70,10 +54,14 @@ async function buildMembershipParams(
     if (values.dateFrom) params.append(column, `gte.${values.dateFrom}`);
     if (values.dateTo) params.append(column, `lte.${values.dateTo}`);
   }
-  const searchFilter =
+  // Payout searches also match the report months whose browser-formatted label has the text.
+  const searchFilter = buildSearchFilter(
+    config.searchColumns,
+    search,
     dataset === "payouts"
-      ? await payoutSearchFilter(transport, options.accessToken, search, options.signal)
-      : buildSearchFilter(config.searchColumns, search);
+      ? await payoutMonthFilters(transport, options.accessToken, search, options.signal)
+      : [],
+  );
   if (searchFilter !== null) params.set("or", searchFilter);
   return params;
 }
@@ -101,18 +89,17 @@ export function createDatasetApi(transport: ApiTransport) {
   const { request, postRpc, authenticatedHeaders, readCsvPage } = transport;
   return {
     async fetchDatasetCount(options: FetchDatasetCountOptions): Promise<number> {
-      requireAccessToken(options.accessToken);
-      const { dataset } = options;
+      const { accessToken, dataset, signal } = options;
       if (!isTableDataset(dataset)) throw new Error("Dataset is invalid");
       const operation = `${DATASET_CONFIG[dataset].label} count`;
       if (isTransactionDataset(dataset)) {
         return parseExactCount(
           await postRpc(
-            options.accessToken,
+            accessToken,
             dataset === "live" ? "transaction_count" : "source_transaction_count",
-            transactionFilterArguments({ ...options, dataset }),
+            { p_filter: transactionFilter({ ...options, dataset }) },
             operation,
-            options.signal,
+            signal,
           ),
         );
       }
@@ -122,14 +109,11 @@ export function createDatasetApi(transport: ApiTransport) {
       params.set("limit", "0");
       params.set("offset", "0");
       return request(
-        `/rest/v1/${datasetEndpoint(options)}?${params.toString()}`,
+        `/rest/v1/${config.endpoint}?${params.toString()}`,
         {
           method: "HEAD",
-          signal: options.signal,
-          headers: {
-            ...authenticatedHeaders(options.accessToken),
-            Prefer: "count=exact",
-          },
+          signal,
+          headers: { ...authenticatedHeaders(accessToken), Prefer: "count=exact" },
         },
         operation,
         (response) => {
@@ -142,31 +126,31 @@ export function createDatasetApi(transport: ApiTransport) {
     },
 
     async fetchDatasetPage(options: FetchDatasetPageOptions): Promise<PageResult> {
-      requireAccessToken(options.accessToken);
-      validatePageRequest(options.dataset, options.pageIndex, options.pageSize, options.sort);
-      const { dataset } = options;
+      validatePageRequest(options);
+      const { accessToken, dataset, signal } = options;
       if (isTransactionDataset(dataset)) {
         return decodeTransactionPage(
-          options.dataset,
+          dataset,
           await postRpc(
-            options.accessToken,
-            options.dataset === "live" ? "transaction_page" : "source_transaction_page",
+            accessToken,
+            dataset === "live" ? "transaction_page" : "source_transaction_page",
             transactionPageArguments({ ...options, dataset }),
             DATASET_CONFIG[dataset].label,
-            options.signal,
+            signal,
           ),
         );
       }
       const config = DATASET_CONFIG[dataset];
+      // Like the transaction RPCs, a page carries rows only; fetchDatasetCount counts them.
       const result = await readCsvPage(
-        options.accessToken,
-        datasetEndpoint(options),
+        accessToken,
+        config.endpoint,
         await buildDatasetParams(transport, options),
         config.label,
-        options.signal,
-        options.includeCount ?? true,
+        signal,
+        false,
       );
-      return { ...result, rows: mapDatasetRows(options.dataset, result.rows) };
+      return { ...result, rows: mapDatasetRows(dataset, result.rows) };
     },
   };
 }

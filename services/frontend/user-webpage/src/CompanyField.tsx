@@ -1,5 +1,5 @@
 import { Button, Group, NativeSelect, Stack, Text } from "@mantine/core";
-import type { Company } from "./api";
+import type { Company } from "./api/types.ts";
 
 /**
  * The company choice in the fee and assignment editors; "Add company" sits beside the label,

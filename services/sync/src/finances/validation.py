@@ -10,7 +10,7 @@ from ..source_serialization import content_sha256, source_mapping
 from .acquisition_models import FinancesAcquisition
 from .lifecycle import TransactionLifecycle, release_transaction_ids
 from .marketplaces import financial_marketplace_name, financial_marketplace_timezone
-from .models import FinancesComponent, FinancesSummary, FinancesTransaction, PreparedFinances
+from .models import FinancesAmount, FinancesSummary, FinancesTransaction, PreparedFinances
 
 _SUMMARY_MARKETPLACES = {
     "Non-Amazon US": "Amazon.com",
@@ -19,9 +19,9 @@ _SUMMARY_MARKETPLACES = {
 }
 
 
-def revision_payload(transaction: FinancesTransaction) -> dict[str, object]:
+def version_digest(transaction: FinancesTransaction) -> str:
     """Only immutable stored state participates; observation locations never do."""
-    return {
+    payload = {
         "marketplace_id": transaction.marketplace_id,
         "marketplace_name": transaction.marketplace_name,
         "posted_date": transaction.posted_date.isoformat(),
@@ -33,22 +33,19 @@ def revision_payload(transaction: FinancesTransaction) -> dict[str, object]:
         "total_amount": _decimal(transaction.total_amount),
         "deferred_transaction_id": transaction.deferred_transaction_id,
         "release_transaction_id": transaction.release_transaction_id,
-        "order_id": transaction.order_id,
-        "activity_eligible": transaction.activity_eligible,
-        "components": [
+        "customer_order_id": transaction.customer_order_id,
+        "is_activity": transaction.is_activity,
+        "amounts": [
             {
-                **source_mapping(component),
-                "amount": _decimal(component.amount),
-                "quantity": _decimal(component.quantity),
-                "fee_base": _decimal(component.fee_base),
+                **source_mapping(amount),
+                "amount": _decimal(amount.amount),
+                "quantity": _decimal(amount.quantity),
+                "fee_base": _decimal(amount.fee_base),
             }
-            for component in transaction.components
+            for amount in transaction.amounts
         ],
     }
-
-
-def revision_digest(transaction: FinancesTransaction) -> str:
-    return content_sha256(revision_payload(transaction))
+    return content_sha256(payload)
 
 
 def _decimal(value: Numeric | None) -> str | None:
@@ -66,14 +63,14 @@ def validate_finances_candidate(
     accepted: Sequence[Mapping[str, Any]],
     observations: Sequence[Mapping[str, Any]],
 ) -> PreparedFinances:
-    """Return the validated candidate, including eligibility from all accepted links."""
+    """Return the validated candidate, with the activity flag set from all accepted links."""
     capture_order = (acquisition.capture_started_at, str(acquisition.id))
     if any((row["capture_started_at"], str(row["id"])) > capture_order for row in observations):
         raise ValueError("An older Finances capture cannot replace newer accepted coverage.")
-    incoming = {row.native_transaction_id: row for row in prepared.transactions}
+    incoming = {row.transaction_id: row for row in prepared.transactions}
     if len(incoming) != len(prepared.transactions):
         raise ValueError("Finances native transaction identities must be unique within a run.")
-    current = {str(row["native_transaction_id"]): row for row in accepted}
+    current = {str(row["transaction_id"]): row for row in accepted}
     for identifier, row in current.items():
         if (
             _covered(acquisition, row["marketplace_id"], row["posted_at"])
@@ -103,13 +100,13 @@ def validate_finances_candidate(
     releases = release_transaction_ids(candidate)
     normalized: list[FinancesTransaction] = []
     for identifier, row in candidate.items():
-        eligible = row.is_activity(identifier, releases)
-        if identifier in current and current[identifier]["activity_eligible"] != eligible:
+        is_activity = row.is_activity(identifier, releases)
+        if identifier in current and current[identifier]["is_activity"] != is_activity:
             raise ValueError("A Finances answer would change activity on a stored transaction.")
         if identifier in incoming:
-            normalized.append(replace(incoming[identifier], activity_eligible=eligible))
+            normalized.append(replace(incoming[identifier], is_activity=is_activity))
     result = PreparedFinances(
-        tuple(sorted(normalized, key=lambda row: row.native_transaction_id)), prepared.summaries
+        tuple(sorted(normalized, key=lambda row: row.transaction_id)), prepared.summaries
     )
     _validate_summary(acquisition, result)
     return result
@@ -148,62 +145,61 @@ def _validate_transaction(
     ):
         raise ValueError("Linked Finances release must have RELEASED status.")
     if (
-        transaction.source_page_number not in pages
-        or type(transaction.source_record_number) is not int
-        or transaction.source_record_number < 1
+        transaction.document_number not in pages
+        or type(transaction.record_number) is not int
+        or transaction.record_number < 1
     ):
         raise ValueError("Finances transaction requires valid archived page/record provenance.")
-    for component in transaction.components:
-        _validate_component(component)
-    if [component.component_number for component in transaction.components] != list(
-        range(1, len(transaction.components) + 1)
+    for amount in transaction.amounts:
+        _validate_amount(amount)
+    if [amount.amount_number for amount in transaction.amounts] != list(
+        range(1, len(transaction.amounts) + 1)
     ):
-        raise ValueError("Finances component numbers must describe the complete ordered inventory.")
+        raise ValueError("Finances amount numbers must run from 1 without gaps.")
     if (
-        not transaction.components
-        or sum((component.amount for component in transaction.components), ZERO)
-        != transaction.total_amount
+        not transaction.amounts
+        or sum((amount.amount for amount in transaction.amounts), ZERO) != transaction.total_amount
     ):
-        raise ValueError("Finances component partition differs from its native total.")
+        raise ValueError("Finances amounts do not partition their transaction total.")
 
 
 def _nonblank(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-def _validate_component(component: FinancesComponent) -> None:
-    if component.sku is not None and (not _nonblank(component.sku)):
+def _validate_amount(amount: FinancesAmount) -> None:
+    if amount.sku is not None and (not _nonblank(amount.sku)):
         raise ValueError("Finances source SKU must be nonblank when supplied.")
-    if component.route == "SKU" and component.sku is None:
-        raise ValueError("Allocated Finances component lacks a source SKU.")
-    if not _nonblank(component.component_type):
-        raise ValueError("Finances component type must be nonblank.")
-    if component.accounting_subtype not in {
+    if amount.route == "SKU" and amount.sku is None:
+        raise ValueError("Allocated Finances amount lacks a source SKU.")
+    if not _nonblank(amount.amount_type):
+        raise ValueError("Finances amount type must be nonblank.")
+    if amount.selbox_group not in {
         None,
         "ACCOUNT_FEE",
         "BALANCE_MOVEMENT",
         "TAX_RECLASSIFICATION",
     }:
-        raise ValueError("Unsupported Finances accounting subtype.")
+        raise ValueError("Unsupported Finances SelBox group.")
     if (
-        type(component.component_number) is not int
-        or component.component_number < 1
-        or type(component.item_index) is not int
-        or component.item_index < 0
+        type(amount.amount_number) is not int
+        or amount.amount_number < 1
+        or type(amount.item_index) is not int
+        or amount.item_index < 0
     ):
-        raise ValueError("Finances component/item positions are invalid.")
+        raise ValueError("Finances amount/item positions are invalid.")
     if (
-        len(component.breakdown_path) != len(component.breakdown_indexes)
-        or any(not _nonblank(part) for part in component.breakdown_path)
-        or any(type(index) is not int or index < 0 for index in component.breakdown_indexes)
+        len(amount.breakdown_path) != len(amount.breakdown_indexes)
+        or any(not _nonblank(part) for part in amount.breakdown_path)
+        or any(type(index) is not int or index < 0 for index in amount.breakdown_indexes)
     ):
         raise ValueError("Finances breakdown path and indexes must identify the same source leaf.")
-    if component.quantity is not None and component.quantity < ZERO:
+    if amount.quantity is not None and amount.quantity < ZERO:
         raise ValueError("Finances shipped quantity must be nonnegative.")
-    if component.component_type in {"PRODUCT_SALES", "PRODUCT_REFUNDS"}:
-        if component.fee_base != component.amount:
+    if amount.amount_type in {"PRODUCT_SALES", "PRODUCT_REFUNDS"}:
+        if amount.fee_base != amount.amount:
             raise ValueError("Finances product fee base must equal its signed source amount.")
-    elif component.fee_base is not None or component.quantity is not None:
+    elif amount.fee_base is not None or amount.quantity is not None:
         raise ValueError(
             "Only Finances product sales/refunds carry a fee base or shipment quantity."
         )
@@ -237,11 +233,11 @@ def _validate_summary(acquisition: FinancesAcquisition, prepared: PreparedFinanc
         if key in controls:
             raise ValueError("Finances Summary repeats an account/currency scope.")
         controls[key] = summary
-    expected_markets = {
-        _summary_marketplace(market.marketplace_name)
-        for market in acquisition.coverage_marketplaces
+    expected_marketplaces = {
+        _summary_marketplace(marketplace.marketplace_name)
+        for marketplace in acquisition.coverage_marketplaces
     }
-    if expected_markets - {key[0] for key in controls}:
+    if expected_marketplaces - {key[0] for key in controls}:
         raise ValueError(
             "Finances Summary is missing a covered marketplace, including zero-activity coverage."
         )
@@ -256,7 +252,7 @@ def _validate_summary(acquisition: FinancesAcquisition, prepared: PreparedFinanc
         )
         if key not in controls:
             raise ValueError("Finances Summary is missing a native account/currency scope.")
-        if transaction.activity_eligible:
+        if transaction.is_activity:
             totals[key] = totals.get(key, ZERO) + transaction.total_amount
     for key, summary in controls.items():
         if totals.get(key, ZERO) != summary.net_proceeds:

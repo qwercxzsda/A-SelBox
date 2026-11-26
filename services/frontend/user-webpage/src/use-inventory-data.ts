@@ -1,16 +1,14 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useDebouncedValue } from "@mantine/hooks";
-import { ApiError, fetchInventoryCaptures, fetchInventoryRows } from "./api";
-import type { Identity } from "./auth-session";
-import type { InventoryViewState } from "./workspace-view-state";
-import { inventoryPage } from "./inventory-view";
+import { ApiError } from "./api/transport.ts";
+import { apiClient } from "./api/client.ts";
+import type { Identity } from "./auth-session.ts";
+import { inventoryPage, type InventoryPageOptions } from "./inventory-view.ts";
 
-export function useInventoryData(
-  identity: Identity,
-  state: Omit<InventoryViewState, "selectedRowId">,
-) {
-  const [search] = useDebouncedValue(state.search.trim(), 250);
+/** The authorized snapshot is read once; search, filters, order and paging run in the browser. */
+export function useInventoryData(identity: Identity, view: InventoryPageOptions) {
+  const [search] = useDebouncedValue(view.search.trim(), 250);
   const scope = [
     identity.account.user_id,
     identity.account.access_role,
@@ -18,36 +16,36 @@ export function useInventoryData(
   ];
   const captures = useQuery({
     queryKey: ["inventory", ...scope, "captures"],
-    queryFn: ({ signal }) => fetchInventoryCaptures(identity.session.access_token, signal),
+    queryFn: ({ signal }) =>
+      apiClient().fetchInventoryCaptures(identity.session.access_token, signal),
     staleTime: Infinity,
   });
   const query = useQuery({
     queryKey: ["inventory", ...scope, "items"],
     queryFn: ({ signal }) =>
-      fetchInventoryRows(identity.session.access_token, identity.account, signal),
+      apiClient().fetchInventoryRows(identity.session.access_token, identity.account, signal),
     staleTime: Infinity,
   });
   const denied = query.error instanceof ApiError && [401, 403].includes(query.error.status ?? 0);
+  // Rows read before access was denied are no longer shown.
+  const loaded = denied ? undefined : query.data;
   const page = useMemo(
-    () => inventoryPage(denied ? [] : (query.data ?? []), { ...state, search }),
-    [query.data, denied, state, search],
+    () => inventoryPage(loaded ?? [], { ...view, search }),
+    [loaded, view, search],
   );
-  const skus = useMemo(
-    () => (denied ? [] : [...new Set(query.data?.map((row) => row.sku))]),
-    [query.data, denied],
-  );
+  const skus = useMemo(() => [...new Set(loaded?.map((row) => row.sku))], [loaded]);
   return {
     query,
-    ...page,
-    denied,
-    skus,
     captures,
+    denied,
+    rows: page.rows,
+    /** Null until the snapshot is loaded. */
+    totalCount: loaded ? page.totalCount : null,
+    skus,
+    /** Whether the selected marketplaces hold any item, before the search and other filters. */
     hasItems:
-      query.data && !denied
-        ? query.data.some(
-            (row) =>
-              !state.marketplaces.length || state.marketplaces.includes(row.marketplace_name),
-          )
-        : undefined,
+      loaded?.some(
+        (row) => !view.marketplaces.length || view.marketplaces.includes(row.marketplace_name),
+      ) ?? false,
   };
 }

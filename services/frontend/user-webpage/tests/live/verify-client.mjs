@@ -41,7 +41,7 @@ const REVIEW_RECORDS = { marketplace: "Amazon.com", month, reason: null, selboxG
 const dateFrom = month + "-01";
 const dateTo = month + "-31";
 const scope = (token, id) =>
-  api.fetchWorkspaceRevisions({ accessToken: token, userId: id, sources: [] });
+  api.fetchWorkspaceRevisions({ accessToken: token, userId: id, areas: [] });
 
 async function verifyAuth() {
   const email = `coverage-${randomUUID()}@example.invalid`;
@@ -83,24 +83,21 @@ async function verifyDatasets(actor, isAdmin) {
     if (!isAdmin && RAW_REPORTS.includes(dataset)) {
       // The administrator views of Amazon reports give members no rows, not an error.
       const empty = await api.fetchDatasetPage(options);
-      assert.deepEqual([empty.rows, empty.totalCount], [[], 0], dataset);
+      assert.deepEqual(empty, { rows: [], totalCount: null }, dataset);
       assert.equal(await api.fetchDatasetCount(options), 0, dataset);
       continue;
     }
+    // Pages carry rows only; the count request gives their exact total.
     const page = await api.fetchDatasetPage(options);
     assert.ok(page.rows.length, dataset);
-    assert.equal(await api.fetchDatasetCount(options), page.totalCount);
-    assert.equal(page.rows.length, page.totalCount); // The synthetic dataset fits one page.
+    assert.equal(page.totalCount, null, dataset);
+    // The synthetic dataset fits one page.
+    assert.equal(await api.fetchDatasetCount(options), page.rows.length, dataset);
     const { idColumns, sortColumns } = DATASET_CONFIG[dataset];
     const identities = (rows) => rows.map((r) => JSON.stringify(idColumns.map((c) => r[c]))).sort();
     for (const column of sortColumns) {
       for (const direction of ["asc", "desc"]) {
-        const sorted = await api.fetchDatasetPage({
-          ...options,
-          sort: { column, direction },
-          includeCount: false,
-        });
-        assert.equal(sorted.totalCount, null);
+        const sorted = await api.fetchDatasetPage({ ...options, sort: { column, direction } });
         assert.deepEqual(identities(sorted.rows), identities(page.rows));
       }
     }
@@ -132,9 +129,7 @@ async function verifyPayout(token, version) {
   const filtered = await api.fetchPayoutRecords(token, version.reportId, 0, undefined, [
     amounts[0].type,
   ]);
-  assert.ok(
-    filtered.rows.length && filtered.rows.every((r) => r.component_type === amounts[0].type),
-  );
+  assert.ok(filtered.rows.length && filtered.rows.every((r) => r.amount_type === amounts[0].type));
   const readiness = await api.fetchPayoutReadiness(token, month, [version.companyId]);
   assert.deepEqual(
     readiness.rows.map((r) => r.company_id),
@@ -153,8 +148,11 @@ async function verifyAdminReads(token, rawRows, sku, companyId) {
     assert.equal(source?.id, row.id);
   }
   const raw = rawRows[0];
+  // A raw row has one instant, in the UTC text format of the transaction rows.
+  assert.match(raw.posted_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
+  assert.ok(raw.unit_id && raw.transaction_id);
   assert.ok(
-    (await api.fetchFinancialSourceTransactions(token, raw.native_transaction_id)).rows.some(
+    (await api.fetchFinancialSourceTransactions(token, raw.transaction_id)).rows.some(
       (r) => r.id === raw.id,
     ),
   );
@@ -190,7 +188,7 @@ async function verifyReadWorkspace(actor, isAdmin) {
   const { account } = await api.fetchWorkspaceRevisions({
     accessToken: token,
     userId,
-    sources: ["finances", "references", "fees", "payouts", "inventory"],
+    areas: ["finances", "references", "fees", "payouts", "inventory"],
   });
   assert.equal(account.access_role, isAdmin ? "administrator" : "member");
   const companies = await api.fetchCompanies(token);
@@ -203,10 +201,10 @@ async function verifyReadWorkspace(actor, isAdmin) {
     assert.ok(inventory.every((r) => r.company_id === actor.company));
   }
   const fees = await api.fetchSkuConfiguration(token);
-  const owned = fees.items.find((item) => item.sku_id && item.periods.length);
+  const owned = fees.items.find((item) => item.key_id && item.periods.length);
   assert.ok(owned);
-  const history = await api.fetchSkuConfigurationHistory(token, owned.sku_id);
-  assert.ok(history.versions.some((version) => version.periods.length));
+  const history = await api.fetchSkuConfigurationHistory(token, owned.key_id);
+  assert.ok(history.rows.some((version) => version.periods.length));
 
   const pages = await verifyDatasets(actor, isAdmin);
   await verifyTotals(token);
@@ -288,7 +286,7 @@ async function verifyEdits() {
     {
       sku: "COVERAGE-NEW",
       company_id: member.company,
-      expected_current_version_id: null,
+      expected_version_id: null,
       periods: [],
     },
   ];
@@ -303,7 +301,7 @@ async function verifyEdits() {
 /** An administrator assigns the seeded promotion to one member's company; only that member reads it. */
 async function verifyAssignmentEdits(member, other) {
   const coupon = (await api.fetchReferenceAssignments(admin.token, "administrator")).find(
-    (row) => row.kind === "PROMOTION" && row.nativeKey === "coupon",
+    (row) => row.kind === "PROMOTION" && row.nativeId === "coupon",
   );
   assert.ok(coupon, "the seeded promotion");
   assert.equal(coupon.companyId, null);

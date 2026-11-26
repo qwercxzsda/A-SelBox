@@ -15,7 +15,7 @@ const record = datasetRecord("finances", {
   id: selection.rowId,
   version_id: selection.versionId,
   amount: "9007199254740993.000000001",
-  native_transaction_id: "NATIVE-EXACT",
+  transaction_id: "NATIVE-EXACT",
 });
 
 test("source record uses exact row and version and keeps monetary text", async () => {
@@ -33,15 +33,17 @@ test("source record uses exact row and version and keeps monetary text", async (
   assert.equal(result.id, record.id);
 });
 
-test("native ID lookup is exact, bounded, and distinguishes retained observations", async () => {
+test("Amazon transaction ID lookup is exact, bounded, and distinguishes retained observations", async () => {
   const client = createApiClient(SETTINGS, async (url, init) => {
     assert.equal(new URL(url).pathname, "/rest/v1/rpc/financial_source_transaction_lookup");
     assert.deepEqual(JSON.parse(init.body), {
-      p_native_transaction_id: "NATIVE-EXACT",
+      p_transaction_id: "NATIVE-EXACT",
       p_limit: 26,
       p_offset: 25,
     });
-    return responseJson(Array.from({ length: 26 }, () => ({ ...record, is_current: "false" })));
+    return responseJson({
+      rows: Array.from({ length: 26 }, () => ({ ...record, is_current: "false" })),
+    });
   });
   const result = await client.fetchFinancialSourceTransactions("access", "NATIVE-EXACT", 1);
   assert.equal(result.rows.length, 25);
@@ -63,13 +65,17 @@ test("source detail fails closed on substituted version or numeric JSON amounts"
   assert.equal(decodeFinancialSourceSelection({ ...selection, rowId: "not-id" }), null);
 });
 
-test("lookup rejects malformed requests and mismatched native IDs", async () => {
+test("lookup rejects malformed requests, bare arrays and mismatched transaction IDs", async () => {
   const noRequest = createApiClient(SETTINGS, () => assert.fail("Unexpected request"));
   for (const id of ["", " ", "a".repeat(513)])
     await assert.rejects(noRequest.fetchFinancialSourceTransactions("access", id));
   await assert.rejects(noRequest.fetchFinancialSourceTransactions("access", "native", -1));
   const client = createApiClient(SETTINGS, async () =>
-    responseJson([{ ...record, native_transaction_id: "wrong", is_current: "true" }]),
+    responseJson({ rows: [{ ...record, transaction_id: "wrong", is_current: "true" }] }),
   );
   await assert.rejects(client.fetchFinancialSourceTransactions("access", "NATIVE-EXACT"));
+  const bare = createApiClient(SETTINGS, async () =>
+    responseJson([{ ...record, is_current: "true" }]),
+  );
+  await assert.rejects(bare.fetchFinancialSourceTransactions("access", "NATIVE-EXACT"));
 });

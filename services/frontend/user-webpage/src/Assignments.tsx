@@ -1,25 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { fetchReferenceAssignments } from "./api";
-import { assignmentKey, type Assignment } from "./api/assignment-types";
-import type { Identity } from "./auth-session";
-import { AssignmentDrawer } from "./AssignmentDrawer";
-import { AssignmentList } from "./AssignmentList";
+import { apiClient } from "./api/client.ts";
+import { assignmentKey, type Assignment } from "./api/assignment-types.ts";
+import type { Identity } from "./auth-session.ts";
+import { AssignmentDrawer } from "./AssignmentDrawer.tsx";
+import { AssignmentList } from "./AssignmentList.tsx";
 import {
   decodeAssignmentList,
   memberAssignmentList,
   newEditorDraft,
   nextUnassigned,
   type AssignmentListState,
-} from "./assignments-view";
-import { ErrorAlert } from "./ErrorAlert";
-import { useDrawerFocusReturn } from "./use-drawer-focus-return";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { loadErrorDetail } from "./load-error";
-import { companyLabel } from "./view-model";
-import { WorkspaceHeader } from "./WorkspaceHeader";
-import { NeedsSetupAlert } from "./NeedsSetupAlert";
+} from "./assignments-view.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { loadErrorDetail } from "./load-error.ts";
+import { companyLabel, companyNames } from "./view-model.ts";
+import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
+import { NeedsSetupAlert } from "./NeedsSetupAlert.tsx";
 import "./Assignments.css";
 
 const NO_ASSIGNMENTS: Assignment[] = [];
@@ -49,12 +49,12 @@ function findRow(key: string) {
 
 export function Assignments({
   identity,
-  updating = false,
+  updating,
   onAddCompany,
   onShowTransactions,
 }: {
   identity: Identity;
-  updating?: boolean;
+  updating: boolean;
   onAddCompany: () => void;
   onShowTransactions: (sku: string) => void;
 }) {
@@ -68,10 +68,7 @@ export function Assignments({
     decodeAssignmentList,
   );
   const state = administrator ? savedState : memberAssignmentList(savedState);
-  const companies = useMemo(
-    () => new Map(identity.companies.map(({ id, name }) => [id, name])),
-    [identity.companies],
-  );
+  const companies = useMemo(() => companyNames(identity.companies), [identity.companies]);
   const query = useQuery({
     queryKey: [
       "assignments",
@@ -80,7 +77,7 @@ export function Assignments({
       identity.account.company_id,
     ],
     queryFn: ({ signal }) =>
-      fetchReferenceAssignments(
+      apiClient().fetchReferenceAssignments(
         identity.session.access_token,
         administrator ? "administrator" : "member",
         signal,
@@ -182,7 +179,7 @@ export function Assignments({
         onSaved={(row, companyId) => {
           savedKey.current = assignmentKey(row);
           close();
-          setNotice(`Assignment saved: ${row.nativeKey} · ${companyLabel(companyId, companies)}`);
+          setNotice(`Assignment saved: ${row.nativeId} · ${companyLabel(companyId, companies)}`);
         }}
       />
     </div>

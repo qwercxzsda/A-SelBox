@@ -1,14 +1,13 @@
-import { parseExactCount } from "./content-range.ts";
+import { parseExactCount, isJsonObject, isUuid, requireUuid } from "./validation.ts";
 import { validatePagination } from "./pagination.ts";
 import { parseConfigurationPeriod } from "./sku-configuration-codec.ts";
 import type { SkuConfigurationPeriod } from "./sku-configuration-types.ts";
 import type { ApiTransport } from "./transport.ts";
-import { isJsonObject, isUuid, requireUuid } from "./validation.ts";
 import { parseRecordTimestamp } from "../date-display.ts";
 
-export const SKU_CONFIGURATION_HISTORY_PAGE_SIZE = 10;
+const SKU_CONFIGURATION_HISTORY_PAGE_SIZE = 10;
 
-export interface SkuConfigurationVersion {
+interface SkuConfigurationVersion {
   id: string;
   key_id: string;
   company_id: string | null;
@@ -19,8 +18,8 @@ export interface SkuConfigurationVersion {
   periods: SkuConfigurationPeriod[];
 }
 
-export interface SkuConfigurationHistory {
-  versions: SkuConfigurationVersion[];
+interface SkuConfigurationHistory {
+  rows: SkuConfigurationVersion[];
   hasNext: boolean;
 }
 
@@ -32,13 +31,13 @@ function requiredText(row: Record<string, unknown>, key: string): string {
   return value;
 }
 
-function decodeVersion(row: unknown, skuId: string): SkuConfigurationVersion {
+function decodeVersion(row: unknown, keyId: string): SkuConfigurationVersion {
   if (!isJsonObject(row) || !Array.isArray(row.periods))
     throw new Error(`${OPERATION} returned an invalid version`);
   const id = requiredText(row, "id");
-  requireUuid(id, "terms version");
-  if (typeof row.key_id !== "string" || row.key_id.toLowerCase() !== skuId.toLowerCase())
-    throw new Error(`${OPERATION} returned a different SKU`);
+  requireUuid(id, "assignment version");
+  if (typeof row.key_id !== "string" || row.key_id.toLowerCase() !== keyId.toLowerCase())
+    throw new Error(`${OPERATION} returned a different assignment key`);
   if (row.company_id !== null && !isUuid(row.company_id))
     throw new Error("A valid company ID is required");
   const versionNumber = parseExactCount(row.version_number);
@@ -69,11 +68,11 @@ export function createSkuConfigurationHistoryApi(transport: ApiTransport) {
   return {
     async fetchSkuConfigurationHistory(
       accessToken: string,
-      skuId: string,
+      keyId: string,
       pageIndex = 0,
       signal?: AbortSignal,
     ): Promise<SkuConfigurationHistory> {
-      requireUuid(skuId, "SKU");
+      requireUuid(keyId, "assignment key");
       validatePagination(pageIndex, SKU_CONFIGURATION_HISTORY_PAGE_SIZE);
       const limit = SKU_CONFIGURATION_HISTORY_PAGE_SIZE;
       const offset = pageIndex * limit;
@@ -83,26 +82,26 @@ export function createSkuConfigurationHistoryApi(transport: ApiTransport) {
       const page = await transport.postRpc(
         accessToken,
         "sku_configuration_history",
-        { p_key_id: skuId, p_offset: offset, p_limit: limit },
+        { p_key_id: keyId, p_limit: limit, p_offset: offset },
         OPERATION,
         signal,
       );
       signal?.throwIfAborted();
       if (
         !isJsonObject(page) ||
-        !Array.isArray(page.versions) ||
+        !Array.isArray(page.rows) ||
         typeof page.has_next !== "boolean" ||
-        page.versions.length > limit ||
-        (page.has_next && page.versions.length !== limit)
+        page.rows.length > limit ||
+        (page.has_next && page.rows.length !== limit)
       )
         throw new Error(`${OPERATION} returned an invalid page`);
-      const versions = page.versions.map((row: unknown) => decodeVersion(row, skuId));
+      const rows = page.rows.map((row: unknown) => decodeVersion(row, keyId));
       if (
-        new Set(versions.map((v) => v.id)).size !== versions.length ||
-        versions.some((v, i) => i > 0 && v.version_number >= versions[i - 1].version_number)
+        new Set(rows.map((v) => v.id)).size !== rows.length ||
+        rows.some((v, i) => i > 0 && v.version_number >= rows[i - 1].version_number)
       )
         throw new Error(`${OPERATION} returned invalid version ordering`);
-      return { versions, hasNext: page.has_next };
+      return { rows, hasNext: page.has_next };
     },
   };
 }

@@ -1,13 +1,13 @@
 import { useEffect, type ReactNode, type RefObject } from "react";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
-import type { SkuConfigurationItem } from "./api";
-import type { SkuFormIssue } from "./sku-configuration-form";
-import { SkuTransactionLink } from "./SkuTransactionLink";
-import { SkuConfigurationMetadata } from "./SkuConfigurationMetadata";
-import { SkuConfigurationIssues } from "./SkuConfigurationIssues";
-import { DetailFields } from "./DetailFields";
-import { StatusBadge } from "./StatusBadge";
-import { FEE_STATUS_LABELS, FEE_STATUS_TONES } from "./fee-status";
+import type { SkuConfigurationItem } from "./api/sku-configuration-types.ts";
+import type { SkuFormIssue } from "./sku-configuration-form.ts";
+import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
+import { SkuConfigurationMetadata } from "./SkuConfigurationMetadata.tsx";
+import { SkuConfigurationIssues } from "./SkuConfigurationIssues.tsx";
+import { DetailFields } from "./DetailFields.tsx";
+import { StatusBadge } from "./StatusBadge.tsx";
+import { FEE_STATUS_LABELS, FEE_STATUS_TONES } from "./fee-status.ts";
 
 export function SkuConfigurationDetails({
   item,

@@ -4,12 +4,12 @@ import { QueryObserver } from "@tanstack/react-query";
 import { createApiClient } from "../src/api/client.ts";
 import { createQueryClient } from "../src/query-client.ts";
 import {
-  activeRevisionSources,
-  changedRevisionSources,
-  queryRevisionSources,
+  activeWorkspaceAreas,
+  changedWorkspaceAreas,
+  queryWorkspaceAreas,
   refreshWorkspaceQueries,
   isPolledDataset,
-  isPolledQuery,
+  needsAutomaticRefresh,
   sameAccount,
 } from "../src/workspace-revisions.ts";
 
@@ -18,7 +18,7 @@ const account = { user_id: "user-a", access_role: "member", company_id: "company
 const options = {
   accessToken: "private-test-token",
   userId: "user-a",
-  sources: ["finances", "fees"],
+  areas: ["finances", "fees"],
 };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -40,7 +40,7 @@ test("poll requests only named revisions through authenticated REST, without cou
     },
   );
   assert.equal(captured.url.pathname, "/rest/v1/rpc/workspace_revisions");
-  assert.deepEqual([...captured.url.searchParams], [["p_sources", "{finances,fees}"]]);
+  assert.deepEqual([...captured.url.searchParams], [["p_areas", "{finances,fees}"]]);
   assert.equal(captured.init.headers.Authorization, "Bearer private-test-token");
   assert.equal(captured.init.headers.Prefer, undefined);
   assert.equal(captured.init.cache, "no-store");
@@ -79,13 +79,13 @@ test("poll rejects omitted/malformed revisions, another user's account, and unau
   }
 });
 
-test("changed opaque tokens are compared only for requested sources, including newly observed sources", () => {
-  assert.deepEqual(changedRevisionSources({ finances: "old", fees: "same" }, { fees: "same" }), []);
+test("changed opaque tokens are compared only for requested areas, including newly observed areas", () => {
+  assert.deepEqual(changedWorkspaceAreas({ finances: "old", fees: "same" }, { fees: "same" }), []);
   assert.deepEqual(
-    changedRevisionSources({ finances: "zzz", fees: "same" }, { finances: "aaa", fees: "same" }),
+    changedWorkspaceAreas({ finances: "zzz", fees: "same" }, { finances: "aaa", fees: "same" }),
     ["finances"],
   );
-  assert.deepEqual(changedRevisionSources({ fees: "same" }, { references: "0" }), ["references"]);
+  assert.deepEqual(changedWorkspaceAreas({ fees: "same" }, { references: "0" }), ["references"]);
   assert.equal(sameAccount(account, { ...account }), true);
   assert.equal(sameAccount(account, { ...account, company_id: "company-b" }), false);
   assert.equal(
@@ -94,57 +94,56 @@ test("changed opaque tokens are compared only for requested sources, including n
   );
 });
 
-test("pages, choices, counts, cards and fees carry the correct source dependencies", () => {
+test("pages, choices, counts, cards and fees carry the correct area dependencies", () => {
   for (const family of ["dataset", "dataset-count"]) {
-    assert.deepEqual(queryRevisionSources([family, "u", "member", "a", "payouts"]), ["payouts"]);
-    assert.deepEqual(queryRevisionSources([family, "u", "administrator", null, "finances"]), [
+    assert.deepEqual(queryWorkspaceAreas([family, "u", "member", "a", "payouts"]), ["payouts"]);
+    assert.deepEqual(queryWorkspaceAreas([family, "u", "administrator", null, "finances"]), [
       "finances",
     ]);
-    assert.deepEqual(queryRevisionSources([family, "u", "member", "a", "finances"]), [
+    assert.deepEqual(queryWorkspaceAreas([family, "u", "member", "a", "finances"]), [
       "finances",
       "fees",
     ]);
-    assert.deepEqual(queryRevisionSources([family, "u", "administrator", null, "live"]), [
+    assert.deepEqual(queryWorkspaceAreas([family, "u", "administrator", null, "live"]), [
       "finances",
       "references",
       "fees",
     ]);
-    // Advertising invoices and warehouse reports refresh when reference sources change.
+    // Advertising invoices and warehouse reports refresh when the references area changes.
     for (const dataset of ["ad_invoices", "storage", "aged_storage", "removal_orders"])
-      assert.deepEqual(queryRevisionSources([family, "u", "administrator", null, dataset]), [
+      assert.deepEqual(queryWorkspaceAreas([family, "u", "administrator", null, dataset]), [
         "references",
       ]);
   }
   // An invoice version's lines never change; a newer version is a different invoice row.
-  assert.deepEqual(queryRevisionSources(["ad-invoice-lines", "u", "version"]), []);
-  assert.deepEqual(
-    queryRevisionSources(["dataset-count", "u", "administrator", null, "finances"]),
-    ["finances"],
-  );
-  assert.deepEqual(queryRevisionSources(["sku-configuration", "u", "administrator"]), [
+  assert.deepEqual(queryWorkspaceAreas(["ad-invoice-lines", "u", "version"]), []);
+  assert.deepEqual(queryWorkspaceAreas(["dataset-count", "u", "administrator", null, "finances"]), [
+    "finances",
+  ]);
+  assert.deepEqual(queryWorkspaceAreas(["sku-configuration", "u", "administrator"]), [
     "finances",
     "references",
     "fees",
   ]);
-  assert.deepEqual(queryRevisionSources(["company-type-totals"]), [
+  assert.deepEqual(queryWorkspaceAreas(["company-type-totals"]), [
     "finances",
     "references",
     "fees",
   ]);
-  assert.deepEqual(queryRevisionSources(["transaction-latest-utc-date"]), [
+  assert.deepEqual(queryWorkspaceAreas(["transaction-latest-utc-date"]), [
     "finances",
     "references",
     "fees",
   ]);
-  assert.deepEqual(queryRevisionSources(["company-summary-records"]), [
+  assert.deepEqual(queryWorkspaceAreas(["company-summary-records"]), [
     "finances",
     "references",
     "fees",
   ]);
-  assert.deepEqual(queryRevisionSources(["unrelated"]), []);
+  assert.deepEqual(queryWorkspaceAreas(["unrelated"]), []);
   for (const section of ["financial-review", "assignments"])
-    assert.deepEqual(queryRevisionSources([section]), ["finances", "references", "fees"]);
-  assert.deepEqual(queryRevisionSources(["inventory", "u", "member", "a"]), ["inventory", "fees"]);
+    assert.deepEqual(queryWorkspaceAreas([section]), ["finances", "references", "fees"]);
+  assert.deepEqual(queryWorkspaceAreas(["inventory", "u", "member", "a"]), ["inventory", "fees"]);
 });
 
 test("poll scope includes active observers and lookup fees, but excludes inactive cached tables", () => {
@@ -158,15 +157,28 @@ test("poll scope includes active observers and lookup fees, but excludes inactiv
   });
   const unsubscribe = observer.subscribe(() => {});
   try {
-    assert.deepEqual(activeRevisionSources(client), ["finances", "fees"]);
+    assert.deepEqual(activeWorkspaceAreas(client), ["finances", "fees"]);
   } finally {
     unsubscribe();
     client.clear();
   }
 });
 
-test("polling refreshes account lists while payouts follow revision tokens", () => {
-  assert.equal(isPolledQuery({ queryKey: ["inventory", "u"] }), false);
+test("polling refreshes account lists and failed operational reads, while payouts follow revision tokens", () => {
+  const loaded = { status: "success", fetchStatus: "idle" };
+  const failed = { status: "error", fetchStatus: "idle" };
+  for (const family of ["inventory", "payout-readiness", "payout-blockers"]) {
+    assert.equal(needsAutomaticRefresh({ queryKey: [family, "u"], state: loaded }), false);
+    assert.equal(needsAutomaticRefresh({ queryKey: [family, "u"], state: failed }), true);
+    assert.equal(
+      needsAutomaticRefresh({
+        queryKey: [family, "u"],
+        state: { ...failed, fetchStatus: "fetching" },
+      }),
+      false,
+    );
+  }
+  assert.equal(needsAutomaticRefresh({ queryKey: ["payout-history", "u"], state: failed }), false);
   for (const dataset of ["accounts", "payouts", "live", "finances", "references", "fees"]) {
     const expected = dataset === "accounts";
     assert.equal(isPolledDataset(dataset), expected);
@@ -174,9 +186,13 @@ test("polling refreshes account lists while payouts follow revision tokens", () 
       ["dataset", "u", "administrator", null, dataset],
       ["dataset-count", "u", "administrator", null, dataset],
     ])
-      assert.equal(isPolledQuery({ queryKey: key }), expected);
+      for (const state of [loaded, failed])
+        assert.equal(needsAutomaticRefresh({ queryKey: key, state }), expected);
     assert.equal(
-      isPolledQuery({ queryKey: ["unrelated", "u", "administrator", null, dataset] }),
+      needsAutomaticRefresh({
+        queryKey: ["unrelated", "u", "administrator", null, dataset],
+        state: failed,
+      }),
       false,
     );
   }
@@ -248,16 +264,16 @@ test("inventory tokens only invalidate inventory pages, while unchanged tokens p
   }
 });
 
-test("inventory revisions are accepted and remain opaque without affecting financial sources", async () => {
+test("inventory revisions are accepted and remain opaque without affecting financial areas", async () => {
   const client = createApiClient(SETTINGS, async () =>
     json({ account, revisions: { inventory: "capture-token", fees: "ownership-token" } }),
   );
   assert.deepEqual(
-    await client.fetchWorkspaceRevisions({ ...options, sources: ["inventory", "fees"] }),
+    await client.fetchWorkspaceRevisions({ ...options, areas: ["inventory", "fees"] }),
     { account, revisions: { inventory: "capture-token", fees: "ownership-token" } },
   );
   assert.deepEqual(
-    changedRevisionSources(
+    changedWorkspaceAreas(
       { inventory: "before", fees: "same" },
       { inventory: "after", fees: "same" },
     ),
@@ -308,13 +324,11 @@ test("payout publication revisions are accepted as opaque tokens", async () => {
   const client = createApiClient(SETTINGS, async () =>
     json({ account, revisions: { payouts: "published-report-token" } }),
   );
-  assert.deepEqual(await client.fetchWorkspaceRevisions({ ...options, sources: ["payouts"] }), {
+  assert.deepEqual(await client.fetchWorkspaceRevisions({ ...options, areas: ["payouts"] }), {
     account,
     revisions: { payouts: "published-report-token" },
   });
-  assert.deepEqual(changedRevisionSources({ payouts: "before" }, { payouts: "after" }), [
-    "payouts",
-  ]);
+  assert.deepEqual(changedWorkspaceAreas({ payouts: "before" }, { payouts: "after" }), ["payouts"]);
 });
 
 test("an aborted workspace refresh leaves cached data untouched", async () => {

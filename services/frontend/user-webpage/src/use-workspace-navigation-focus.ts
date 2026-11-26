@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef } from "react";
-import { WorkspaceNavigationRevisionContext } from "./workspace-preferences-context";
+import { WorkspaceNavigationRevisionContext } from "./workspace-preferences-context.ts";
 
 /** Keep navigation focus meaningful without overriding a clicked tab or a restored dialog. */
 export function useWorkspaceNavigationFocus(dataset: string) {

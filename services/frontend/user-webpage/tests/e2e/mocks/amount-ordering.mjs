@@ -1,4 +1,4 @@
-import { MAX_AMOUNT_ORDER_ROWS } from "../../../src/api/amount-ordering.ts";
+import { MAX_AMOUNT_ORDER_ROWS } from "../../../src/api/rpc-errors.ts";
 
 export function amountOrderLimitExceeded(fixture, entry, actualCount) {
   return (

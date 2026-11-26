@@ -2,10 +2,10 @@
 
 from decimal import Decimal
 
-from services.db.supabase.tests.financial_fixtures import FinancialFixture
+from services.db.supabase.tests.source_fixtures import SourceModelFixture, visible
 
 
-class GlobalSkuIdentityTests(FinancialFixture):
+class GlobalSkuIdentityTests(SourceModelFixture):
     def shared_sources(self) -> tuple[str, str, str, str]:
         company, identity = self.owner("S1")
         other, _ = self.owner("S1 ")
@@ -20,8 +20,10 @@ class GlobalSkuIdentityTests(FinancialFixture):
         self.assertEqual(
             self.as_user(
                 user,
-                "select count(*),sum(fee_amount) from public.live_company_components "
-                "where sku='S1' and company_id=%s",
+                visible(
+                    "select count(*),sum(fee_amount) from {visible} "
+                    "where sku='S1' and company_id=%s"
+                ),
                 (company,),
             ),
             [(2, Decimal(fee))],
@@ -29,13 +31,13 @@ class GlobalSkuIdentityTests(FinancialFixture):
 
     def assert_shared_hidden(self, user: str) -> None:
         self.assertEqual(
-            self.as_user(user, "select public.transaction_count(p_skus=>array['S1'])"),
+            self.as_user(user, """select public.transaction_count('{"skus": ["S1"]}')"""),
             [("0",)],
         )
         for query in (
-            "select public.transaction_page(p_skus=>array['S1'])->'rows'",
+            """select public.transaction_page('{"skus": ["S1"]}')->'rows'""",
             "select public.transaction_totals("
-            "p_date_from=>'2026-06-01',p_skus=>array['S1'])->'rows'",
+            """'{"date_from": "2026-06-01", "skus": ["S1"]}')->'rows'""",
         ):
             self.assertEqual(self.as_user(user, query), [([],)])
 

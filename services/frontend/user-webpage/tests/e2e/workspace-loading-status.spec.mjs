@@ -34,11 +34,7 @@ function matchesRows(request, dataset) {
   const path = new URL(request.url()).pathname;
   if (dataset === "live")
     return path === "/rest/v1/rpc/transaction_page" && request.postDataJSON().p_limit !== 1;
-  if (dataset === "finances")
-    return (
-      path === "/rest/v1/rpc/source_transaction_page" &&
-      request.postDataJSON().p_dataset === dataset
-    );
+  if (dataset === "finances") return path === "/rest/v1/rpc/source_transaction_page";
   if (dataset === "storage") return path === "/rest/v1/current_storage_rows";
   return (
     path ===
@@ -58,8 +54,7 @@ async function setup(page) {
       id: "0198b50b-701a-7000-8000-000000000002",
       company_id: "company-member-a",
       marketplace_name: "Amazon.com",
-      start_date: "2026-06-01",
-      end_date: "2026-06-30",
+      month: "2026-06-01",
       source_amount: "100",
       fee_amount: "-5",
       company_amount: "95",

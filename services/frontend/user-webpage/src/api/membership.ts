@@ -3,7 +3,7 @@ import type { AppAccount } from "./types.ts";
 import { parseAppAccount } from "./workspace.ts";
 import { parseSingleObjectRow, requireUuid } from "./validation.ts";
 
-export interface SetCompanyMembershipOptions {
+interface SetCompanyMembershipOptions {
   accessToken: string;
   account: AppAccount;
   companyId: string | null;
@@ -25,10 +25,10 @@ export function createMembershipApi({ postRpc }: ApiTransport) {
           accessToken,
           "set_company_membership",
           {
-            target_user_id: account.user_id,
-            target_company_id: companyId,
-            expected_access_role: account.access_role,
-            expected_company_id: account.company_id,
+            p_user_id: account.user_id,
+            p_company_id: companyId,
+            p_expected_access_role: account.access_role,
+            p_expected_company_id: account.company_id,
           },
           "Company membership",
         ),

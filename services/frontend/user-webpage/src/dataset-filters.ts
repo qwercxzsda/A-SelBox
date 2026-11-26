@@ -12,7 +12,7 @@ export function normalizeDatasetFilters(filters?: DatasetFilters): DatasetFilter
     skus: normalizeSelections(filters?.skus),
     marketplaces: normalizeSelections(filters?.marketplaces),
     sources: normalizeSelections(filters?.sources),
-    types: normalizeSelections(filters?.types),
+    amountTypes: normalizeSelections(filters?.amountTypes),
     feeApplicability: normalizeSelections(filters?.feeApplicability),
   };
 }
@@ -24,7 +24,7 @@ export function activeFilterCount(filters: DatasetFilters): number {
     filters.skus.length > 0,
     filters.marketplaces.length > 0,
     filters.sources.length > 0,
-    filters.types.length > 0,
+    filters.amountTypes.length > 0,
     filters.feeApplicability.length === 1,
   ].filter(Boolean).length;
 }

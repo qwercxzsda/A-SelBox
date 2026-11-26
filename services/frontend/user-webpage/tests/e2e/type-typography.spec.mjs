@@ -55,7 +55,7 @@ for (const dataset of DATASETS) {
       fixture[dataset.rows] = dataset.types.map(({ code }, index) => ({
         ...dataset.makeRow(index + 1),
         sku: `TYPE-${String(index + 1).padStart(3, "0")}`,
-        component_type: code,
+        amount_type: code,
       }));
       await signIn(page);
       await openWorkspaceTab(page, dataset.label);
@@ -63,7 +63,7 @@ for (const dataset of DATASETS) {
       await expect(table.locator("tbody tr")).toHaveCount(dataset.types.length);
       for (const [index, type] of dataset.types.entries()) {
         const cell = rowWithSku(page, `TYPE-${String(index + 1).padStart(3, "0")}`).locator(
-          '[data-column="component_type"]',
+          '[data-column="amount_type"]',
         );
         const value = cell.locator(".transaction-type");
         const primary = value.locator(".transaction-type-label");
@@ -154,7 +154,7 @@ for (const dataset of DATASETS) {
         .poll(
           () =>
             fixture.requests.filter(({ dataset: key }) => key === dataset.key).at(-1)?.args
-              ?.p_types,
+              ?.p_filter.amount_types,
         )
         .toEqual([filteredType.code]);
     });

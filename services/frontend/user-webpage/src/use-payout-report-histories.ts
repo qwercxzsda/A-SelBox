@@ -1,12 +1,12 @@
 import { useEffect, useMemo } from "react";
 import { useQueries, type UseQueryResult } from "@tanstack/react-query";
-import type { CanonicalRow, PageResult } from "./api/types";
-import type { Identity } from "./auth-session";
-import { DETAIL_PAGE_SIZE } from "./api/pagination";
-import { payoutHistoryQueryOptions } from "./payout-report-queries";
-import { payoutScopeKey, payoutVersionSelection } from "./payout-report-scope";
-import type { PayoutHistoryState } from "./payout-report-view";
-import { rowId } from "./view-model";
+import type { CanonicalRow, PageResult } from "./api/types.ts";
+import type { Identity } from "./auth-session.ts";
+import { DETAIL_PAGE_SIZE } from "./api/pagination.ts";
+import { payoutHistoryQueryOptions } from "./payout-report-queries.ts";
+import { payoutScopeKey, payoutVersionSelection } from "./payout-report-scope.ts";
+import type { PayoutHistoryState } from "./payout-report-view.ts";
+import { rowId } from "./view-model.ts";
 
 export interface PayoutReportHistoryPage {
   query: UseQueryResult<PageResult>;

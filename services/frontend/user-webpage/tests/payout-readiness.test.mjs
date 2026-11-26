@@ -66,13 +66,13 @@ test("blocker details retain exact SKU spelling and use a single company/month",
       csvRecord({
         sku: "SKU.(exact)",
         reason: "MISSING_FEE",
-        component_count: "9007199254740993",
+        amount_count: "9007199254740993",
       }),
     );
   });
   const result = await client.fetchPayoutSetupBlockers("access", COMPANY_ID, "2026-04");
   assert.equal(result.rows[0].sku, "SKU.(exact)");
-  assert.equal(result.rows[0].component_count, "9007199254740993");
+  assert.equal(result.rows[0].amount_count, "9007199254740993");
 });
 
 test("readiness rejects invalid request scope and untrusted response scope", async () => {

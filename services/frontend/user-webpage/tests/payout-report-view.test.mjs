@@ -12,8 +12,7 @@ import { COMPANY_ID, OTHER_COMPANY_ID } from "./api-fixtures.mjs";
 const selection = {
   companyId: COMPANY_ID,
   reportId: OTHER_COMPANY_ID,
-  startDate: "2026-07-01",
-  endDate: "2026-07-31",
+  month: "2026-07-01",
   currency: "USD",
   marketplaceName: "Amazon.com",
 };
@@ -36,9 +35,8 @@ test("malformed saved version scopes cannot trigger a report request after reloa
   for (const patch of [
     { companyId: "all" },
     { reportId: "invalid" },
-    { startDate: "" },
-    { startDate: "2026-02-30" },
-    { endDate: "2026-06-30" },
+    { month: "" },
+    { month: "2026-02-30" },
     { currency: "usd" },
     { currency: "USD,EUR" },
   ]) {
@@ -68,8 +66,7 @@ test("payout marketplace scope keeps same-currency countries and unspecified rep
   const row = {
     id: OTHER_COMPANY_ID,
     company_id: COMPANY_ID,
-    start_date: "2026-07-01",
-    end_date: "2026-07-31",
+    month: "2026-07-01",
     currency: "EUR",
   };
   const reports = ["Amazon.de", "Amazon.fr", null].map((marketplace_name) => ({

@@ -1,20 +1,20 @@
+import type { RegisteredRouter } from "@tanstack/react-router";
+
 type WorkspaceSearch = Record<string, string | string[]>;
 
-export const WORKSPACE_SEARCH_PARAMETERS = {
+const WORKSPACE_SEARCH_PARAMETERS = {
   tab: "single",
   raw: "single",
   from: "single",
   to: "single",
   company: "multiple",
   sku: "multiple",
-  currency: "single",
   year: "single",
   reason: "single",
   group: "single",
   report: "single",
   reportCompany: "single",
-  reportFrom: "single",
-  reportTo: "single",
+  reportMonth: "single",
   reportCurrency: "single",
   reportMarketplace: "single",
   search: "single",
@@ -65,4 +65,19 @@ export function stringifyWorkspaceSearch(search: WorkspaceSearch): string {
   }
   const query = params.toString();
   return query ? `?${query}` : "";
+}
+
+export function withoutWorkspaceLocation(url: URL): URL {
+  const next = new URL(url);
+  for (const key of Object.keys(WORKSPACE_SEARCH_PARAMETERS)) next.searchParams.delete(key);
+  return next;
+}
+
+export function clearWorkspaceLocation(router: RegisteredRouter) {
+  const next = withoutWorkspaceLocation(new URL(router.history.location.href, router.origin));
+  void router.navigate({
+    href: `${next.pathname}${next.search}${next.hash}`,
+    replace: true,
+    resetScroll: false,
+  });
 }

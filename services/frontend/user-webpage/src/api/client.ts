@@ -11,13 +11,11 @@ import { createPayoutReadinessApi } from "./payout-readiness.ts";
 import { createSkuConfigurationApi } from "./sku-configuration.ts";
 import { createSkuConfigurationHistoryApi } from "./sku-configuration-history.ts";
 import { createInventoryApi } from "./inventory.ts";
-
 import { createFinancialReviewApi } from "./financial-review.ts";
 import { createAssignmentApi } from "./assignments.ts";
 import { createFinancialSourceApi } from "./financial-source.ts";
 import { createRawDataApi } from "./raw-data.ts";
-import type { ApiClientConfig } from "./client-config.ts";
-export { ApiError } from "./transport.ts";
+import { type ApiClientConfig, readRuntimeConfig } from "./runtime-config.ts";
 
 /** One public configuration and injectable fetch for all authenticated REST operations. */
 export function createApiClient(
@@ -44,4 +42,14 @@ export function createApiClient(
     ...createRawDataApi(transport),
     ...createSummaryApi(transport, (options) => datasets.fetchDatasetPage(options)),
   };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;
+
+let browserClient: ApiClient | undefined;
+
+/** The browser's one client, created on first use so that modules also load outside a browser. */
+export function apiClient(): ApiClient {
+  browserClient ??= createApiClient(readRuntimeConfig(import.meta.env, window.location.origin));
+  return browserClient;
 }

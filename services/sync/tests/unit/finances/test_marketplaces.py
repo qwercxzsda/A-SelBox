@@ -2,8 +2,15 @@
 
 import unittest
 from datetime import UTC, date, datetime
+from unittest.mock import Mock, patch
 
-from services.sync.src.amazon.finances.marketplaces import financial_marketplace_ids
+from services.sync.src.amazon.credentials import AmazonLwaCredentials
+from services.sync.src.amazon.finances import marketplaces as sellers_discovery
+from services.sync.src.amazon.finances.marketplaces import (
+    SellersParticipationRequestError,
+    fetch_financial_marketplace_ids,
+    financial_marketplace_ids,
+)
 from services.sync.src.amazon.marketplace_names import (
     marketplace_name_from_id,
     validate_marketplace_name,
@@ -26,6 +33,25 @@ def participation(identifier: str, active: bool = True) -> dict[str, object]:
 
 
 class MarketplaceTests(unittest.TestCase):
+    def test_discovery_closes_its_client_and_hides_request_and_cleanup_failures(self) -> None:
+        scope = get_credential_scope("NA")
+        credentials = AmazonLwaCredentials("app", "secret", "refresh")
+        client = Mock()
+        client.close.side_effect = RuntimeError("private cleanup detail")
+        client.get_marketplace_participation.return_value = Mock(
+            payload=[participation("ATVPDKIKX0DER")]
+        )
+        with patch.object(sellers_discovery, "Sellers", return_value=client):
+            self.assertEqual(
+                fetch_financial_marketplace_ids(scope, credentials), ("ATVPDKIKX0DER",)
+            )
+            client.get_marketplace_participation.side_effect = RuntimeError("private request")
+            with self.assertRaises(SellersParticipationRequestError) as raised:
+                fetch_financial_marketplace_ids(scope, credentials)
+        self.assertNotIn("private", str(raised.exception))
+        self.assertIsNone(raised.exception.__context__)
+        self.assertEqual(client.close.call_count, 2)
+
     def test_native_channels_require_their_own_active_participation(self) -> None:
         for scope_name, retail_id, _, channel_id, channel_name, _ in CHANNELS:
             scope = get_credential_scope(scope_name)

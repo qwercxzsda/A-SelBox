@@ -9,20 +9,19 @@ from sp_api.api import Reports
 
 from ..amazon.client import create_explicit_sp_api_client
 from ..amazon.credentials import close_quietly, load_lwa_credentials
-from ..amazon.marketplaces import get_credential_scope
+from ..amazon.marketplaces import DEFAULT_AMAZON_SCOPE, get_credential_scope
 from ..amazon.reports.jobs import (
     DEFAULT_MAX_POLL_ATTEMPTS,
     DEFAULT_POLL_INTERVAL_SECONDS,
     ReportsClient,
 )
-from ..amazon.scopes import DEFAULT_AMAZON_SCOPE
 from ..database.connection import PostgresDatabaseConnection
 from ..inventory.acquisition import download_inventory_acquisition
 from ..inventory.models import validate_inventory_scope
 from .archive_common import add_archive_arguments, archive_storage_from_args
 from .common import add_seller_argument, initialize_cli, non_negative_float, positive_int
 
-logger = logging.getLogger(__name__)
+_LOG = logging.getLogger(__name__)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -67,10 +66,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 max_poll_attempts=args.max_poll_attempts,
                 poll_interval_seconds=args.poll_interval_seconds,
             )
-        logger.info("Inventory archive complete [acquisition_id=%s].", acquisition_id)
+        _LOG.info("Inventory archive complete [acquisition_id=%s].", acquisition_id)
         return 0
     except Exception as error:
-        logger.error("Inventory archive failed [exception_type=%s].", type(error).__name__)
+        _LOG.error("Inventory archive failed [exception_type=%s].", type(error).__name__)
         return 1
     finally:
         close_quietly(client)

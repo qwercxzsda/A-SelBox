@@ -4,7 +4,7 @@ import json
 from uuid import uuid7
 
 from services.db.supabase.tests.e2e.workflow_support import LocalWorkflowCase
-from services.sync.src.database.company_terms import create_company
+from services.db.supabase.tests.publication_fixtures import create_company
 
 _ENDPOINT = "/rest/v1/rpc/delete_company"
 
@@ -15,13 +15,13 @@ class CompanyDeletionApiTests(LocalWorkflowCase):
         company = create_company(self.database, f"Unused company {uuid7()}")
         for deleted in (True, False):
             response = self.stack.request(
-                "POST", _ENDPOINT, token=administrator, json={"target_company_id": company}
+                "POST", _ENDPOINT, token=administrator, json={"p_company_id": company}
             )
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json(), [{"id": company, "deleted": deleted}])
         self.assertEqual(self.read_rows("companies", administrator, id="eq." + company), [])
         invalid = self.stack.request(
-            "POST", _ENDPOINT, token=administrator, json={"target_company_id": None}
+            "POST", _ENDPOINT, token=administrator, json={"p_company_id": None}
         )
         self.assertEqual(invalid.status_code, 400)
         self.assertEqual(invalid.json()["code"], "22023")
@@ -31,7 +31,7 @@ class CompanyDeletionApiTests(LocalWorkflowCase):
         company = create_company(self.database, f"Assigned company {uuid7()}")
         _, member = self.create_member(company)
         response = self.stack.request(
-            "POST", _ENDPOINT, token=administrator, json={"target_company_id": company}
+            "POST", _ENDPOINT, token=administrator, json={"p_company_id": company}
         )
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json()["code"], "PT409")
@@ -50,7 +50,7 @@ class CompanyDeletionApiTests(LocalWorkflowCase):
         for token in (None, member, unassigned):
             for target in (company, str(uuid7()), None):
                 response = self.stack.request(
-                    "POST", _ENDPOINT, token=token, json={"target_company_id": target}
+                    "POST", _ENDPOINT, token=token, json={"p_company_id": target}
                 )
                 self.assertIn(response.status_code, (401, 403))
                 self.assertEqual(response.json()["code"], "42501")

@@ -1,5 +1,5 @@
-import { formatMoney } from "./decimal";
-import { chartPercentage, formatAmountTrendTick } from "./amount-trend-format";
+import { formatMoney } from "./decimal.ts";
+import { chartPercentage, formatAmountTrendTick } from "./amount-trend-format.ts";
 
 /** The same exact amount ticks can sit inside a plot or beside its scroll viewport. */
 export function AmountTrendAxis({

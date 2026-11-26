@@ -1,3 +1,4 @@
+import { recordRestRequest } from "./http.mjs";
 import { compareAmounts } from "../record-fixtures.mjs";
 
 const REPORT_ENDPOINTS = {
@@ -56,18 +57,7 @@ function queryRawRows(rows, params) {
 export async function respondWithRawData(fixture, { request, url, user, csvReply, reply, track }) {
   const administrator = fixture.roles[user] === "administrator";
   const dataset = REPORT_ENDPOINTS[url.pathname] ?? "ad_invoice_lines";
-  const entry = {
-    user,
-    dataset,
-    params: url.searchParams,
-    transport: "rest",
-    endpoint: url.pathname,
-    completed: false,
-    failure: null,
-  };
-  track(request, entry);
-  const counting = request.method() === "HEAD";
-  (counting ? fixture.countRequests : fixture.requests).push(entry);
+  const { entry, counting } = recordRestRequest(fixture, { request, url, user, track }, dataset);
   if (!counting) await fixture.beforeDataset(entry);
   const status = fixture.datasetStatusForRequest?.(entry) ?? 200;
   if (status !== 200) return reply({ message: "Raw data fixture unavailable" }, status);

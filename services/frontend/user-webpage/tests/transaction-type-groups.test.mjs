@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { filterOptions, transactionTypeValues } from "../src/filter-options.ts";
+import { transactionTypeGroup } from "../src/transaction-type-families.ts";
 import {
   searchTransactionTypeGroups,
   transactionTypeGroups,
   transactionTypeSelectionLabels,
-  transactionTypeGroupLabel,
 } from "../src/transaction-type-groups.ts";
 
-const catalog = filterOptions("component_type", transactionTypeValues("live", "administrator"));
+const catalog = filterOptions("amount_type", transactionTypeValues("live", "administrator"));
 const groups = transactionTypeGroups(catalog);
 
 test("search matches group names or exact type words without broadening to siblings", () => {
@@ -32,7 +32,7 @@ test("role and source scopes remain exact while unknown selections browse under 
     for (const dataset of ["live", "finances"]) {
       const values = transactionTypeValues(dataset, role);
       const scoped = transactionTypeGroups(
-        filterOptions("component_type", values, ["UNKNOWN_STORAGE_TAX_FEE"]),
+        filterOptions("amount_type", values, ["UNKNOWN_STORAGE_TAX_FEE"]),
       );
       assert.deepEqual(
         new Set(scoped.flatMap(({ options }) => options.map(({ value }) => value))),
@@ -42,7 +42,7 @@ test("role and source scopes remain exact while unknown selections browse under 
       assert.ok(other.options.some(({ value }) => value === "UNKNOWN_STORAGE_TAX_FEE"));
     }
   assert.deepEqual(transactionTypeGroups([]), []);
-  assert.equal(transactionTypeGroupLabel("UNKNOWN_STORAGE_TAX_FEE"), "Other fees & adjustments");
+  assert.equal(transactionTypeGroup("UNKNOWN_STORAGE_TAX_FEE").label, "Other fees & adjustments");
 });
 
 test("complete groups use shared selection labels while partial selections keep exact type labels", () => {

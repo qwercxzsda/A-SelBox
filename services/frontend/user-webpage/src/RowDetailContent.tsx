@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
 import { Group, Text } from "@mantine/core";
-import type { CanonicalRow, TableDatasetKey } from "./api";
-import { TableCellValue } from "./Cell";
-import { PayoutAmounts } from "./PayoutAmounts";
-import { AdditionalDetails } from "./AdditionalDetails";
-import { HelpPopover } from "./HelpPopover";
-import { DetailFields } from "./DetailFields";
-import { SkuTransactionLink } from "./SkuTransactionLink";
-import { formatRecordDate } from "./date-display";
-import { recordMetadata } from "./record-metadata";
-import { TABLE_COLUMNS, displayColumns, type ColumnDefinition } from "./table-columns";
-import { rowId } from "./view-model";
+import type { CanonicalRow, TableDatasetKey } from "./api/types.ts";
+import { TableCellValue } from "./Cell.tsx";
+import { PayoutAmounts } from "./PayoutAmounts.tsx";
+import { AdditionalDetails } from "./AdditionalDetails.tsx";
+import { HelpPopover } from "./HelpPopover.tsx";
+import { DetailFields } from "./DetailFields.tsx";
+import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
+import { formatRecordDate } from "./date-display.ts";
+import { recordMetadata } from "./record-metadata.ts";
+import { TABLE_COLUMNS, displayColumns, type ColumnDefinition } from "./table-columns.ts";
+import { rowId } from "./view-model.ts";
 
 function recordColumns(dataset: TableDatasetKey, isAdministrator: boolean): ColumnDefinition[] {
   const columns = displayColumns(dataset, isAdministrator).flatMap(({ secondary, ...column }) =>
@@ -47,7 +47,7 @@ export function RowDetailContent({
   const remaining = Object.keys(row).filter((key) => key === "company_id" || !shown.has(key));
   return (
     <>
-      {dataset === "finances" && row.activity_eligible === "false" ? (
+      {dataset === "finances" && row.is_activity === "false" ? (
         <Group gap={6} wrap="nowrap" mb="lg">
           <Text size="sm" c="dimmed">
             Not counted as activity.
@@ -88,7 +88,7 @@ export function RowDetailContent({
         <AdditionalDetails
           stateKey={`row:${dataset}:${rowId(row)}:metadata`}
           key={`audit-${rowId(row)}`}
-          rows={recordMetadata(row, remaining, { exactAmounts: dataset === "finances" })}
+          rows={recordMetadata(row, remaining, dataset === "finances")}
         />
       ) : null}
     </>

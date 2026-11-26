@@ -17,8 +17,7 @@ for (const width of [1440, 1920]) {
       {
         id: reportId,
         company_id: companyId,
-        start_date: "2026-06-01",
-        end_date: "2026-06-30",
+        month: "2026-06-01",
         created_at: "2026-09-27",
         currency: "USD",
         source_amount: "100",
@@ -28,11 +27,11 @@ for (const width of [1440, 1920]) {
     ];
     const record = {
       report_id: reportId,
-      activity_date: "2026-06-12",
+      posted_date: "2026-06-12",
       sku: "SKU-ONE",
       marketplace_name: "Amazon.com",
       source: "FINANCES",
-      component_type: "PRODUCT_SALES",
+      amount_type: "PRODUCT_SALES",
       quantity: "1",
       source_amount: "100",
       fee_amount: "-5",

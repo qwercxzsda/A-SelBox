@@ -1,8 +1,10 @@
 import type { CurrencyTotal, TransactionTypeTotal } from "./api/types.ts";
 import { sumExactDecimals } from "./decimal.ts";
-import { transactionTypeGroup } from "./transaction-type-family-catalog.ts";
-
-import { TRANSACTION_TYPE_GROUPS, type TypeGroupId } from "./transaction-type-families.ts";
+import {
+  TRANSACTION_TYPE_GROUPS,
+  transactionTypeGroup,
+  type TypeGroupId,
+} from "./transaction-type-families.ts";
 
 export interface TransactionTypeGroup {
   id: TypeGroupId;
@@ -25,8 +27,8 @@ function compareTypes(left: TransactionTypeTotal, right: TransactionTypeTotal): 
 function sumTypes(rows: readonly TransactionTypeTotal[], currency: string): CurrencyTotal {
   return {
     currency,
-    reportedAmount: sumExactDecimals(rows.map((row) => row.reportedAmount)),
-    serviceFee: sumExactDecimals(rows.map((row) => row.serviceFee)),
+    sourceAmount: sumExactDecimals(rows.map((row) => row.sourceAmount)),
+    feeAmount: sumExactDecimals(rows.map((row) => row.feeAmount)),
     companyAmount: sumExactDecimals(rows.map((row) => row.companyAmount)),
     rowCount: rows.reduce((count, row) => count + row.rowCount, 0),
     missingFeeCount: rows.reduce((count, row) => count + row.missingFeeCount, 0),

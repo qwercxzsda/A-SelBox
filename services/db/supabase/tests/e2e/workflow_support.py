@@ -89,10 +89,10 @@ class LocalWorkflowCase(unittest.TestCase):
             "/rest/v1/rpc/set_company_membership",
             token=token,
             json={
-                "target_user_id": user_id,
-                "target_company_id": company_id,
-                "expected_access_role": account["access_role"],
-                "expected_company_id": account["company_id"],
+                "p_user_id": user_id,
+                "p_company_id": company_id,
+                "p_expected_access_role": account["access_role"],
+                "p_expected_company_id": account["company_id"],
             },
         )
 
@@ -100,6 +100,25 @@ class LocalWorkflowCase(unittest.TestCase):
         response = self.stack.request("GET", "/rest/v1/" + relation, token=token, params=params)
         self.assertEqual(response.status_code, 200)
         return cast(list[dict[str, object]], response.json())
+
+    def read_transactions(self, token: str) -> list[dict[str, object]]:
+        """The caller's transaction rows, read as the web client reads them."""
+        response = self.stack.request(
+            "POST", "/rest/v1/rpc/transaction_page", token=token, json={"p_limit": 1000}
+        )
+        self.assertEqual(response.status_code, 200)
+        return cast(list[dict[str, object]], response.json()["rows"])
+
+    def read_raw_finances(self, token: str) -> httpx.Response:
+        """Ask for the raw Finances amounts; only an administrator receives them."""
+        return self.stack.request(
+            "POST", "/rest/v1/rpc/source_transaction_page", token=token, json={"p_limit": 1000}
+        )
+
+    def assert_raw_finances_denied(self, token: str) -> None:
+        denied = self.read_raw_finances(token)
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.json()["code"], "42501")
 
     def read_payout_records(self, token: str, report_id: str) -> list[dict[str, object]]:
         """Read the full derived report scope through the authenticated paginated RPC."""

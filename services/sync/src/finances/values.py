@@ -70,7 +70,7 @@ def decode_page(body: bytes, operation: FinancesOperation) -> Mapping[str, objec
     )
     key = "transactions" if operation == "transactions" else "summaries"
     if not isinstance(payload.get(key), list):
-        raise ValueError("Finances response is missing its record inventory.")
+        raise ValueError("Finances response is missing its record list.")
     return payload
 
 

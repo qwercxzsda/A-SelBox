@@ -1,5 +1,4 @@
-import { summaryDateLabel } from "./summary-date-label.ts";
-
+import { formatRecordMonth } from "./date-display.ts";
 export const TOTALS_PERIODS = ["day", "month", "selected"] as const;
 export type TotalsPeriod = (typeof TOTALS_PERIODS)[number];
 export const TOTALS_PERIOD_LABELS: Record<TotalsPeriod, string> = {
@@ -18,17 +17,11 @@ export interface PeriodDefinition {
   range: DateRange;
 }
 
-const monthFormatter = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "long",
-  timeZone: "UTC",
-});
-
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function previousMonthRange(latestDate: string): DateRange {
+function previousMonthRange(latestDate: string): DateRange {
   const start = new Date(`${latestDate}T00:00:00Z`);
   start.setUTCDate(1);
   start.setUTCMonth(start.getUTCMonth() - 1);
@@ -36,6 +29,13 @@ export function previousMonthRange(latestDate: string): DateRange {
   end.setUTCMonth(end.getUTCMonth() + 1);
   end.setUTCDate(0);
   return { from: isoDate(start), to: isoDate(end) };
+}
+
+/** Day ranges use the one day format, YYYY-MM-DD, with both boundaries. */
+export function summaryDateLabel({ from, to }: DateRange): string {
+  if (!from) return to ? `Through ${to}` : "Choose dates";
+  if (!to) return `From ${from}`;
+  return from === to ? from : `${from} – ${to}`;
 }
 
 export function selectedPeriod(range: DateRange): PeriodDefinition | null {
@@ -53,7 +53,7 @@ export function summaryPeriods(latestDate: string | null) {
     day: { range: { from: day, to: day }, label: day },
     month: {
       range: monthRange,
-      label: monthFormatter.format(new Date(`${monthRange.from}T00:00:00Z`)),
+      label: formatRecordMonth(monthRange.from),
     },
   };
 }

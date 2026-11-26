@@ -1,10 +1,10 @@
 import { useId, type ReactNode, type Ref } from "react";
 import { Group, Text, Title, UnstyledButton } from "@mantine/core";
 import "./DetailTable.css";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { decodeDetailOpen } from "./detail-view-state";
-import { HelpPopover } from "./HelpPopover";
-import { DisclosureChevron } from "./DisclosureChevron";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { decodeDetailOpen } from "./detail-view-state.ts";
+import { HelpPopover } from "./HelpPopover.tsx";
+import { DisclosureChevron } from "./DisclosureChevron.tsx";
 
 export function DetailSection({
   title,
@@ -16,8 +16,6 @@ export function DetailSection({
   children,
   ref,
   stateKey,
-  // Drawer titles are h2 and the body repeats no record title, so sections start at h3.
-  headingOrder = 3,
   opened: controlledOpened,
   onOpenedChange,
 }: {
@@ -32,7 +30,6 @@ export function DetailSection({
   children: ReactNode;
   ref?: Ref<HTMLElement>;
   stateKey?: string;
-  headingOrder?: 2 | 3 | 4;
   opened?: boolean;
   onOpenedChange?: (opened: boolean) => void;
 }) {
@@ -47,7 +44,8 @@ export function DetailSection({
     <section ref={ref} tabIndex={-1} className="detail-section" aria-label={label}>
       <Group className="detail-section-header" justify="space-between" gap="sm" wrap="nowrap">
         <Group className="detail-section-heading" gap={6} wrap="nowrap">
-          <Title order={headingOrder} size="h4" className="detail-section-title">
+          {/* Drawer titles are h2 and the body repeats no record title, so sections are h3. */}
+          <Title order={3} size="h4" className="detail-section-title">
             {collapsible ? (
               <UnstyledButton
                 className="detail-section-toggle ui-disclosure"

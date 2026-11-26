@@ -1,7 +1,7 @@
 import { Button, Group, Text } from "@mantine/core";
-import { DETAIL_PAGE_SIZE } from "./api/pagination";
-import { LoadingStatus } from "./LoadingStatus";
-import { countLabel } from "./pagination";
+import { DETAIL_PAGE_SIZE } from "./api/pagination.ts";
+import { LoadingStatus } from "./LoadingStatus.tsx";
+import { countLabel } from "./pagination.ts";
 
 export interface DetailPaginationState {
   pageIndex: number;
@@ -14,13 +14,13 @@ export function DetailPagination({
   label,
   rowCount,
   disabled,
-  bottom = false,
+  bottom,
 }: {
   pagination: DetailPaginationState;
   label: string;
   rowCount: number;
   disabled: boolean;
-  bottom?: boolean;
+  bottom: boolean;
 }) {
   const { pageIndex, totalCount, onPageChange } = pagination;
   const hasNext =

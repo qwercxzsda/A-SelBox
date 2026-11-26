@@ -15,7 +15,7 @@ for (const width of [1440, 1920, 834, 390]) {
     fixture.roles["member-a"] = "administrator";
     fixture.liveRows = Array.from({ length: 40 }, (_, index) => ({
       ...liveRow("DESKTOP", index),
-      activity_date: "2026-07-31",
+      posted_date: "2026-07-31",
     }));
     fixture.aggregateRows = [
       // The latest posting starts the next UTC day; the cards retain July's data.

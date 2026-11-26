@@ -1,4 +1,4 @@
-"""Category authority counts only real source components without double-counting."""
+"""Category authority counts only real source amounts without double-counting."""
 
 from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.transaction_fixtures import TransactionPageFixture

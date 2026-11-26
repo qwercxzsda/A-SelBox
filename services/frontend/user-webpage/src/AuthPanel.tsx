@@ -5,7 +5,7 @@ import "./AuthPanel.css";
 /** Keep all authentication forms readable without widening a narrow viewport. */
 export function AuthPanel({ children }: { children: ReactNode }) {
   return (
-    <div className="login-shell auth-panel-shell">
+    <div className="login-shell">
       <Paper
         className="auth-panel"
         component="section"

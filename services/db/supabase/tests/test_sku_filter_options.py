@@ -5,14 +5,14 @@ from typing import cast
 
 import psycopg
 
-from services.db.supabase.tests.financial_fixtures import FinancialFixture
+from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.rpc_support import assert_rpc_contract
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
 
 class SkuFilterOptionsTests(SourceModelFixture):
-    assign = FinancialFixture.assign
-    financial_fixture = FinancialFixture.financial_fixture
+    assign = SourceModelFixture.assign
+    financial_fixture = SourceModelFixture.financial_fixture
 
     def options(self, user: str) -> dict[str, object]:
         return cast(
@@ -22,7 +22,7 @@ class SkuFilterOptionsTests(SourceModelFixture):
     def expected(self, user: str) -> dict[str, object]:
         rows = self.as_user(
             user,
-            "select sku from public.finances_preprocess_entries where sku is not null union "
+            "select sku from private.finances_amount_records where sku is not null union "
             "select sku from public.company_skus",
         )
         return {"values": sorted({str(row[0]) for row in rows}, key=lambda value: value.encode())}
@@ -71,22 +71,21 @@ class SkuFilterOptionsTests(SourceModelFixture):
         self.assertEqual(self.as_user(member, "select sku from public.company_skus"), [("SKU",)])
         self.assert_denied(member)
 
-    def test_trusted_invoker_also_requires_an_administrator_app_identity(self) -> None:
+    def test_trusted_session_is_an_administrator_and_a_caller_without_identity_is_not(
+        self,
+    ) -> None:
         self.financial_fixture()
         self.connection.execute("select set_config('request.jwt.claim.sub','',true)")
         self.connection.execute("select set_config('request.jwt.claims','{}',true)")
+        # The session owns the tables, so the guard of every administrator function passes.
         self.assertEqual(
-            self.connection.execute("select private.is_administrator()").fetchone(), (False,)
+            self.connection.execute("select private.is_administrator()").fetchone(), (True,)
         )
-        with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.connection.transaction():
-            self.connection.execute("select public.sku_filter_options()")
-        # The public RPC boundary does not change privileged direct table access.
-        self.assertEqual(
-            self.connection.execute(
-                "select exists(select 1 from private.finances_amounts)"
-            ).fetchone(),
-            (True,),
-        )
+        catalog = require_row(
+            self.connection.execute("select public.sku_filter_options()").fetchone()
+        )[0]
+        self.assertIn("SKU", cast(dict[str, list[str]], catalog)["values"])
+        # The API role without a registered account is not.
         self.assert_denied("")
 
     def test_prepared_catalog_rechecks_demotion_deletion_and_restoration(self) -> None:

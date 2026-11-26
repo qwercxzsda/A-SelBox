@@ -1,20 +1,7 @@
 import { timestampedTransaction } from "./transaction-time-fixtures.mjs";
 
-const SELECTABLE_COLUMNS = new Set([
-  "sku",
-  "marketplace_name",
-  "source",
-  "component_type",
-  "outcome",
-]);
-const DATE_COLUMNS = [
-  "activity_date",
-  "activity_at",
-  "posted_date",
-  "created_at",
-  "start_date",
-  "end_date",
-];
+const SELECTABLE_COLUMNS = new Set(["sku", "marketplace_name", "source", "amount_type", "outcome"]);
+const DATE_COLUMNS = ["posted_date", "posted_at", "created_at", "month"];
 const NUMERIC_COLUMNS = new Set(["amount", "source_amount", "company_amount"]);
 
 function decimalParts(value) {
@@ -39,8 +26,8 @@ function matchesSearch(row, filter) {
     return Object.entries(JSON.parse(filter)).some(([field, values]) =>
       values.includes(row[field]),
     );
-  const dates = /start_date\.in\.\(([^)]*)\)/.exec(filter);
-  if (dates && JSON.parse(`[${dates[1]}]`).includes(row.start_date)) return true;
+  const dates = /month\.in\.\(([^)]*)\)/.exec(filter);
+  if (dates && JSON.parse(`[${dates[1]}]`).includes(row.month)) return true;
   return [...filter.matchAll(/(\w+)\.imatch\.("(?:\\.|[^"\\])*")/g)].some((match) => {
     const pattern = new RegExp(JSON.parse(match[2]), "i");
     return pattern.test(row[match[1]] ?? "");
@@ -49,7 +36,7 @@ function matchesSearch(row, filter) {
 
 /** Emulate the documented REST filters and RPC fee selection used by browser fixtures. */
 export function filterRecordRows(rows, params) {
-  return (params.has("activity_at") ? rows.map(timestampedTransaction) : rows).filter((row) => {
+  return (params.has("posted_at") ? rows.map(timestampedTransaction) : rows).filter((row) => {
     const currency = params.get("currency");
     if (currency?.startsWith("eq.") && row.currency !== currency.slice(3)) return false;
     if (currency === "is.null" && row.currency !== null && row.currency !== undefined) return false;
@@ -58,8 +45,7 @@ export function filterRecordRows(rows, params) {
     const feeSelection = params.get("fee_applicable");
     if (feeSelection !== null) {
       const applicable =
-        row.source === "FINANCES" &&
-        ["PRODUCT_SALES", "PRODUCT_REFUNDS"].includes(row.component_type);
+        row.source === "FINANCES" && ["PRODUCT_SALES", "PRODUCT_REFUNDS"].includes(row.amount_type);
       if (applicable !== (feeSelection === "true")) return false;
     }
     const company = params.get("company_id");

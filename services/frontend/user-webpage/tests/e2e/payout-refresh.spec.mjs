@@ -36,8 +36,7 @@ for (const role of ["administrator", "member"]) {
     const first = {
       id: report,
       company_id: company,
-      start_date: "2026-06-01",
-      end_date: "2026-06-30",
+      month: "2026-06-01",
       source_amount: "100",
       fee_amount: "-5",
       company_amount: "95",
@@ -54,7 +53,7 @@ for (const role of ["administrator", "member"]) {
 
     await checkForUpdates(page, fixture);
     expect(reportReads(fixture)).toEqual(before);
-    expect(fixture.revisionRequests.at(-1).sources).toContain("payouts");
+    expect(fixture.revisionRequests.at(-1).areas).toContain("payouts");
 
     fixture.revisions.fees = "2";
     fixture.revisions.references = "2";

@@ -1,18 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { Text } from "@mantine/core";
-import type { Identity } from "./auth-session";
-import { fetchPayoutSetupBlockers, type CanonicalRow } from "./api";
-import { DetailData } from "./DetailData";
-import { DetailTable } from "./DetailTable";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { decodeDetailPage } from "./detail-view-state";
-import { LookupPagination } from "./LookupPagination";
-import { revealSection } from "./reveal-section";
+import type { Identity } from "./auth-session.ts";
+import type { CanonicalRow } from "./api/types.ts";
+import { apiClient } from "./api/client.ts";
+import { DetailData } from "./DetailData.tsx";
+import { DetailTable } from "./DetailTable.tsx";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { decodeDetailPage } from "./detail-view-state.ts";
+import { LookupPagination } from "./LookupPagination.tsx";
+import { revealSection } from "./reveal-section.ts";
 
-/** The table lists missing fee rates only, so any other setup reason fails loudly. */
+/** The table lists missing fee rates only, so any other fee status fails loudly. */
 function requireMissingFees<Page extends { rows: CanonicalRow[] }>(page: Page): Page {
-  if (page.rows.some((row) => row.reason !== "MISSING_FEE"))
+  if (page.rows.some((row) => row.fee_status !== "MISSING_FEE"))
     throw new Error("Payout setup returned a requirement other than a missing fee rate");
   return page;
 }
@@ -37,7 +38,7 @@ export function PayoutSetupBlockers({
     queryKey: ["payout-blockers", identity.session.user.id, companyId, month, pageIndex],
     queryFn: async ({ signal }) =>
       requireMissingFees(
-        await fetchPayoutSetupBlockers(
+        await apiClient().fetchPayoutSetupBlockers(
           identity.session.access_token,
           companyId,
           month,
@@ -74,7 +75,7 @@ export function PayoutSetupBlockers({
           <DetailTable
             label="Payout setup requirements"
             rows={rows}
-            rowKey={(row) => `${row.sku ?? ""}:${row.reason ?? ""}:${row.marketplace_name ?? ""}`}
+            rowKey={(row) => `${row.sku ?? ""}:${row.marketplace_name ?? ""}`}
             minWidth={520}
             columns={[
               { key: "sku", label: "SKU", empty: "Unavailable SKU" },

@@ -3,6 +3,7 @@
 from typing import cast
 
 from psycopg.errors import InsufficientPrivilege, InvalidParameterValue
+from psycopg.types.json import Jsonb
 
 from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
@@ -11,22 +12,22 @@ from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_i
 class FinancialSourceLookupTests(SourceModelFixture):
     def test_lookup_keeps_current_and_retained_captures_separate_and_paged(self) -> None:
         capture = self.acquisition()
-        original = self.transaction("4.100000001") | {"native_transaction_id": "AMAZON-EXACT"}
+        original = self.transaction("4.100000001") | {"transaction_id": "AMAZON-EXACT"}
         _, old = self.finances([original], acquisition_id=capture)
         _, current = self.finances(
-            [self.transaction("4.100000002") | {"native_transaction_id": "AMAZON-EXACT"}],
+            [self.transaction("4.100000002") | {"transaction_id": "AMAZON-EXACT"}],
             acquisition_id=capture,
             version="v1",
         )
         administrator = self.administrator()
         rows = self.as_user(
             administrator,
-            "select public.financial_source_transaction_lookup('AMAZON-EXACT')",
+            "select public.financial_source_transaction_lookup('AMAZON-EXACT')->'rows'",
         )[0][0]
         self.assertIsInstance(rows, list)
         rows = cast(list[dict[str, str]], rows)
         self.assertEqual(len(rows), 2)
-        self.assertTrue(all(row["activity_at"] == "2026-06-15T12:00:00.000000Z" for row in rows))
+        self.assertTrue(all(row["posted_at"] == "2026-06-15T12:00:00.000000Z" for row in rows))
         self.assertEqual(
             {(row["version_id"], row["is_current"], row["amount"]) for row in rows},
             {(old, "false", "4.100000001"), (current, "true", "4.100000002")},
@@ -37,12 +38,12 @@ class FinancialSourceLookupTests(SourceModelFixture):
                 "select public.financial_source_transaction_lookup('AMAZON-EXACT',1,%s)",
                 (offset,),
             )[0][0]
-            self.assertEqual(page, [rows[offset]])
+            self.assertEqual(page, {"rows": [rows[offset]]})
         self.assertEqual(
             self.as_user(
                 administrator, "select public.financial_source_transaction_lookup('AMAZON')"
             ),
-            [([],)],
+            [({"rows": []},)],
         )
         old_row = next(row for row in rows if row["version_id"] == old)
         self.assertEqual(
@@ -66,7 +67,7 @@ class FinancialSourceLookupTests(SourceModelFixture):
                 self.as_user(
                     user,
                     "select * from private.filtered_finances_amounts("
-                    "null,null,null,null,null,null,null,null)",
+                    "private.transaction_filter('{}'))",
                 ),
                 [],
             )
@@ -113,7 +114,7 @@ class FinancialSourceLookupTests(SourceModelFixture):
         company, _ = self.owner()
         self.finances([self.transaction("19"), self.transaction("0", 4)])
         admin = self.administrator()
-        for start, markets, expected in (
+        for start, marketplaces, expected in (
             (None, None, "2"),
             ("2026-06-01", ["Amazon.com"], "2"),
             ("2026-07-01", None, "0"),
@@ -122,18 +123,17 @@ class FinancialSourceLookupTests(SourceModelFixture):
             self.assertEqual(
                 self.as_user(
                     admin,
-                    "select public.source_transaction_count('finances',p_date_from=>%s::date,"
-                    "p_marketplaces=>%s::text[])",
-                    (start, markets),
+                    "select public.source_transaction_count(%s)",
+                    (Jsonb({"date_from": start, "marketplaces": marketplaces}),),
                 ),
                 [(expected,)],
             )
         self.assertEqual(
             self.as_user(
-                admin, "select public.source_transaction_count('finances',p_search_types=>'{}')"
+                admin, """select public.source_transaction_count('{"search_amount_types": []}')"""
             ),
             [("0",)],
         )
         for user in (self.member(company), self.auth_user()):
             with self.assertRaises(InsufficientPrivilege):
-                self.as_user(user, "select private.finances_header_count(null,null,null)")
+                self.as_user(user, "select public.source_transaction_count()")

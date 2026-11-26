@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ApiError, createApiClient } from "../src/api/client.ts";
+import { createApiClient } from "../src/api/client.ts";
+import { ApiError } from "../src/api/transport.ts";
 import {
   MAX_TRANSACTION_TOTAL_GROUPS,
   TRANSACTION_TOTALS_LIMIT_MESSAGE,
   TransactionTotalsLimitError,
-} from "../src/api/transaction-total-results.ts";
+} from "../src/api/rpc-errors.ts";
 import {
   COMPANY_ID,
   SETTINGS,
@@ -142,7 +143,7 @@ test("the exact group-cap boundary remains a complete successful one-request res
   const rows = Array.from({ length: MAX_TRANSACTION_TOTAL_GROUPS }, (_, index) =>
     aggregateRow({
       marketplace_name: `Market-${String(index)}`,
-      reported_amount: "1.000000001",
+      source_amount: "1.000000001",
       company_amount: "1.000000001",
     }),
   );

@@ -17,8 +17,7 @@ const MARKET_SCOPE = { marketplace_name: "Amazon.com" };
 const OPTIONS = {
   accessToken: "test-access",
   companyId: COMPANY_ID,
-  startDate: "2026-07-01",
-  endDate: "2026-07-31",
+  month: "2026-07-01",
   currency: "USD",
   marketplaceName: "Amazon.com",
   pageIndex: 0,
@@ -32,8 +31,7 @@ test("payout history uses one exact company, period and currency scope with stab
     assert.deepEqual(Object.fromEntries(parsed.searchParams), {
       select: DATASET_CONFIG.payouts.selectColumns.join(","),
       company_id: `eq.${COMPANY_ID}`,
-      start_date: "eq.2026-07-01",
-      end_date: "eq.2026-07-31",
+      month: "eq.2026-07-01",
       currency: "eq.USD",
       marketplace_name: "eq.Amazon.com",
       order: "created_at.desc,id.desc",
@@ -71,10 +69,9 @@ test("payout history rejects incomplete or malformed scopes before requesting da
   for (const [override, error] of [
     [{ companyId: "all" }, /company ID/],
     [{ companyId: `${COMPANY_ID},${OTHER_COMPANY_ID}` }, /company ID/],
-    [{ startDate: "" }, /valid date/],
-    [{ startDate: "2026-02-30" }, /valid calendar date/],
-    [{ endDate: "" }, /valid date/],
-    [{ endDate: "2026-06-30" }, /on or before/],
+    [{ month: "" }, /valid report month/],
+    [{ month: "2026-02-30" }, /valid report month/],
+    [{ month: "2026-07-15" }, /valid report month/],
     [{ currency: "" }, /currency code/],
     [{ currency: "usd" }, /currency code/],
     [{ currency: 'USD",EUR' }, /currency code/],
@@ -104,8 +101,7 @@ test("empty payout history uses an explicit null currency without widening its s
   const client = createApiClient(SETTINGS, async (url) => {
     const params = new URL(url).searchParams;
     assert.equal(params.get("company_id"), `eq.${COMPANY_ID}`);
-    assert.equal(params.get("start_date"), "eq.2026-07-01");
-    assert.equal(params.get("end_date"), "eq.2026-07-31");
+    assert.equal(params.get("month"), "eq.2026-07-01");
     assert.equal(params.get("currency"), "is.null");
     return new Response(
       csvRecord({ ...MARKET_SCOPE, id: COMPANY_ID, currency: null, company_amount: "0" }),
@@ -127,8 +123,7 @@ test("selected payout versions load directly by ID within their original scope w
     assert.deepEqual(Object.fromEntries(params), {
       select: DATASET_CONFIG.payouts.selectColumns.join(","),
       company_id: `eq.${COMPANY_ID}`,
-      start_date: "eq.2026-07-01",
-      end_date: "eq.2026-07-31",
+      month: "eq.2026-07-01",
       currency: "is.null",
       marketplace_name: "eq.Amazon.com",
       id: `eq.${OTHER_COMPANY_ID}`,

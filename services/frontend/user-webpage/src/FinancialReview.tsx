@@ -1,27 +1,27 @@
 import { useEffect, useId, useRef } from "react";
 import { Title } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { fetchReviewMonths } from "./api";
-import type { ReviewReason } from "./api/financial-review";
-import { marketplaceCurrency } from "./api/marketplace-currencies";
-import type { Identity } from "./auth-session";
-import { ErrorAlert } from "./ErrorAlert";
-import { buildReviewYear } from "./financial-review-model";
+import { apiClient } from "./api/client.ts";
+import type { ReviewReason } from "./api/financial-review.ts";
+import { marketplaceCurrency } from "./api/marketplace-currencies.ts";
+import type { Identity } from "./auth-session.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { buildReviewYear } from "./financial-review-model.ts";
 import {
   CLOSED_REVIEW_MONTH,
   decodeFinancialReviewView,
   selectionFor,
   type FinancialReviewView,
-} from "./financial-review-view";
-import { FinancialReviewChart } from "./FinancialReviewChart";
-import { FinancialReviewMonthDetail } from "./FinancialReviewMonthDetail";
-import { FinancialReviewMonthTable } from "./FinancialReviewMonthTable";
-import { FinancialReviewScope } from "./FinancialReviewScope";
-import { FinancialReviewTotals } from "./FinancialReviewTotals";
-import { useDrawerFocusReturn } from "./use-drawer-focus-return";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { loadErrorDetail } from "./load-error";
-import { WorkspaceHeader } from "./WorkspaceHeader";
+} from "./financial-review-view.ts";
+import { FinancialReviewChart } from "./FinancialReviewChart.tsx";
+import { FinancialReviewMonthDetail } from "./FinancialReviewMonthDetail.tsx";
+import { FinancialReviewMonthTable } from "./FinancialReviewMonthTable.tsx";
+import { FinancialReviewScope } from "./FinancialReviewScope.tsx";
+import { FinancialReviewTotals } from "./FinancialReviewTotals.tsx";
+import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { loadErrorDetail } from "./load-error.ts";
+import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
 import "./FinancialReview.css";
 
 export function FinancialReview({ identity }: { identity: Identity }) {
@@ -50,7 +50,11 @@ function useReviewYear(identity: Identity, { marketplace, year }: FinancialRevie
     queryKey: ["financial-review", userId, "months", marketplace, year],
     queryFn: async ({ signal }) =>
       buildReviewYear(
-        await fetchReviewMonths(identity.session.access_token, { marketplace, year }, signal),
+        await apiClient().fetchReviewMonths(
+          identity.session.access_token,
+          { marketplace, year },
+          signal,
+        ),
         { marketplace, year, currency: marketplaceCurrency(marketplace) },
       ),
     placeholderData: (previous, previousQuery) =>

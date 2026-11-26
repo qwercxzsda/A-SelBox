@@ -21,8 +21,8 @@ OUTPUT_DIRECTORY = (
 def generated_catalogs() -> dict[str, str]:
     """Export the default route and SelBox group for each Finances type."""
     types = [
-        {"route": item.route, "selbox_group": item.selbox_group, "type": item.component_type}
-        for item in sorted(FINANCES_TYPES, key=lambda item: item.component_type)
+        {"route": item.route, "selbox_group": item.selbox_group, "type": item.amount_type}
+        for item in sorted(FINANCES_TYPES, key=lambda item: item.amount_type)
     ]
 
     time_zones = {

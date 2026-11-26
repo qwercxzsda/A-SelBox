@@ -23,14 +23,14 @@ for (const width of [834, 390]) {
     fixture.aggregateRows = [
       summaryBucket("2026-07-01", "0"),
       summaryBucket("2026-06-30", precise, {
-        serviceFee: "-5",
+        feeAmount: "-5",
         companyAmount: "95.123456789012345678",
         rowCount: 54,
       }),
     ];
     fixture.breakdownRows = [
       typeBucket("PRODUCT_SALES", "102.123456789012345678", {
-        serviceFee: "-5",
+        feeAmount: "-5",
         companyAmount: "97.123456789012345678",
         rowCount: 52,
       }),
@@ -40,8 +40,8 @@ for (const width of [834, 390]) {
       ...liveRow("MONTH", index, companyId),
       source_row_id: `row-${String(index).padStart(3, "0")}`,
       sku: `SKU-${index}`,
-      activity_date: "2026-06-30",
-      component_type: "PRODUCT_SALES",
+      posted_date: "2026-06-30",
+      amount_type: "PRODUCT_SALES",
       source_amount: index === 0 ? "51.123456789012345678" : "1",
       fee_amount: index === 0 ? "-5" : "0",
       company_amount: index === 0 ? "46.123456789012345678" : "1",
@@ -49,8 +49,8 @@ for (const width of [834, 390]) {
     }));
     fixture.liveRows.push({
       ...liveRow("STORAGE", 53, companyId),
-      activity_date: "2026-06-29",
-      component_type: "STORAGE_FEES",
+      posted_date: "2026-06-29",
+      amount_type: "STORAGE_FEES",
       source: "STORAGE",
       source_amount: "-2",
       fee_amount: "0",
@@ -61,8 +61,7 @@ for (const width of [834, 390]) {
         id: reportId,
         company_id: companyId,
         currency: "USD",
-        start_date: "2026-06-01",
-        end_date: "2026-06-30",
+        month: "2026-06-01",
         created_at: "2026-09-27",
         source_amount: precise,
         fee_amount: "-5",
@@ -71,8 +70,8 @@ for (const width of [834, 390]) {
     ];
     fixture.liveRows.push({
       ...liveRow("ZERO-STORAGE", 55, companyId),
-      activity_date: "2026-06-29",
-      component_type: "STORAGE_FEES",
+      posted_date: "2026-06-29",
+      amount_type: "STORAGE_FEES",
       source: "STORAGE",
       source_amount: "0",
       fee_amount: "0",
@@ -84,7 +83,7 @@ for (const width of [834, 390]) {
     }));
     fixture.liveRows.push({
       ...liveRow("EXCLUDED-EUR", 54, companyId),
-      activity_date: "2026-06-30",
+      posted_date: "2026-06-30",
       currency: "EUR",
     });
     await signIn(page);
@@ -117,8 +116,10 @@ for (const width of [834, 390]) {
       summary.getByRole("heading", { name: "Amounts by type", exact: true, level: 3 }),
     ).toBeInViewport();
     await expect(summary.getByRole("button", { name: "Previous records" })).toBeDisabled();
-    expect(fixture.summaryRecordRequests.at(-1).args.p_currency).toBe("USD");
-    expect(fixture.summaryRecordRequests.at(-1).args.p_types).toEqual(["STORAGE_FEES"]);
+    expect(fixture.summaryRecordRequests.at(-1).args.p_filter.currency).toBe("USD");
+    expect(fixture.summaryRecordRequests.at(-1).args.p_filter.amount_types).toEqual([
+      "STORAGE_FEES",
+    ]);
     await summary.getByRole("button", { name: "Show all records", exact: true }).click();
     await expect(records.getByRole("row")).toHaveCount(51);
     await captureResponsiveReview(page, testInfo, "summary-month-records");

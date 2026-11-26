@@ -3,6 +3,11 @@ import { compareDecimals } from "./decimal.ts";
 import { compareText } from "./local-list.ts";
 import { inventoryUrgency, recommendationLabel } from "./inventory-options.ts";
 
+/** A capture distinguishes identical SKU names across seller/marketplace scopes. */
+export function inventoryRowId(row: InventoryRow): string {
+  return JSON.stringify([row.capture_id, row.sku]);
+}
+
 export const INVENTORY_SORT_COLUMNS = [
   "sku",
   "sales_amount_90d",

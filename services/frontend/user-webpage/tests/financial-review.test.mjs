@@ -75,9 +75,10 @@ test("the months RPC takes the marketplace and year and decodes exact measures",
   const params = requests[0].searchParams;
   assert.equal(requests[0].pathname, "/rest/v1/rpc/financial_review_months");
   assert.deepEqual(
-    [params.get("p_marketplace"), params.get("p_year"), params.get("p_currency")],
-    ["Amazon.com", "2026", null],
+    [...params.keys()].filter((key) => key.startsWith("p_")),
+    ["p_marketplace", "p_year"],
   );
+  assert.deepEqual([params.get("p_marketplace"), params.get("p_year")], ["Amazon.com", "2026"]);
   assert.equal(params.get("select"), params.get("select").split(",").sort().join(","));
   assert.deepEqual(rows[0], {
     month: "2026-04",
@@ -151,13 +152,12 @@ test("a records page names its outcome, month, reason and exact offset", async (
     [{ source_row_id: null }, /without its source/],
     [{ source: "SETTLEMENT" }, /Unknown record source: SETTLEMENT/],
     [{ source: null }, /Unknown record source/],
+    // A balancing entry has the source FINANCES; the earlier code KEY is no source.
+    [{ source: "KEY" }, /Unknown record source: KEY/],
   ]) {
     const invalid = csvClient(() => [{ ...record, ...overrides }]);
     await assert.rejects(invalid.fetchFinancialOutcomes("access", filters, 0), message);
   }
-  // A balancing entry computed from a Finances charge is a known source.
-  const balancing = csvClient(() => [{ ...record, source: "KEY" }]);
-  assert.equal((await balancing.fetchFinancialOutcomes("access", filters, 0))[0].source, "KEY");
 });
 
 test("every marketplace has exactly one currency", () => {

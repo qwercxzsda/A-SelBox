@@ -1,4 +1,4 @@
-"""Normalized native transactions, immutable revisions, and typed components."""
+"""Normalized Finances transactions with their typed amounts, and Summary controls."""
 
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -7,14 +7,14 @@ from ..numeric import Numeric
 
 
 @dataclass(frozen=True, slots=True)
-class FinancesComponent:
-    component_number: int
-    component_type: str
+class FinancesAmount:
+    amount_number: int
+    amount_type: str
     sku: str | None
     amount: Numeric
     quantity: Numeric | None
     fee_base: Numeric | None
-    accounting_subtype: str | None
+    selbox_group: str | None
     breakdown_path: tuple[str, ...]
     item_index: int
     breakdown_indexes: tuple[int, ...]
@@ -23,14 +23,14 @@ class FinancesComponent:
     asin: str | None
     fnsku: str | None
     reference_id: str | None
-    reference_month: date | None
-    ledger_start_month: date | None
-    ledger_end_month: date | None
+    covered_month: date | None
+    ledger_first_month: date | None
+    ledger_last_month: date | None
 
 
 @dataclass(frozen=True, slots=True)
 class FinancesTransaction:
-    native_transaction_id: str
+    transaction_id: str
     marketplace_id: str
     marketplace_name: str
     posted_date: date
@@ -42,11 +42,11 @@ class FinancesTransaction:
     total_amount: Numeric
     deferred_transaction_id: str | None
     release_transaction_id: str | None
-    activity_eligible: bool
-    source_page_number: int
-    source_record_number: int
-    components: tuple[FinancesComponent, ...]
-    order_id: str | None = None
+    is_activity: bool
+    document_number: int
+    record_number: int
+    amounts: tuple[FinancesAmount, ...]
+    customer_order_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,8 +58,8 @@ class FinancesSummary:
     period_start: date
     period_end: date
     net_proceeds: Numeric
-    source_page_number: int
-    source_summary_index: int
+    document_number: int
+    record_number: int
 
 
 @dataclass(frozen=True, slots=True)

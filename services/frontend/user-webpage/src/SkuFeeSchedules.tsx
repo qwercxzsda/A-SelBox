@@ -1,17 +1,18 @@
 import { useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, Text } from "@mantine/core";
-import { fetchSkuConfigurationHistory, type SkuConfigurationItem } from "./api";
-import type { Identity } from "./auth-session";
-import { DetailSection } from "./DetailSection";
-import { LoadingStatus } from "./LoadingStatus";
-import { LookupPagination } from "./LookupPagination";
-import { SkuFeeScheduleCard, type FeeSchedule } from "./SkuFeeScheduleCard";
-import { useWorkspacePreference } from "./use-workspace-preference";
-import { decodeDetailPage } from "./detail-view-state";
-import { ErrorAlert } from "./ErrorAlert";
-import { loadErrorDetail } from "./load-error";
-import { revealSection } from "./reveal-section";
+import type { SkuConfigurationItem } from "./api/sku-configuration-types.ts";
+import { apiClient } from "./api/client.ts";
+import type { Identity } from "./auth-session.ts";
+import { DetailSection } from "./DetailSection.tsx";
+import { LoadingStatus } from "./LoadingStatus.tsx";
+import { LookupPagination } from "./LookupPagination.tsx";
+import { SkuFeeScheduleCard, type FeeSchedule } from "./SkuFeeScheduleCard.tsx";
+import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import { decodeDetailPage } from "./detail-view-state.ts";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { loadErrorDetail } from "./load-error.ts";
+import { revealSection } from "./reveal-section.ts";
 
 interface FeeSchedulesProps {
   identity: Identity;
@@ -26,7 +27,7 @@ function configurationSchedule(
   status: "current" | "draft" = "current",
 ): FeeSchedule {
   return {
-    id: status === "draft" ? "draft" : (item.terms_version_id ?? "current"),
+    id: status === "draft" ? "draft" : (item.assignment_version_id ?? "current"),
     companyId: item.company_id,
     periods: item.periods,
     status,
@@ -34,11 +35,11 @@ function configurationSchedule(
 }
 
 export function SkuFeeSchedules(props: FeeSchedulesProps) {
-  if (props.identity.account.access_role === "administrator" && props.savedItem?.sku_id)
+  if (props.identity.account.access_role === "administrator" && props.savedItem?.key_id)
     return (
       <SavedFeeSchedules
         {...props}
-        savedItem={{ ...props.savedItem, sku_id: props.savedItem.sku_id }}
+        savedItem={{ ...props.savedItem, key_id: props.savedItem.key_id }}
       />
     );
   return (
@@ -59,10 +60,10 @@ function SavedFeeSchedules({
   savedItem,
   companies,
   hasDraft,
-}: FeeSchedulesProps & { savedItem: SkuConfigurationItem & { sku_id: string } }) {
+}: FeeSchedulesProps & { savedItem: SkuConfigurationItem & { key_id: string } }) {
   const section = useRef<HTMLElement>(null);
   const [pageIndex, setPageIndex] = useWorkspacePreference(
-    `fees:${savedItem.sku_id}:history-page`,
+    `fees:${savedItem.key_id}:history-page`,
     () => 0,
     decodeDetailPage,
   );
@@ -71,24 +72,24 @@ function SavedFeeSchedules({
       "sku-configuration-history",
       identity.session.user.id,
       identity.account.access_role,
-      savedItem.sku_id,
-      savedItem.terms_version_id,
+      savedItem.key_id,
+      savedItem.assignment_version_id,
       pageIndex,
     ],
     queryFn: ({ signal }) =>
-      fetchSkuConfigurationHistory(
+      apiClient().fetchSkuConfigurationHistory(
         identity.session.access_token,
-        savedItem.sku_id,
+        savedItem.key_id,
         pageIndex,
         signal,
       ),
     staleTime: Infinity,
   });
-  const schedules: FeeSchedule[] = (query.data?.versions ?? []).map((version) => ({
+  const schedules: FeeSchedule[] = (query.data?.rows ?? []).map((version) => ({
     id: version.id,
     companyId: version.company_id,
     periods: version.periods,
-    status: version.id === savedItem.terms_version_id ? "current" : null,
+    status: version.id === savedItem.assignment_version_id ? "current" : null,
     versionNumber: version.version_number,
     savedAt: version.created_at,
     reason: version.memo,
@@ -115,7 +116,7 @@ function SavedFeeSchedules({
           }}
         />
       ) : null}
-      {query.isSuccess && query.data.versions.length === 0 && pageIndex > 0 ? (
+      {query.isSuccess && query.data.rows.length === 0 && pageIndex > 0 ? (
         <Text c="dimmed" size="sm">
           No versions on this page
         </Text>

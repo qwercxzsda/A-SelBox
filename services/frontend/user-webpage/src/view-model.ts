@@ -1,4 +1,5 @@
-import type { AppAccount, CanonicalRow, DatasetKey, TableDatasetKey } from "./api/types.ts";
+import type { CanonicalRow, Company, DatasetKey, TableDatasetKey } from "./api/types.ts";
+import type { Identity } from "./auth-session.ts";
 
 interface WorkspacePresentation {
   description: string;
@@ -16,13 +17,6 @@ interface DatasetPresentation extends WorkspacePresentation {
   searchPlaceholder: string;
 }
 
-export const DATASET_ORDER: readonly DatasetKey[] = ["live", "fees", "payouts", "accounts"];
-
-export function visibleDatasets(account: AppAccount): readonly DatasetKey[] {
-  if (account.access_role === "unassigned") return [];
-  return account.access_role === "administrator" ? DATASET_ORDER : ["live", "fees", "payouts"];
-}
-
 export const DATASET_PRESENTATION = {
   live: {
     label: "Transactions",
@@ -37,7 +31,7 @@ export const DATASET_PRESENTATION = {
   finances: {
     label: "Finances",
     description:
-      "Source records from immutable transaction versions. Activity eligibility applies within each version; Transactions uses the current version.",
+      "Source records from immutable transaction versions. Activity is set per version; Transactions uses the current version.",
     searchPlaceholder: "SKU, type, or marketplace",
     // One amount Amazon breaks a Finances transaction into.
     items: "breakdowns",
@@ -113,14 +107,22 @@ export const DATASET_PRESENTATION = {
 
 export const PAGE_SIZES = [25, 50, 100] as const;
 
-export function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Unexpected request failure.";
-}
-
 export function rowId(row: CanonicalRow): string {
   return [row.source, row.id ?? row.source_row_id ?? row.user_id].filter(Boolean).join(":");
 }
 
+/** Company names by ID, the lookup `companyLabel` reads. */
+export function companyNames(companies: readonly Company[]): Map<string, string> {
+  return new Map(companies.map(({ id, name }) => [id, name]));
+}
+
 export function companyLabel(companyId: string | null, companies: Map<string, string>): string {
   return companyId ? (companies.get(companyId) ?? companyId) : "Unassigned";
+}
+
+/** "Administrator", or the name of the member's company. */
+export function accountLabel({ account, companies }: Pick<Identity, "account" | "companies">) {
+  return account.access_role === "administrator"
+    ? "Administrator"
+    : companyLabel(account.company_id, companyNames(companies));
 }

@@ -1,9 +1,11 @@
-"""Validate the distinct identifiers Amazon uses for seller and warehouse stock."""
+"""Shapes of the identifiers Amazon uses for stock, customer orders and inbound shipments."""
 
 import re
 
 FNSKU = re.compile(r"(?:X0|B0)[A-Z0-9]{8}")
 ASIN = re.compile(r"B0[A-Z0-9]{8}")
+CUSTOMER_ORDER_ID = re.compile(r"[0-9]{3}-[0-9]{7}-[0-9]{7}")
+INBOUND_SHIPMENT_ID = re.compile(r"FBA[A-Z0-9]{6,12}")
 
 
 def validate_product(

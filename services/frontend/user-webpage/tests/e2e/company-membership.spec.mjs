@@ -65,10 +65,10 @@ test("administrator assigns an unassigned user and can find the persisted member
   await expect(accountRow(page, targetEmail)).toContainText("North Company");
   expect(fixture.membershipRequests).toHaveLength(1);
   expect(fixture.membershipRequests[0].body).toMatchObject({
-    target_user_id: targetUser,
-    target_company_id: companyA,
-    expected_access_role: "unassigned",
-    expected_company_id: null,
+    p_user_id: targetUser,
+    p_company_id: companyA,
+    p_expected_access_role: "unassigned",
+    p_expected_company_id: null,
   });
   await page.reload();
   await expect(page.getByRole("tab", { name: "User access", exact: true })).toHaveAttribute(
@@ -218,7 +218,7 @@ test("administrator transfers a member then explicitly confirms membership revoc
   expect(fixture.membershipRequests).toHaveLength(0);
   await saveMembership(page, "South Company");
   await expect(accountRow(page, targetEmail)).toContainText("South Company");
-  expect(fixture.membershipRequests[0].body.target_company_id).toBe(companyB);
+  expect(fixture.membershipRequests[0].body.p_company_id).toBe(companyB);
   await accountRow(page, targetEmail).click();
   await membershipDrawer(page)
     .getByRole("button", { name: "Revoke membership", exact: true })
@@ -243,8 +243,8 @@ test("administrator transfers a member then explicitly confirms membership revoc
   await expect(accountRow(page, targetEmail)).not.toContainText("South Company");
   expect(fixture.membershipRequests).toHaveLength(2);
   expect(fixture.membershipRequests[1].body).toMatchObject({
-    target_user_id: targetUser,
-    target_company_id: null,
+    p_user_id: targetUser,
+    p_company_id: null,
   });
 });
 
@@ -330,8 +330,8 @@ test("a concurrent membership update is preserved instead of overwritten by a st
   await chooseCompany(page, "North Company");
   await saveMembership(page, "North Company");
   expect(fixture.membershipRequests[1].body).toMatchObject({
-    expected_access_role: "member",
-    expected_company_id: companyB,
+    p_expected_access_role: "member",
+    p_expected_company_id: companyB,
   });
 });
 

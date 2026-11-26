@@ -5,50 +5,40 @@ from datetime import date
 from typing import Any, cast
 
 from services.db.supabase.tests.local_database import require_row
-from services.db.supabase.tests.source_fixtures import (
-    SourceModelFixture,
-    new_id,
-)
+from services.db.supabase.tests.source_fixtures import SourceModelFixture, fee_period
 
 
-def _payout_payload(company: str, **scope: object) -> dict[str, object]:
-    """Use one default report scope for source selection and publication tests."""
-    return {
-        "id": new_id(),
-        "company_id": company,
-        "marketplace_name": "Amazon.com",
-        "currency": "USD",
-        "start_date": "2026-06-01",
-        "end_date": "2026-06-30",
-        "change_reason": "Initial publication",
-        **scope,
-    }
-
-
-def publish_report(
+def publish_scope(
     fixture: SourceModelFixture,
-    company_id: str,
-    *,
-    start_date: str = "2026-06-01",
-    end_date: str = "2026-06-30",
+    company: str,
+    month: object = "2026-06-01",
+    marketplace_name: str | None = "Amazon.com",
+    currency: str | None = "USD",
 ) -> str:
+    """Publish one report scope from the current versions; return the report it gives."""
+    return str(
+        require_row(
+            fixture.connection.execute(
+                "select report_id from private.publish_company_payout_report(%s,%s,%s,%s)",
+                (company, month, marketplace_name, currency),
+            ).fetchone()
+        )[0]
+    )
+
+
+def publish_report(fixture: SourceModelFixture, company_id: str) -> str:
+    """Publish the default June scope, reconciling June first if no capture did."""
     if not fixture.connection.execute(
         "select 1 from private.source_preprocess_batches p "
         "join private.source_acquisitions a on a.id=p.acquisition_id "
-        "where a.seller_namespace=%s and a.reconciliation_start_date<=%s "
-        "and a.reconciliation_end_date>=%s limit 1",
-        (fixture.seller, start_date, end_date),
+        "where a.seller_namespace=%s and a.reconciliation_start_date<='2026-06-01' "
+        "and a.reconciliation_end_date>='2026-06-30' limit 1",
+        (fixture.seller,),
     ).fetchone():
-        fixture.finances([], acquisition_id=fixture.acquisition(start=start_date, end=end_date))
-    return fixture.call(
-        "publish_company_payout_report",
-        _payout_payload(
-            company_id,
-            start_date=start_date,
-            end_date=end_date,
-            change_reason="Freeze source revisions and successful coverage",
-        ),
-    )
+        fixture.finances(
+            [], acquisition_id=fixture.acquisition(start="2026-06-01", end="2026-06-30")
+        )
+    return publish_scope(fixture, company_id)
 
 
 @dataclass(frozen=True)
@@ -77,7 +67,7 @@ def prepare_payout(fixture: SourceModelFixture, company: str | None = None) -> P
     acquisition = fixture.acquisition()
     _, version = fixture.finances([fixture.transaction("100")], acquisition_id=acquisition)
     if version is None:
-        raise AssertionError("Expected a nonempty Finance revision.")
+        raise AssertionError("Expected a nonempty Finances version.")
     return PayoutInputs(
         company=company,
         sku_identity=identity,
@@ -113,7 +103,7 @@ def refresh_payout_reports(
 
 
 def payout_snapshot(fixture: SourceModelFixture, report: str) -> object:
-    """Capture persisted totals and revision references without derived rows."""
+    """Capture persisted totals and version references without derived rows."""
     row = fixture.connection.execute(
         """
         select jsonb_build_object(
@@ -156,43 +146,14 @@ def report_records(
             raise AssertionError("Payout records ended before their exact count.")
 
 
-def publish_payout(fixture: SourceModelFixture, inputs: PayoutInputs, **scope: object) -> str:
-    return fixture.call("publish_company_payout_report", _payout_payload(inputs.company, **scope))
+def publish_payout(fixture: SourceModelFixture, inputs: PayoutInputs) -> str:
+    return publish_scope(fixture, inputs.company)
 
 
-def reassign_payout_sku(fixture: SourceModelFixture, sku_id: str, company: str | None) -> None:
-    sku, version = require_row(
-        fixture.connection.execute(
-            "select native_id,current_version_id::text from public.assignment_keys where id=%s",
-            (sku_id,),
-        ).fetchone()
-    )
-    fixture.call(
-        "publish_sku_terms",
-        {
-            "id": new_id(),
-            "sku_id": sku_id,
-            "sku": sku,
-            "company_id": company,
-            "expected_current_version_id": version,
-            "change_reason": "Change assignment eligibility",
-            "periods": [
-                {
-                    "id": new_id(),
-                    "marketplace_name": "Amazon.com",
-                    "valid_from": "2026-01-01",
-                    "valid_to": None,
-                    "fee_rate_percent": "5",
-                }
-            ],
-        },
-    )
+def reassign_payout_sku(fixture: SourceModelFixture, key_id: str, company: str | None) -> None:
+    fixture.publish_assignment(key_id, company, [fee_period("2026-01-01", None, "5")])
 
 
-def empty_report_payload(company: str) -> dict[str, object]:
-    return _payout_payload(
-        company,
-        marketplace_name=None,
-        currency=None,
-        change_reason="Verify current assignment requirement",
-    )
+def publish_empty_report(fixture: SourceModelFixture, company: str) -> str:
+    """The report of a company month without amounts: no marketplace and no currency."""
+    return publish_scope(fixture, company, marketplace_name=None, currency=None)

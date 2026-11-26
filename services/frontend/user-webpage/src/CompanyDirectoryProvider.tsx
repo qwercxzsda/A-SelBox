@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { createCompany, deleteCompany, type Company } from "./api";
-import type { Identity } from "./auth-session";
-import { CompanyDirectoryContext } from "./company-directory-context";
-import { useMountedRef } from "./use-mounted-ref";
+import type { Company } from "./api/types.ts";
+import { apiClient } from "./api/client.ts";
+import type { Identity } from "./auth-session.ts";
+import { CompanyDirectoryContext } from "./company-directory-context.ts";
 
 interface CompanyCatalog {
   server: Company[];
@@ -37,7 +37,6 @@ export function CompanyDirectoryProvider({
     });
   }
   const [mutation, setMutation] = useState<CompanyMutation | null>(null);
-  const mounted = useMountedRef();
   const pending = useRef(false);
   const canManage = identity.account.access_role === "administrator";
   const companies = useMemo(() => {
@@ -64,18 +63,18 @@ export function CompanyDirectoryProvider({
     setMutation(next);
     try {
       const result = await request();
-      if (mounted.current) setCatalog((current) => apply(current, result));
+      setCatalog((current) => apply(current, result));
       return result;
     } finally {
       pending.current = false;
-      if (mounted.current) setMutation(null);
+      setMutation(null);
     }
   }
 
   function create(name: string) {
     return runMutation(
       { kind: "create" },
-      () => createCompany(identity.session.access_token, name),
+      () => apiClient().createCompany(identity.session.access_token, name),
       (current, result) => ({
         ...current,
         removed: current.removed.filter((id) => id !== result.id),
@@ -90,7 +89,7 @@ export function CompanyDirectoryProvider({
   function remove(companyId: string) {
     return runMutation(
       { kind: "delete", id: companyId },
-      () => deleteCompany(identity.session.access_token, companyId),
+      () => apiClient().deleteCompany(identity.session.access_token, companyId),
       (current) => ({
         ...current,
         added: current.added.filter(({ id }) => id !== companyId),

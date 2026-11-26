@@ -29,11 +29,11 @@ function setup(fixture, administrator) {
       company_id: COMPANY,
       month: "2026-04-01",
       sku: "MISSING-RATE-SKU",
-      reason: "MISSING_FEE",
+      fee_status: "MISSING_FEE",
       marketplace_name: "Amazon.com",
       first_date: "2026-04-03",
       last_date: "2026-04-20",
-      component_count: "244",
+      amount_count: "244",
     },
   ];
 }

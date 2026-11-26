@@ -127,14 +127,14 @@ for (const width of [320, 390]) {
       await expect.poll(() => summaryValueOffset(figure)).toBeLessThanOrEqual(1);
     }
     if (width === 320) {
-      for (const field of ["reportedAmount", "companyAmount"]) {
+      for (const field of ["sourceAmount", "companyAmount"]) {
         const cell = chart.locator(`tr[data-group-id="selling"] [data-amount-field="${field}"]`);
         await expect(cell).toHaveText("-105,521.96");
         await expectSingleLineValue(cell);
       }
       for (const [field, value] of [
-        ["reportedAmount", "-105,431.96"],
-        ["serviceFee", "-5.00"],
+        ["sourceAmount", "-105,431.96"],
+        ["feeAmount", "-5.00"],
         ["companyAmount", "-105,436.96"],
       ]) {
         const cell = chart.locator(
@@ -176,7 +176,7 @@ test("one keyboard stop explores clipped weeks and opens the exact selected peri
   page,
 }) => {
   const fixture = await setupTrendPage(page, "member", [trendBucket("2026-11-05", "12")]);
-  fixture.breakdownRows = fixture.aggregateRows.filter((row) => row.activity_date === "2026-11-05");
+  fixture.breakdownRows = fixture.aggregateRows.filter((row) => row.posted_date === "2026-11-05");
   await applyDates(page, "2026-11-04", "2026-11-14");
   await page.getByRole("button", { name: "Weekly trends", exact: true }).click();
   const chart = trendChart(page, "USD", "Weekly");
@@ -207,10 +207,12 @@ test("one keyboard stop explores clipped weeks and opens the exact selected peri
   await expect
     .poll(() => fixture.breakdownRequests.at(-1)?.args)
     .toMatchObject({
-      p_date_from: "2026-11-04",
-      p_date_to: "2026-11-08",
-      p_marketplaces: ["Amazon.com"],
-      p_currency: "USD",
+      p_filter: {
+        date_from: "2026-11-04",
+        date_to: "2026-11-08",
+        marketplaces: ["Amazon.com"],
+        currency: "USD",
+      },
     });
 });
 
@@ -223,7 +225,7 @@ test("a single day fits a phone and zero-amount groups retain a usable details a
   ]);
   fixture.breakdownRows = fixture.aggregateRows.filter(
     (row) =>
-      row.activity_date === "2026-11-14" &&
+      row.posted_date === "2026-11-14" &&
       row.marketplace_name === "Amazon.com" &&
       row.currency === "USD",
   );
@@ -242,8 +244,8 @@ test("a single day fits a phone and zero-amount groups retain a usable details a
   await expect(chart.getByRole("button", { name: /^Previous day for / })).toBeDisabled();
   await expect(chart.getByRole("button", { name: /^Next day for / })).toBeDisabled();
   const amounts = chart.locator(".transaction-trend-selected-amounts");
-  await expect(amounts.locator('[data-amount-field="reportedAmount"] dd')).toHaveText("90.00");
-  await expect(amounts.locator('[data-amount-field="serviceFee"] dd')).toHaveText("-5.00");
+  await expect(amounts.locator('[data-amount-field="sourceAmount"] dd')).toHaveText("90.00");
+  await expect(amounts.locator('[data-amount-field="feeAmount"] dd')).toHaveText("-5.00");
   await expect(amounts.locator('[data-amount-field="companyAmount"] dd')).toHaveText("85.00");
   const zero = chart
     .locator('tr[data-group-id="other"] [data-amount-field="companyAmount"]')
@@ -259,5 +261,5 @@ test("a single day fits a phone and zero-amount groups retain a usable details a
   await expect(group).toBeFocused();
   await expect
     .poll(() => fixture.breakdownRequests.at(-1)?.args)
-    .toMatchObject({ p_date_from: "2026-11-14", p_date_to: "2026-11-14" });
+    .toMatchObject({ p_filter: { date_from: "2026-11-14", date_to: "2026-11-14" } });
 });

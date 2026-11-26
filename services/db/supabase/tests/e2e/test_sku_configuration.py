@@ -14,7 +14,7 @@ from services.db.supabase.tests.e2e.fixtures import (
     publish_removal_reference,
 )
 from services.db.supabase.tests.e2e.workflow_support import LocalWorkflowCase
-from services.sync.src.database.company_terms import create_company
+from services.db.supabase.tests.publication_fixtures import create_company
 from services.sync.src.finances.workflow import preprocess_finances_acquisition
 
 
@@ -32,7 +32,7 @@ class SkuConfigurationRestTests(LocalWorkflowCase):
             "POST",
             "/rest/v1/rpc/publish_sku_configuration",
             token=token,
-            json={"p_changes": changes, "p_change_reason": "Complete configuration regression"},
+            json={"p_changes": changes, "p_memo": "Complete configuration regression"},
         )
 
     def import_source(self, seller: str, sku: str, *, with_removals: bool = False) -> None:
@@ -46,7 +46,7 @@ class SkuConfigurationRestTests(LocalWorkflowCase):
         return {
             "sku": sku,
             "company_id": company,
-            "expected_current_version_id": None,
+            "expected_version_id": None,
             "periods": [
                 {
                     "marketplace_name": "Amazon.com",
@@ -74,7 +74,7 @@ class SkuConfigurationRestTests(LocalWorkflowCase):
         self.import_source(self.seller + "-other", second)
         original = self.configuration(administrator)
         self.assertEqual({item["sku"] for item in original}, {shared, second})
-        self.assertTrue(all(item["sku_id"] is None and item["issues"] for item in original))
+        self.assertTrue(all(item["key_id"] is None and item["issues"] for item in original))
         self.assertEqual(self.configuration(member), [])
         item = next(item for item in original if item["sku"] == shared)
         self.assertEqual(
@@ -119,9 +119,7 @@ class SkuConfigurationRestTests(LocalWorkflowCase):
             ]
         )
         changes = [self.change(shared, company), self.change(second, other)]
-        changes[0]["expected_current_version_id"] = partial.json()["published"][0][
-            "terms_version_id"
-        ]
+        changes[0]["expected_version_id"] = partial.json()["published"][0]["assignment_version_id"]
         saved = self.publish(administrator, changes)
         self.assertEqual(saved.status_code, 200)
         self.assertEqual(saved.json()["changed_count"], 2)
@@ -141,7 +139,7 @@ class SkuConfigurationRestTests(LocalWorkflowCase):
             ]
         )
         updated = self.change(shared, company)
-        updated["expected_current_version_id"] = self.configuration(member)[0]["terms_version_id"]
+        updated["expected_version_id"] = self.configuration(member)[0]["assignment_version_id"]
         corrected = self.publish(administrator, [updated])
         self.assertEqual(corrected.status_code, 200)
         self.assertTrue(
@@ -164,14 +162,14 @@ class SkuConfigurationRestTests(LocalWorkflowCase):
         invalid: list[object] = [None, [], {}, [None], [first, first]]
         invalid.extend(
             [first, {key: value for key, value in last.items() if key != missing}]
-            for missing in ("company_id", "expected_current_version_id", "periods")
+            for missing in ("company_id", "expected_version_id", "periods")
         )
         invalid.extend(
             [first, last | fields]
             for fields in (
-                {"sku_id": str(uuid7())},
+                {"key_id": str(uuid7())},
                 {"company_id": str(uuid7())},
-                {"expected_current_version_id": "invalid-uuid"},
+                {"expected_version_id": "invalid-uuid"},
                 {"sku": " "},
             )
         )
@@ -199,7 +197,7 @@ class SkuConfigurationRestTests(LocalWorkflowCase):
                     "POST",
                     "/rest/v1/rpc/publish_sku_configuration",
                     token=administrator,
-                    json={"p_changes": payload, "p_change_reason": "Untrusted REST input"},
+                    json={"p_changes": payload, "p_memo": "Untrusted REST input"},
                 )
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(response.json()["code"], "23514")

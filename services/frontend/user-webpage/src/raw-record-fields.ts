@@ -4,7 +4,7 @@ import { formatRecordDate, formatRecordMonth } from "./date-display.ts";
 import { formatExactDecimal, formatExactMoney } from "./decimal.ts";
 import { reportTaxLabel, storageFeeBasis, storageVolume } from "./raw-report-rows.ts";
 
-export interface RawRecordField {
+interface RawRecordField {
   key: string;
   label: string;
   value: string;

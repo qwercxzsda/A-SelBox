@@ -59,10 +59,9 @@ test("daily and weekly trends load more than 1000 filtered groups in one complet
     );
     await page.getByRole("button", { name: `${mode} trends`, exact: true }).click();
     const payload = await (await response).json();
-    expect(Object.keys(payload).sort()).toEqual(["group_count", "rows"]);
-    expect(payload.group_count).toBe("1248");
+    expect(Object.keys(payload)).toEqual(["rows"]);
     expect(payload.rows).toHaveLength(1248);
-    expect(new Set(payload.rows.map((row) => row.component_type))).toEqual(new Set(types));
+    expect(new Set(payload.rows.map((row) => row.amount_type))).toEqual(new Set(types));
     expect(new Set(payload.rows.map((row) => row.marketplace_name))).toEqual(
       new Set(["Amazon.com", "Amazon.ca"]),
     );
@@ -80,10 +79,12 @@ test("daily and weekly trends load more than 1000 filtered groups in one complet
     const calls = fixture.trendRequests.filter(({ args }) => args.p_granularity === granularity);
     expect(calls).toHaveLength(1);
     expect(calls[0].args).toMatchObject({
-      p_skus: ["BETA"],
-      p_sources: ["FINANCES"],
-      p_date_from: "2025-11-01",
-      p_date_to: "2026-10-31",
+      p_filter: {
+        skus: ["BETA"],
+        sources: ["FINANCES"],
+        date_from: "2025-11-01",
+        date_to: "2026-10-31",
+      },
     });
     expect(calls[0].args).not.toHaveProperty("p_limit");
     expect(calls[0].args).not.toHaveProperty("p_offset");

@@ -5,11 +5,11 @@ import {
   clearWorkspaceStorage,
   workspaceStoragePrefix,
 } from "../src/workspace-storage.ts";
+import { decodeWorkspaceTab } from "../src/workspace-tabs.ts";
 import {
   decodeDatasetViews,
   decodeFeeView,
   decodeInventoryView,
-  decodeWorkspaceTab,
 } from "../src/workspace-view-codec.ts";
 import { createFeeViewState } from "../src/workspace-view-state.ts";
 
@@ -76,7 +76,7 @@ test("closed unfinished fee editors retain incomplete inputs and a pending rate 
     form: {
       sku: "",
       company_id: "company-a",
-      expected_current_version_id: null,
+      expected_version_id: null,
       periods: [
         {
           marketplace_name: "Amazon.com",
@@ -111,7 +111,7 @@ test("fee editor restoration rejects malformed identity without normalizing unfi
   const form = {
     sku: " Padded SKU ",
     company_id: null,
-    expected_current_version_id: null,
+    expected_version_id: null,
     periods: [
       { marketplace_name: "", valid_from: "", valid_to: null, fee_rate_percent: "unfinished" },
     ],
@@ -327,7 +327,7 @@ test("view decoders whitelist table controls and preserve exact SKU text", () =>
   });
   assert.equal(value.live.pagination.pageIndex, 0);
   assert.equal(value.live.pagination.pageSize, 25);
-  assert.deepEqual(value.live.sorting, [{ id: "activity_at", desc: true }]);
+  assert.deepEqual(value.live.sorting, [{ id: "posted_at", desc: true }]);
   assert.deepEqual(value.live.filters.skus, [" padded SKU "]);
   assert.equal(value.live.selectedRowId, "finances:one");
   assert.equal("access_token" in value.live, false);
@@ -369,7 +369,7 @@ test("saved payout lists restore month grouping and discard the removed global h
       filters: { reportHistory: true, dateFrom: "2026-07-01", dateTo: "2026-07-01" },
     },
   });
-  assert.deepEqual(payouts.sorting, [{ id: "start_date", desc: true }]);
+  assert.deepEqual(payouts.sorting, [{ id: "month", desc: true }]);
   assert.equal("reportHistory" in payouts.filters, false);
   assert.equal(payouts.filters.dateFrom, "2026-07-01");
 });
@@ -378,7 +378,7 @@ test("interrupted saves preserve drafts and optimistic versions without replayin
   const form = {
     sku: "S1",
     company_id: "company-a",
-    expected_current_version_id: "original-version",
+    expected_version_id: "original-version",
     periods: [
       {
         marketplace_name: "Amazon.com",
@@ -394,11 +394,11 @@ test("interrupted saves preserve drafts and optimistic versions without replayin
     editing: { sku: "S1", isNew: false, form, submitError: null },
     reviewing: true,
     savePending: true,
-    changeReason: "my reason",
+    memo: "my reason",
   });
   assert.deepEqual(value.drafts, [form]);
   assert.deepEqual(value.editing.form, form);
-  assert.equal(value.changeReason, "my reason");
+  assert.equal(value.memo, "my reason");
   assert.equal(value.reviewing, true);
   assert.equal(value.requiresReload, true);
   assert.equal(value.savePending, false);

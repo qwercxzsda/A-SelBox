@@ -1,20 +1,25 @@
-import { DATASET_CONFIG, type DateFilterConfig } from "./api/config";
-import type { DatasetFilterField, DatasetFilters, TableDatasetKey, DatasetSort } from "./api/types";
-import { ColumnMenu, type ColumnMenuSort } from "./ColumnMenu";
-import type { ColumnMenuFilter } from "./ColumnFilters";
-import { filterOptions, localFilterValues } from "./filter-options";
-import type { Identity } from "./auth-session";
-import { isAmountKind, type ColumnDefinition } from "./table-columns";
-import { companyLabel, DATASET_PRESENTATION } from "./view-model";
-import { countLabel } from "./pagination";
-import { MAX_AMOUNT_ORDER_ROWS } from "./api/amount-ordering";
-import { isTransactionDataset } from "./api/transaction-page";
+import { DATASET_CONFIG, isTransactionDataset, type DateFilterConfig } from "./api/config.ts";
+import type {
+  DatasetFilterField,
+  DatasetFilters,
+  TableDatasetKey,
+  DatasetSort,
+} from "./api/types.ts";
+import { ColumnMenu } from "./ColumnMenu.tsx";
+import type { ColumnMenuSort } from "./ColumnMenuFooter.tsx";
+import type { ColumnMenuFilter } from "./ColumnFilters.tsx";
+import { FEE_APPLICABILITY_OPTIONS, filterOptions, localFilterValues } from "./filter-options.ts";
+import type { Identity } from "./auth-session.ts";
+import { isAmountKind, type ColumnDefinition } from "./table-columns.ts";
+import { companyLabel, DATASET_PRESENTATION, companyNames } from "./view-model.ts";
+import { countLabel } from "./pagination.ts";
+import { MAX_AMOUNT_ORDER_ROWS } from "./api/rpc-errors.ts";
 
 const SELECTION_KEYS = {
   sku: "skus",
   marketplace_name: "marketplaces",
   source: "sources",
-  component_type: "types",
+  amount_type: "amountTypes",
 } as const;
 
 interface FinanceColumnHeaderProps {
@@ -77,7 +82,7 @@ function SelectionColumnHeader({
         kind: "selection",
         value: selected,
         options: filterOptions(field, choices, selected),
-        groupBy: field === "component_type" ? "transaction-type" : undefined,
+        groupBy: field === "amount_type" ? "transaction-type" : undefined,
         onChange: (value) => {
           onFiltersChange({ [key]: value });
         },
@@ -96,10 +101,7 @@ export function FinanceColumnHeader(props: FinanceColumnHeaderProps) {
         filter={{
           kind: "selection",
           value: filters.feeApplicability,
-          options: [
-            { value: "applicable", label: "Applicable" },
-            { value: "not_applicable", label: "Not applicable" },
-          ],
+          options: FEE_APPLICABILITY_OPTIONS,
           onChange: (feeApplicability) => {
             onFiltersChange({ feeApplicability });
           },
@@ -112,7 +114,7 @@ export function FinanceColumnHeader(props: FinanceColumnHeaderProps) {
     column.key === "company_id" &&
     identity.account.access_role === "administrator"
   ) {
-    const companies = new Map(identity.companies.map(({ id, name }) => [id, name]));
+    const companies = companyNames(identity.companies);
     return (
       <ColumnMenu
         label={column.label}

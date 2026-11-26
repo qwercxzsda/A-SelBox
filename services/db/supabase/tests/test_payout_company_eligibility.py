@@ -6,10 +6,10 @@ import psycopg
 
 from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.payout_fixtures import (
-    empty_report_payload,
     generate_payout_reports,
     payout_snapshot,
     prepare_payout,
+    publish_empty_report,
     reassign_payout_sku,
     refresh_payout_reports,
 )
@@ -39,9 +39,7 @@ class PayoutCompanyEligibilityTests(SourceModelFixture):
         self.member(member_company)
         for target in (company, member_company):
             self.connection.execute(
-                "select private.request_payout_report_refresh(array[date '2026-05-01'],"
-                "array[%s::uuid])",
-                (target,),
+                "select private.request_payout_report_refresh(array[date '2026-06-01'])"
             )
             self.connection.execute(
                 "select private.request_all_payout_report_refreshes(array[%s::uuid])", (target,)
@@ -66,7 +64,7 @@ class PayoutCompanyEligibilityTests(SourceModelFixture):
             self.assertRaisesRegex(psycopg.errors.CheckViolation, "current assignment"),
             self.connection.transaction(),
         ):
-            self.call("publish_company_payout_report", empty_report_payload(company))
+            publish_empty_report(self, company)
         self.assertEqual(
             self.connection.execute(
                 "select count(*) from public.company_payout_reports"
@@ -93,7 +91,7 @@ class PayoutCompanyEligibilityTests(SourceModelFixture):
             self.connection.execute(
                 "select currency,company_amount,assignment_version_count "
                 "from public.company_payout_reports "
-                "where company_id=%s order by start_date",
+                "where company_id=%s order by month",
                 (company,),
             ).fetchall(),
             [(None, 0, 2), (None, 0, 1)],
@@ -127,8 +125,8 @@ class PayoutCompanyEligibilityTests(SourceModelFixture):
         self.assertEqual(payout_snapshot(self, report), snapshot)
         self.assertEqual(
             self.connection.execute(
-                "select start_date,company_amount from public.latest_company_payout_reports "
-                "where company_id=%s order by start_date",
+                "select month,company_amount from public.latest_company_payout_reports "
+                "where company_id=%s order by month",
                 (inputs.company,),
             ).fetchall(),
             [(date(2026, 6, 1), 95), (date(2026, 7, 1), 0)],

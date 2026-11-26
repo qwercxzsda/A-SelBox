@@ -1,14 +1,6 @@
-import { DATASET_CONFIG, isTableDataset, type DatasetConfig } from "./config.ts";
+import { DATASET_CONFIG, type DatasetConfig } from "./config.ts";
 import type { DatasetFilterField, DatasetFilters, TableDatasetKey } from "./types.ts";
 import { isUuid } from "./validation.ts";
-
-function requireFilterField(dataset: TableDatasetKey, field: DatasetFilterField): void {
-  if (!isTableDataset(dataset)) throw new Error("Dataset is invalid");
-  const config: DatasetConfig = DATASET_CONFIG[dataset];
-  if (!config.filterColumns.includes(field)) {
-    throw new Error(`This column cannot be filtered in ${config.label}`);
-  }
-}
 
 export function requireCalendarDate(value: string): void {
   if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -17,6 +9,15 @@ export function requireCalendarDate(value: string): void {
   const parsed = new Date(`${value}T00:00:00Z`);
   if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
     throw new Error("Choose a valid calendar date");
+  }
+}
+
+export function isCalendarDate(value: string): boolean {
+  try {
+    requireCalendarDate(value);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -31,11 +32,6 @@ export function textSelectionValues(field: DatasetFilterField, selection?: strin
     throw new Error(`Choose valid ${label} values`);
   }
   return values;
-}
-
-/** Quote one literal in PostgREST logical filters without changing its characters. */
-export function quotePostgrestText(value: string): string {
-  return '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 }
 
 export function companySelectionValues(companyIds?: string[]): string[] {
@@ -56,7 +52,7 @@ export function requireDateRange(dateFrom: string, dateTo: string): void {
 
 /** Validate once for both RPC arguments and direct non-transaction REST requests. */
 export function datasetFilterValues(dataset: TableDatasetKey, filters?: DatasetFilters) {
-  if (!isTableDataset(dataset)) throw new Error("Dataset is invalid");
+  const config: DatasetConfig = DATASET_CONFIG[dataset];
   const companyIds = companySelectionValues(filters?.companyIds);
   const feeApplicable = feeApplicabilityValue(filters?.feeApplicability);
   const dateFrom = filters?.dateFrom ?? "";
@@ -65,7 +61,7 @@ export function datasetFilterValues(dataset: TableDatasetKey, filters?: DatasetF
     sku: textSelectionValues("sku", filters?.skus),
     marketplace_name: textSelectionValues("marketplace_name", filters?.marketplaces),
     source: textSelectionValues("source", filters?.sources),
-    component_type: textSelectionValues("component_type", filters?.types),
+    amount_type: textSelectionValues("amount_type", filters?.amountTypes),
   };
   if (feeApplicable !== null && dataset !== "live")
     throw new Error("Fee applicability filtering is unavailable for this view");
@@ -77,10 +73,11 @@ export function datasetFilterValues(dataset: TableDatasetKey, filters?: DatasetF
   )
     throw new Error("Company filtering is unavailable for this view");
   requireDateRange(dateFrom, dateTo);
-  if ((dateFrom || dateTo) && DATASET_CONFIG[dataset].dateFilter === null)
+  if ((dateFrom || dateTo) && config.dateFilter === null)
     throw new Error("Date filtering is unavailable for this view");
   for (const field of Object.keys(selections) as DatasetFilterField[]) {
-    if (selections[field].length > 0) requireFilterField(dataset, field);
+    if (selections[field].length > 0 && !config.filterColumns.includes(field))
+      throw new Error(`This column cannot be filtered in ${config.label}`);
   }
   return { companyIds, dateFrom, dateTo, feeApplicable, selections };
 }

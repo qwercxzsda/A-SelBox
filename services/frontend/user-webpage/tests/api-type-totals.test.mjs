@@ -13,28 +13,28 @@ import {
 test("type totals filter card dates and currency and return every exact group in one response", async () => {
   const stored = [
     {
-      component_type: 'Fee,"quoted"',
+      amount_type: 'Fee,"quoted"',
       currency: "USD",
-      reported_amount: "-10.123456789012345678901234567890",
-      service_fee: "0",
+      source_amount: "-10.123456789012345678901234567890",
+      fee_amount: "0",
       company_amount: "-10.123456789012345678901234567890",
       row_count: "1300",
       known_company_count: "1300",
     },
     {
-      component_type: "RESTOCKING",
+      amount_type: "RESTOCKING",
       currency: "USD",
-      reported_amount: "9007199254740993.000000000000000001",
-      service_fee: "-0.000000000000000001",
+      source_amount: "9007199254740993.000000000000000001",
+      fee_amount: "-0.000000000000000001",
       company_amount: "9007199254740993.000000000000000000",
       row_count: "3",
       known_company_count: "1",
     },
     {
-      component_type: "OTHER",
+      amount_type: "OTHER",
       currency: "USD",
-      reported_amount: "1",
-      service_fee: null,
+      source_amount: "1",
+      fee_amount: null,
       company_amount: null,
       row_count: "1",
       known_company_count: "0",
@@ -46,19 +46,11 @@ test("type totals filter card dates and currency and return every exact group in
     const args = assertRpcRequest(assert, url, init, "transaction_totals");
     requests.push(args);
     assert.deepEqual(args, {
-      p_date_from: "2024-02-01",
-      p_date_to: "2024-02-29",
-      p_company_ids: [],
-      p_skus: [],
-      p_marketplaces: [],
-      p_sources: [],
-      p_types: [],
-      p_fee_applicable: null,
-      p_search_skus: null,
-      p_search_types: null,
-      p_search_marketplaces: null,
-      p_search_sources: null,
-      p_currency: "USD",
+      p_filter: {
+        date_from: "2024-02-01",
+        date_to: "2024-02-29",
+        currency: "USD",
+      },
       p_group_by_type: true,
     });
     assert.ok(init.signal instanceof AbortSignal);
@@ -68,8 +60,8 @@ test("type totals filter card dates and currency and return every exact group in
     {
       type: 'Fee,"quoted"',
       currency: "USD",
-      reportedAmount: "-10.123456789012345678901234567890",
-      serviceFee: "0",
+      sourceAmount: "-10.123456789012345678901234567890",
+      feeAmount: "0",
       companyAmount: "-10.123456789012345678901234567890",
       rowCount: 1300,
       missingFeeCount: 0,
@@ -77,8 +69,8 @@ test("type totals filter card dates and currency and return every exact group in
     {
       type: "RESTOCKING",
       currency: "USD",
-      reportedAmount: "9007199254740993.000000000000000001",
-      serviceFee: "-0.000000000000000001",
+      sourceAmount: "9007199254740993.000000000000000001",
+      feeAmount: "-0.000000000000000001",
       companyAmount: "9007199254740993.000000000000000000",
       rowCount: 3,
       missingFeeCount: 2,
@@ -86,8 +78,8 @@ test("type totals filter card dates and currency and return every exact group in
     {
       type: "OTHER",
       currency: "USD",
-      reportedAmount: "1",
-      serviceFee: null,
+      sourceAmount: "1",
+      feeAmount: null,
       companyAmount: null,
       rowCount: 1,
       missingFeeCount: 1,
@@ -122,25 +114,25 @@ test("type totals reject invalid scopes before HTTP and allow either single date
     await client.fetchTransactionTypeTotals(typeTotalsRequest({ dateFrom: "" })),
     [],
   );
-  assert.equal(requests[0].p_date_from, "2024-02-01");
-  assert.equal(requests[0].p_date_to, null);
-  assert.equal(requests[1].p_date_from, null);
-  assert.equal(requests[1].p_date_to, "2024-02-29");
+  assert.equal(requests[0].p_filter.date_from, "2024-02-01");
+  assert.equal(requests[0].p_filter.date_to, undefined);
+  assert.equal(requests[1].p_filter.date_from, undefined);
+  assert.equal(requests[1].p_filter.date_to, "2024-02-29");
 });
 
 test("type totals reject invalid groups and mismatched currency rather than display wrong amounts", async () => {
   const row = {
-    component_type: "PRODUCT_SALES",
+    amount_type: "PRODUCT_SALES",
     currency: "USD",
-    reported_amount: "1",
-    service_fee: "0",
+    source_amount: "1",
+    fee_amount: "0",
     company_amount: "1",
     row_count: "1",
     known_company_count: "1",
   };
   for (const overrides of [
-    { component_type: " " },
-    { component_type: null },
+    { amount_type: " " },
+    { amount_type: null },
     { currency: "EUR" },
     { company_amount: "NaN" },
     { known_company_count: "2" },
@@ -161,8 +153,8 @@ test("cancelling type totals interrupts its single request with the original abo
     assert.ok(signal instanceof AbortSignal);
     assert.equal(new URL(url).pathname, "/rest/v1/rpc/transaction_totals");
     const args = JSON.parse(body);
-    assert.deepEqual(args.p_skus, ["Cancel SKU"]);
-    assert.deepEqual(args.p_marketplaces, ["Amazon.com"]);
+    assert.deepEqual(args.p_filter.skus, ["Cancel SKU"]);
+    assert.deepEqual(args.p_filter.marketplaces, ["Amazon.com"]);
     assert.equal(Object.hasOwn(args, "p_offset"), false);
     assert.equal(Object.hasOwn(args, "p_limit"), false);
     return new Promise((_resolve, reject) => {
@@ -187,7 +179,7 @@ test("cancelling type totals interrupts its single request with the original abo
 
 test("type totals fetch more than a thousand groups with exactly one request", async () => {
   const stored = Array.from({ length: 1002 }, (_, index) =>
-    aggregateRow({ component_type: `TYPE-${String(index).padStart(4, "0")}` }),
+    aggregateRow({ amount_type: `TYPE-${String(index).padStart(4, "0")}` }),
   );
   let requests = 0;
   const client = createApiClient(SETTINGS, async (url, init) => {
@@ -207,8 +199,8 @@ test("type totals reject duplicate exact types even when their amounts differ", 
   const client = createApiClient(SETTINGS, async () =>
     responseJson(
       transactionTotalsResult([
-        aggregateRow({ component_type: "PRODUCT_SALES" }),
-        aggregateRow({ component_type: "PRODUCT_SALES", company_amount: "25" }),
+        aggregateRow({ amount_type: "PRODUCT_SALES" }),
+        aggregateRow({ amount_type: "PRODUCT_SALES", company_amount: "25" }),
       ]),
     ),
   );

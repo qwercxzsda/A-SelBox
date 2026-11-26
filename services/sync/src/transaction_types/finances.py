@@ -1,4 +1,4 @@
-"""Explicit native Finances component mapping; unknown monetary paths fail closed."""
+"""Explicit Finances amount type mapping; unknown monetary paths fail closed."""
 
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -6,7 +6,7 @@ from types import MappingProxyType
 
 @dataclass(frozen=True, slots=True)
 class FinancesType:
-    component_type: str
+    amount_type: str
     route: str
     selbox_group: str | None = None
 
@@ -75,34 +75,36 @@ FINANCES_TYPES = (
     *(FinancesType(name, "SELBOX", "BALANCE_MOVEMENT") for name in _BALANCE),
     FinancesType("TAX_RECLASSIFICATION", "SELBOX", "TAX_RECLASSIFICATION"),
 )
-_BY_NAME = {item.component_type: item for item in FINANCES_TYPES}
+_BY_NAME = {item.amount_type: item for item in FINANCES_TYPES}
 
 
 def _mapping() -> dict[tuple[str, tuple[str, ...]], FinancesType]:
     result: dict[tuple[str, tuple[str, ...]], FinancesType] = {}
 
-    def add(kind: str, path: tuple[str, ...], name: str) -> None:
-        result[kind, path] = _BY_NAME[name]
+    def add(transaction_type: str, path: tuple[str, ...], amount_type: str) -> None:
+        result[transaction_type, path] = _BY_NAME[amount_type]
 
-    for kind in ("Shipment", "Refund"):
-        refund = kind == "Refund"
+    for transaction_type in ("Shipment", "Refund"):
+        refund = transaction_type == "Refund"
         add(
-            kind,
+            transaction_type,
             ("ProductCharges", "OurPricePrincipal"),
             "PRODUCT_REFUNDS" if refund else "PRODUCT_SALES",
         )
         add(
-            kind,
+            transaction_type,
             ("Shipping", "ShippingPrincipal"),
             "SHIPPING_REFUNDS" if refund else "SHIPPING_CREDITS",
         )
         for name in ("OurPriceDiscount", "ShippingDiscount"):
             add(
-                kind,
+                transaction_type,
                 ("PromoRebates", name),
                 "PROMOTIONAL_REFUNDS" if refund else "PROMOTIONAL_REBATES",
             )
-        add(kind, ("Points", "PointsReclaimed" if refund else "PointsGranted"), "POINTS")
+        add(
+            transaction_type, ("Points", "PointsReclaimed" if refund else "PointsGranted"), "POINTS"
+        )
         for name in (
             "OurPriceTax",
             "OurPriceTaxDiscount",
@@ -115,46 +117,46 @@ def _mapping() -> dict[tuple[str, tuple[str, ...]], FinancesType]:
             "LowValueGoodsTax-Principal",
             "LowValueGoodsTax-Shipping",
         ):
-            semantic = (
+            amount_type = (
                 "TAX_WITHHELD"
                 if name.startswith(("Marketplace", "LowValue"))
                 else ("SHIPPING_TAX" if name.startswith("Shipping") else "PRODUCT_TAX")
             )
-            add(kind, ("Tax", name), semantic)
-        for fee, semantic in {
+            add(transaction_type, ("Tax", name), amount_type)
+        for fee, amount_type in {
             "Commission": "REFUNDED_REFERRAL_FEES" if refund else "REFERRAL_FEES",
             "FBAPerUnitFulfillmentFee": "FBA_FULFILLMENT_FEES",
             "ShippingChargeback": "SHIPPING_CHARGEBACKS",
             "RefundCommission": "REFUND_COMMISSION",
         }.items():
             for detail in ("Base", "Tax", "Promo"):
-                add(kind, ("AmazonFees", fee, detail), semantic)
+                add(transaction_type, ("AmazonFees", fee, detail), amount_type)
         for fee in ("DigitalServicesFee", "DigitalServicesFeeFBA"):
             for detail in ("Base", "Tax"):
-                add(kind, ("DigitalServicesFee", fee, detail), "DIGITAL_SERVICES_FEES")
-        add(kind, (), "ZERO_ACTIVITY")
+                add(transaction_type, ("DigitalServicesFee", fee, detail), "DIGITAL_SERVICES_FEES")
+        add(transaction_type, (), "ZERO_ACTIVITY")
     for name in ("PointsDeductionPrincipal", "RestockingDeductionPrincipal"):
         add("Refund", ("Other", name), "POINTS" if name.startswith("Points") else "RESTOCKING")
     add("Shipment", ("Other", "GiftwrapPrincipal"), "GIFT_WRAP_CREDITS")
     add("Shipment", ("Tax", "GiftwrapTax"), "GIFT_WRAP_TAX")
     for detail in ("Base", "Tax"):
         add("Shipment", ("AmazonFees", "GiftwrapChargeback", detail), "GIFT_WRAP_CHARGEBACKS")
-    for name, semantic in {
+    for name, amount_type in {
         "FBAInventoryReimbursement": "INVENTORY_REIMBURSEMENTS",
         "FBAReversedReimbursement": "INVENTORY_REIMBURSEMENT_REVERSALS",
     }.items():
-        add("FBAInventoryReimbursement", (name,), semantic)
-    for kind in ("RemovalShipment", "Adjustment"):
-        add(kind, ("RecommerceLiquidation",), "LIQUIDATION_PROCEEDS")
-        add(kind, ("AmazonFees",), "LIQUIDATION_FEES")
-        add(kind, ("Tax", "TaxOnRevenue"), "PRODUCT_TAX")
+        add("FBAInventoryReimbursement", (name,), amount_type)
+    for transaction_type in ("RemovalShipment", "Adjustment"):
+        add(transaction_type, ("RecommerceLiquidation",), "LIQUIDATION_PROCEEDS")
+        add(transaction_type, ("AmazonFees",), "LIQUIDATION_FEES")
+        add(transaction_type, ("Tax", "TaxOnRevenue"), "PRODUCT_TAX")
     add("RemovalShipment", ("Tax", "MarketplaceFacilitatorTax-Principal"), "TAX_WITHHELD")
-    for kind, semantic in (
+    for transaction_type, amount_type in (
         ("ServiceFee - Correction", "FULFILLMENT_FEE_CORRECTIONS"),
         ("ServiceFee - Reversal", "FULFILLMENT_FEE_REVERSALS"),
     ):
         for detail in ("Base", "Tax"):
-            add(kind, ("AmazonFees", "FBAPerUnitFulfillmentFee", detail), semantic)
+            add(transaction_type, ("AmazonFees", "FBAPerUnitFulfillmentFee", detail), amount_type)
     for detail in ("Base", "Tax"):
         add("ProductAdsPayment", (detail,), "ADVERTISING")
     add(
@@ -189,14 +191,14 @@ def _mapping() -> dict[tuple[str, tuple[str, ...]], FinancesType]:
         "FBAInboundDefectFee": "UnplannedServiceCharge",
     }
     add("SellerDealPayment", ("AmazonFees", "RunLightningDealFee", "Base"), "DEAL_FEES")
-    for fee, semantic in fees.items():
+    for fee, amount_type in fees.items():
         for detail in ("Base", "Tax"):
             for root in ("AmazonFees", "FBAFees"):
-                add("ServiceFee", (root, fee, detail), semantic)
+                add("ServiceFee", (root, fee, detail), amount_type)
             if fee in wrappers:
-                add("ServiceFee", ("FBAFees", wrappers[fee], fee, detail), semantic)
+                add("ServiceFee", ("FBAFees", wrappers[fee], fee, detail), amount_type)
             if fee.startswith(("Coupon", "Deal")):
-                add("ServiceFee", ("AmazonFees", fee + "Rollup", fee, detail), semantic)
+                add("ServiceFee", ("AmazonFees", fee + "Rollup", fee, detail), amount_type)
     add("ServiceFee", ("AmazonFees", "FBADisposalFee", "Promo"), "DISPOSAL_FEES")
     add("ServiceFee", ("AmazonFees", "VineEnrollmentFee", "VineFee", "Base"), "VINE_FEES")
     add("Adjustment", ("CrossAccountDebtAdjustment",), "CROSS_ACCOUNT_ADJUSTMENTS")
@@ -228,7 +230,7 @@ def _mapping() -> dict[tuple[str, tuple[str, ...]], FinancesType]:
 FINANCES_TYPE_BY_SOURCE = MappingProxyType(_mapping())
 
 
-def classify_finances_component(transaction_type: str, path: tuple[str, ...]) -> FinancesType:
+def classify_finances_amount(transaction_type: str, path: tuple[str, ...]) -> FinancesType:
     try:
         return FINANCES_TYPE_BY_SOURCE[transaction_type, path]
     except KeyError:
@@ -237,7 +239,7 @@ def classify_finances_component(transaction_type: str, path: tuple[str, ...]) ->
         ) from None
 
 
-def classify_zero_component(transaction_type: str, description: object) -> FinancesType:
+def classify_zero_amount(transaction_type: str, description: object) -> FinancesType:
     """Retain evidenced zero items without fabricating missing nonzero detail."""
     if transaction_type in {"Shipment", "Refund"}:
         return _BY_NAME["ZERO_ACTIVITY"]

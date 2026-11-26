@@ -1,4 +1,4 @@
-"""Compare live authority with independent sums over real source components."""
+"""Compare live authority with independent sums over real source amounts."""
 
 import calendar
 from collections import defaultdict
@@ -14,8 +14,8 @@ _ACCOUNT_MISMATCHES = """
         date_trunc('month',posted_date)::date as month,
         sum(case when amount_part='TAX' then 0 else amount end) as base,
         sum(case when amount_part='TAX' then amount else 0 end) as tax
-        from private.finances_component_details
-        where is_current and activity_eligible group by 1,2,3,4,5),
+        from private.finances_amount_details
+        where is_current and is_activity group by 1,2,3,4,5),
     measures as (select seller_namespace,amazon_scope,marketplace_name,currency,month,
         sum(base_amount) filter (where measure='FINANCES') as finances_base,
         sum(tax_amount) filter (where measure='FINANCES') as finances_tax,
@@ -47,18 +47,13 @@ def verify_authority(connection: Connection, administrator: str) -> tuple[date, 
     mature_cutoff_date = date(
         year, month_zero + 1, min(today.day, calendar.monthrange(year, month_zero + 1)[1])
     )
-    policy = as_user(connection, administrator, "select public.payout_report_policy()")[0][0]
     require(
-        policy["mature_cutoff_date"] == mature_cutoff_date.isoformat(),
-        "Policy does not use two calendar months",
-    )
-    require(
-        policy["mature_cutoff_months"] == 2,
-        "Mature cutoff period is not two months",
+        connection.execute("select private.mature_cutoff_date()").fetchall()[0][0]
+        == mature_cutoff_date,
+        "Payout eligibility does not wait two calendar months",
     )
     return mature_cutoff_date, {
         "mature_cutoff_date": mature_cutoff_date.isoformat(),
-        "latest_month": policy["latest_month"],
         "monthly_outcomes_reconcile": True,
         "review_month_scopes": verify_review_months(connection, administrator),
     }

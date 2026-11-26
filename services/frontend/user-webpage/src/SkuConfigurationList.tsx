@@ -1,20 +1,20 @@
 import { useRef } from "react";
-import type { SkuConfigurationItem } from "./api";
-import { SkuConfigurationGroup } from "./SkuConfigurationGroup";
-import { ListToolbar } from "./ListToolbar";
-import { AppliedFeeFilters, FeeFilterHeader } from "./FeeListFilters";
-import { RecordTable, type RecordColumn } from "./RecordTable";
-import { CLEARED_FEE_FILTERS, feeMarketplaces, filterFeeList } from "./fee-filters";
-import { paginateLocalList } from "./local-list";
-import type { SkuFormIssue } from "./sku-configuration-form";
-import { companyLabel } from "./view-model";
-import { ListPageNavigation } from "./ListPageNavigation";
-import { revealSection } from "./reveal-section";
-import { showsBottomPager } from "./pagination";
-import { EmptyState } from "./EmptyState";
-import { TableColumnLabel } from "./TableColumnLabel";
-import { FEE_PERIOD_FROM_LABEL, FEE_PERIOD_UNTIL_LABEL } from "./fee-period-labels";
-import type { FeeViewState, ViewStateProps } from "./workspace-view-state";
+import type { SkuConfigurationItem } from "./api/sku-configuration-types.ts";
+import { SkuConfigurationGroup } from "./SkuConfigurationGroup.tsx";
+import { ListToolbar } from "./ListToolbar.tsx";
+import { AppliedFeeFilters, FeeFilterHeader } from "./FeeListFilters.tsx";
+import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
+import { CLEARED_FEE_FILTERS, feeMarketplaces, filterFeeList } from "./fee-filters.ts";
+import { paginateLocalList } from "./local-list.ts";
+import type { SkuFormIssue } from "./sku-configuration-form.ts";
+import { companyLabel } from "./view-model.ts";
+import { ListPageNavigation } from "./ListPageNavigation.tsx";
+import { revealSection } from "./reveal-section.ts";
+import { showsBottomPager } from "./pagination.ts";
+import { EmptyState } from "./EmptyState.tsx";
+import { TableColumnLabel } from "./TableColumnLabel.tsx";
+import { FEE_PERIOD_FROM_LABEL, FEE_PERIOD_UNTIL_LABEL } from "./fee-period-labels.ts";
+import type { FeeViewState, ViewStateProps } from "./workspace-view-state.ts";
 import "./SkuConfigurationList.css";
 
 export function SkuConfigurationList({
@@ -116,12 +116,6 @@ export function SkuConfigurationList({
           pageCount: loaded ? pagination.pageCount : null,
           canPrevious,
           canNext,
-          onPrevious: () => {
-            change({ pageIndex: pagination.pageIndex - 1 });
-          },
-          onNext: () => {
-            change({ pageIndex: pagination.pageIndex + 1 });
-          },
           onPageChange: (pageIndex) => {
             change({ pageIndex });
           },

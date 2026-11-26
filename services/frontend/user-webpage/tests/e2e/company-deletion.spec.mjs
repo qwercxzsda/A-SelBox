@@ -60,7 +60,7 @@ test("administrator explicitly deletes an unused company and all company pickers
     page.getByRole("status").filter({ hasText: "Company deleted: Unused Company" }),
   ).toBeVisible();
   expect(fixture.companyDeletionRequests).toHaveLength(1);
-  expect(fixture.companyDeletionRequests[0].body).toEqual({ target_company_id: UNUSED });
+  expect(fixture.companyDeletionRequests[0].body).toEqual({ p_company_id: UNUSED });
   await tab(page, "Current fees").click();
   await openEditor(page);
   await expect(
@@ -80,14 +80,14 @@ test("administrator explicitly deletes an unused company and all company pickers
   expect(fixture.companyIds["member-b"]).toBe(OTHER_COMPANY);
 });
 
-test("historical fee versions and every linked-record reason block deletion even with no current SKUs", async ({
+test("historical assignment versions and every linked-record reason block deletion even with no current SKUs", async ({
   page,
 }, testInfo) => {
   const fixture = await start(page, (fixture) => {
     fixture.companyDeletionBlockers[UNUSED] = [
       { code: "payout_reports", count: 5 },
       { code: "payout_refreshes", count: 1 },
-      { code: "terms_versions", count: 7 },
+      { code: "assignment_versions", count: 7 },
       { code: "assigned_skus", count: 3 },
       { code: "members", count: 2 },
     ];
@@ -100,7 +100,7 @@ test("historical fee versions and every linked-record reason block deletion even
   for (const label of [
     "Members",
     "Assigned SKUs",
-    "Fee versions",
+    "Assignment versions",
     "Payout reports",
     "Payout refreshes",
   ])
@@ -113,7 +113,7 @@ test("historical fee versions and every linked-record reason block deletion even
   for (const [index, cells] of [
     ["Members", "2"],
     ["Assigned SKUs", "3"],
-    ["Fee versions (including history)", "7"],
+    ["Assignment versions (including history)", "7"],
     ["Payout reports", "5"],
     ["Payout refreshes", "1"],
   ].entries())
@@ -288,11 +288,11 @@ test.describe("phone deletion", () => {
     page,
   }, testInfo) => {
     await start(page, (fixture) => {
-      fixture.companyDeletionBlockers[UNUSED] = [{ code: "terms_versions", count: 1 }];
+      fixture.companyDeletionBlockers[UNUSED] = [{ code: "assignment_versions", count: 1 }];
     });
     await askToDelete(page);
     await button(confirmation(page), "Delete permanently").tap();
-    await expect(confirmation(page).getByRole("alert")).toContainText("Fee versions");
+    await expect(confirmation(page).getByRole("alert")).toContainText("Assignment versions");
     await button(confirmation(page), "Cancel").scrollIntoViewIfNeeded();
     await expect(button(confirmation(page), "Cancel")).toBeInViewport();
     expect(

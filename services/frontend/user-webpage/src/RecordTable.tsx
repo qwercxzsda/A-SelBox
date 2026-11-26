@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Table } from "@mantine/core";
-import { TableFrame } from "./TableFrame";
+import { TableFrame } from "./TableFrame.tsx";
 
 export interface RecordColumn {
   key: string;
@@ -18,7 +18,7 @@ export function RecordTable({
   emptyState,
   appliedFilters,
   isPlaceholderData,
-  minWidth = 700,
+  minWidth,
   grouped = false,
   className,
 }: {
@@ -30,7 +30,7 @@ export function RecordTable({
   /** Applied-filter chips for the frame's status row. */
   appliedFilters?: ReactNode;
   isPlaceholderData?: boolean;
-  minWidth?: number;
+  minWidth: number;
   grouped?: boolean;
   className?: string;
 }) {

@@ -8,7 +8,11 @@ from psycopg.conninfo import make_conninfo
 from services.db.supabase.tests.concurrency_support import wait_for_block
 from services.db.supabase.tests.integration_support import TransactionDatabase
 from services.db.supabase.tests.local_database import DEFAULT_DATABASE_URL
-from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
+from services.db.supabase.tests.source_fixtures import (
+    SourceModelFixture,
+    new_id,
+    visible,
+)
 from services.sync.src.database.account_access import set_administrator_access
 
 _MUTATE = (
@@ -70,7 +74,7 @@ class AppAccountTests(SourceModelFixture):
             [("unassigned", None)],
         )
         self.assertEqual(self.as_user(user, "select id from public.companies"), [])
-        self.assertEqual(self.as_user(user, "select * from public.live_company_components"), [])
+        self.assertEqual(self.as_user(user, visible("select * from {visible}")), [])
         with self.assertRaises(psycopg.errors.UniqueViolation), self.connection.transaction():
             self.connection.execute("insert into public.app_accounts(user_id) values (%s)", (user,))
         self.connection.execute("delete from auth.users where id=%s", (user,))
@@ -247,7 +251,7 @@ class AppAccountTests(SourceModelFixture):
     def test_anonymous_has_no_application_reads_or_mutations(self) -> None:
         for query in (
             "select * from public.app_accounts",
-            "select * from public.live_company_components",
+            "select public.transaction_page()",
             "select * from public.account_directory()",
             "select * from public.set_company_membership(null,null,'unassigned',null)",
         ):

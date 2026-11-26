@@ -3,13 +3,13 @@ import type { FetchDatasetCountOptions, FetchDatasetPageOptions, PageResult } fr
 import { normalizeDatasetFilters } from "./dataset-filters.ts";
 import { lastPageIndex } from "./pagination.ts";
 import type { Identity } from "./auth-session.ts";
-import { isTransactionDataset } from "./api/transaction-page.ts";
+import { isTransactionDataset } from "./api/config.ts";
 import { resolveTransactionSearch } from "./transaction-search.ts";
 
 export type DatasetQueryIdentity = Pick<Identity, "session" | "account" | "skuOptions">;
 export type DatasetPageOptions = Omit<
   FetchDatasetPageOptions,
-  "accessToken" | "signal" | "includeCount" | "searchValues"
+  "accessToken" | "signal" | "searchValues"
 >;
 export type DatasetCountOptions = Omit<
   FetchDatasetCountOptions,

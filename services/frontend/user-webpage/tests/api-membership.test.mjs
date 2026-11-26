@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createApiClient } from "../src/api/client.ts";
 import { parseAppAccount } from "../src/api/workspace.ts";
-import { visibleDatasets } from "../src/view-model.ts";
+import { workspaceTabGroups } from "../src/workspace-tabs.ts";
 import {
   COMPANY_ID,
   OTHER_COMPANY_ID,
@@ -40,7 +40,6 @@ test("company-filtered account pages and counts share the same company and email
   const options = pageRequest("accounts", {
     search: "member@example.test",
     filters: datasetFilters({ companyIds: [OTHER_COMPANY_ID, COMPANY_ID, COMPANY_ID] }),
-    includeCount: false,
   });
   const result = await client.fetchDatasetPage(options);
   assert.equal(result.rows.length, 1);
@@ -126,7 +125,7 @@ test("unassigned accounts have no company, tabs, or metadata-derived privilege",
     parseAppAccount({ ...account, user_metadata: { role: "administrator" } }, user_id),
     account,
   );
-  assert.deepEqual(visibleDatasets(account), []);
+  assert.deepEqual(workspaceTabGroups(account), []);
   for (const row of [
     { ...account, company_id: COMPANY_ID },
     { ...account, access_role: "member" },
@@ -153,10 +152,10 @@ test("membership mutations send only the target and original membership, never a
       assert.equal(new URL(url).pathname, "/rest/v1/rpc/set_company_membership");
       assert.equal(init.method, "POST");
       assert.deepEqual(JSON.parse(init.body), {
-        target_user_id: user_id,
-        target_company_id: companyId,
-        expected_access_role: original.access_role,
-        expected_company_id: original.company_id,
+        p_user_id: user_id,
+        p_company_id: companyId,
+        p_expected_access_role: original.access_role,
+        p_expected_company_id: original.company_id,
       });
       return responseJson([{ ...updated, created_at: "2026-10-02T00:00:00Z" }]);
     });

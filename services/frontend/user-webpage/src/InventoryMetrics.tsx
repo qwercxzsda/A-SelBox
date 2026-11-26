@@ -1,18 +1,11 @@
 import { Text } from "@mantine/core";
-import type { InventoryRow } from "./api/inventory";
-import { formatRecordDate } from "./date-display";
-import { formatExactDecimal, formatMoney } from "./decimal";
-import type { InventoryMetricDefinition } from "./inventory-metrics";
-import { recommendationLabel, recommendationTone, healthTone } from "./inventory-options";
-import { MutedValue } from "./StackedValue";
-import { StatusBadge, type StatusTone } from "./StatusBadge";
-
-const HEALTH_TONES: Record<ReturnType<typeof healthTone>, StatusTone> = {
-  critical: "danger",
-  attention: "warning",
-  healthy: "success",
-  neutral: "neutral",
-};
+import type { InventoryRow } from "./api/inventory.ts";
+import { formatRecordDate } from "./date-display.ts";
+import { formatExactDecimal, formatMoney } from "./decimal.ts";
+import type { InventoryMetricDefinition } from "./inventory-metrics.ts";
+import { recommendationLabel, recommendationTone, healthTone } from "./inventory-options.ts";
+import { MutedValue } from "./StackedValue.tsx";
+import { StatusBadge } from "./StatusBadge.tsx";
 
 export function InventoryMetrics({
   row,
@@ -30,7 +23,7 @@ export function InventoryMetrics({
         const value =
           key === "sales_amount_90d"
             ? formatMoney(rawValue, row.currency)
-            : key.endsWith("_date") || key.endsWith("_at")
+            : key === "recommended_ship_in_date"
               ? rawValue === null
                 ? "—"
                 : formatRecordDate(rawValue)
@@ -50,7 +43,7 @@ export function InventoryMetrics({
 export function InventoryHealthLabel({ status }: { status: string | null }) {
   if (status === null) return <MutedValue />;
   return (
-    <StatusBadge tone={HEALTH_TONES[healthTone(status)]} className="inventory-health-label">
+    <StatusBadge tone={healthTone(status)} className="inventory-health-label">
       {status}
     </StatusBadge>
   );

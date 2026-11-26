@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchAssignmentHistory } from "./api";
-import type { AssignmentVersion } from "./api/assignment-types";
-import type { Identity } from "./auth-session";
-import { DetailSection } from "./DetailSection";
-import { DetailTable } from "./DetailTable";
-import { ErrorAlert } from "./ErrorAlert";
-import { LoadingStatus } from "./LoadingStatus";
-import { loadErrorDetail } from "./load-error";
-import { companyLabel } from "./view-model";
+import { apiClient } from "./api/client.ts";
+import type { AssignmentVersion } from "./api/assignment-types.ts";
+import type { Identity } from "./auth-session.ts";
+import { DetailSection } from "./DetailSection.tsx";
+import { DetailTable } from "./DetailTable.tsx";
+import { ErrorAlert } from "./ErrorAlert.tsx";
+import { LoadingStatus } from "./LoadingStatus.tsx";
+import { loadErrorDetail } from "./load-error.ts";
+import { companyLabel } from "./view-model.ts";
 
 const ORIGIN_LABELS: Record<AssignmentVersion["origin"], string> = {
   ADMINISTRATOR: "Administrator",
@@ -31,7 +31,7 @@ export function AssignmentHistory({
     // The current version is part of the key so a save shows its new version.
     queryKey: ["assignments", identity.session.user.id, "history", keyId, versionId],
     queryFn: ({ signal }) =>
-      fetchAssignmentHistory(identity.session.access_token, keyId, versionId, signal),
+      apiClient().fetchAssignmentHistory(identity.session.access_token, keyId, versionId, signal),
   });
   return (
     <DetailSection

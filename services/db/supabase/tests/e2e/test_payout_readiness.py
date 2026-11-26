@@ -4,20 +4,20 @@ import csv
 import io
 
 from services.db.supabase.tests.e2e.workflow_support import LocalWorkflowCase
-from services.sync.src.database.company_terms import create_company, publish_sku_terms
+from services.db.supabase.tests.publication_fixtures import create_company, publish_sku_assignment
 
 
 class PayoutReadinessReadTests(LocalWorkflowCase):
     def test_csv_facts_are_caller_scoped_and_exclude_private_error_details(self) -> None:
         company = create_company(self.database, f"Payout readiness {self.seller}")
         other = create_company(self.database, f"Other readiness {self.seller}")
-        publish_sku_terms(
+        publish_sku_assignment(
             self.database,
             sku=self.seller,
             company_id=company,
-            expected_current_version_id=None,
+            expected_version_id=None,
             periods=(),
-            change_reason="Readiness fixture assignment",
+            memo="Readiness fixture assignment",
         )
         with self.database.connection() as connection, connection.transaction():
             connection.execute(
@@ -60,3 +60,28 @@ class PayoutReadinessReadTests(LocalWorkflowCase):
             params={"p_month": "2026-08-01", "p_company_ids": "{" + other + "}"},
         )
         self.assertEqual(denied.status_code, 403)
+
+    def test_assignment_and_payout_jobs_run_every_five_minutes_at_different_minutes(self) -> None:
+        with self.database.connection() as connection:
+            jobs = {
+                name: (schedule, command)
+                for name, schedule, command in connection.execute(
+                    "select jobname,schedule,command from cron.job"
+                ).fetchall()
+            }
+        # The assignment job takes the lock the payout job only tries, so they never start
+        # together: payouts at minutes 0, 5, 10, ..., assignments at 3, 8, 13, .... The payout
+        # command is one CALL, which lets its procedure commit after each company month.
+        self.assertEqual(
+            jobs,
+            {
+                "company-payout-reports": (
+                    "*/5 * * * *",
+                    "call private.run_company_payout_refresh(10)",
+                ),
+                "default-reference-assignments": (
+                    "3-58/5 * * * *",
+                    "select private.default_reference_assignments()",
+                ),
+            },
+        )

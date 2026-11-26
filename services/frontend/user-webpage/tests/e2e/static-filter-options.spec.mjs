@@ -67,9 +67,9 @@ for (const role of ["member", "administrator"]) {
     await closeMenu(selectedType);
     await expect(page.getByText("No matching transactions", { exact: true })).toBeVisible();
     expect(fixture.optionRequests).toHaveLength(preloadRequests);
-    expect(fixture.requests.at(-1).args.p_types).toEqual(["PRODUCT_SALES"]);
-    expect(fixture.requests.at(-1).args.p_marketplaces).toEqual(["Non-Amazon IT"]);
-    expect(fixture.requests.at(-1).args.p_sources).toEqual(["STORAGE"]);
+    expect(fixture.requests.at(-1).args.p_filter.amount_types).toEqual(["PRODUCT_SALES"]);
+    expect(fixture.requests.at(-1).args.p_filter.marketplaces).toEqual(["Non-Amazon IT"]);
+    expect(fixture.requests.at(-1).args.p_filter.sources).toEqual(["STORAGE"]);
 
     if (role === "administrator") {
       await openRawData(page);
@@ -111,7 +111,7 @@ test("member SKU options use complete assignments, deduplicate exact keys, and s
   const reopened = await openColumn(page, "SKU");
   await expect(reopened.getByRole("checkbox", { name: "GROUP-010", exact: true })).toBeChecked();
   expect(fixture.optionRequests).toHaveLength(0);
-  expect(fixture.requests.at(-1).args.p_skus).toEqual(["GROUP-010"]);
+  expect(fixture.requests.at(-1).args.p_filter.skus).toEqual(["GROUP-010"]);
   fixture.assignments = [skuAssignment(1)];
   fixture.revisions.fees = "1";
   await page.clock.fastForward(60_000);

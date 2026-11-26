@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryObserver } from "@tanstack/react-query";
-import { ApiError } from "../src/api/client.ts";
-import { TransactionTotalsLimitError } from "../src/api/transaction-total-results.ts";
+import { ApiError } from "../src/api/transport.ts";
+import { TransactionTotalsLimitError } from "../src/api/rpc-errors.ts";
 import { DATASET_CONFIG } from "../src/api/config.ts";
 import { createQueryClient } from "../src/query-client.ts";
 import { datasetCountQueryOptions, datasetQueryOptions } from "../src/dataset-queries.ts";
@@ -47,7 +47,7 @@ test("cached pages are separated by account access and every server-side query o
         { skus: ["SKU_100"] },
         { marketplaces: ["Amazon.com"] },
         { sources: ["STORAGE"] },
-        { types: ["PRINCIPAL"] },
+        { amountTypes: ["PRINCIPAL"] },
         { feeApplicability: ["applicable"] },
         { feeApplicability: ["not_applicable"] },
       ].map((filters) => ({ filters: { ...normalizeDatasetFilters(), ...filters } })),
@@ -161,7 +161,7 @@ test("rows return without requesting or awaiting an exact count", async () => {
     );
     const count = client.query(countOptions({}, () => pending.promise));
     assert.deepEqual(result, { rows: [{ id: "ready-row" }], totalCount: null });
-    assert.equal(requests[0].includeCount, false);
+    assert.equal(Object.hasOwn(requests[0], "includeCount"), false);
     assert.equal(client.getQueryData(countOptions().queryKey), undefined);
     pending.resolve(75);
     assert.equal(await count, 75);
@@ -263,7 +263,7 @@ test("count caches require the exact account, dataset, search, and normalized fi
         { skus: ["A"] },
         { marketplaces: ["Amazon.com"] },
         { sources: ["FINANCES"] },
-        { types: ["PRINCIPAL"] },
+        { amountTypes: ["PRINCIPAL"] },
         { feeApplicability: ["applicable"] },
         { feeApplicability: ["not_applicable"] },
       ].map((filters) => [IDENTITY, { ...OPTIONS, filters }]),
@@ -344,16 +344,11 @@ for (const result of ["empty", "416"]) {
     const count = countOptions();
     try {
       client.setQueryData(count.queryKey, 50);
-      const page = datasetQueryOptions(
-        IDENTITY,
-        { ...OPTIONS, pageIndex: 1 },
-        async ({ includeCount }) => {
-          requests += 1;
-          assert.equal(includeCount, false);
-          if (result === "416") throw new ApiError("Transactions", 416);
-          return { rows: [], totalCount: null };
-        },
-      );
+      const page = datasetQueryOptions(IDENTITY, { ...OPTIONS, pageIndex: 1 }, async () => {
+        requests += 1;
+        if (result === "416") throw new ApiError("Transactions", 416);
+        return { rows: [], totalCount: null };
+      });
       assert.deepEqual(await client.query(page), { rows: [], totalCount: null });
       assert.equal(requests, 1, "Rows must not wait for a counted recovery request");
       assert.equal(client.getQueryState(count.queryKey).isInvalidated, true);

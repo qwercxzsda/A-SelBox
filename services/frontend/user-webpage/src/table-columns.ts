@@ -28,7 +28,8 @@ export interface ColumnDefinition {
   key: string;
   kind: CellKind;
   label: string;
-  sortable?: string;
+  /** Set by displayColumns: the API accepts this column as the order. */
+  sortable?: boolean;
   secondary?: Pick<ColumnDefinition, "key" | "kind" | "label">;
   /** The last day of a "period" column. */
   endKey?: string;
@@ -59,13 +60,13 @@ function reportFeeColumn(label: string): ColumnDefinition {
 
 export const TABLE_COLUMNS: Record<TableDatasetKey, readonly ColumnDefinition[]> = {
   live: [
-    column("activity_at", "Date (UTC)", "date"),
+    column("posted_at", "Date (UTC)", "date"),
     column("company_id", "Company", "company"),
     column("sku", "SKU"),
     column("marketplace_name", "Marketplace"),
     column("source", "Source", "code"),
     column("outcome", "Outcome", "code"),
-    column("component_type", "Type", "code"),
+    column("amount_type", "Type", "code"),
     {
       ...column("source_amount", "Reported amount", "money"),
       secondary: column("quantity", "Quantity", "number"),
@@ -77,17 +78,17 @@ export const TABLE_COLUMNS: Record<TableDatasetKey, readonly ColumnDefinition[]>
     column("company_amount", "Company amount", "money"),
   ],
   finances: [
-    { ...column("activity_at", "Date (UTC)", "date"), note: earlierVersionNote },
-    column("activity_eligible", "Activity eligibility", "code"),
+    { ...column("posted_at", "Date (UTC)", "date"), note: earlierVersionNote },
+    column("is_activity", "Activity", "code"),
     column("sku", "SKU"),
     column("marketplace_name", "Marketplace"),
     column("route", "Route", "code"),
-    column("component_type", "Type", "code"),
+    column("amount_type", "Type", "code"),
     column("amount", "Reported amount", "exact-money"),
     column("quantity", "Quantity", "number"),
   ],
   payouts: [
-    column("start_date", "Month", "month"),
+    column("month", "Month", "month"),
     column("company_id", "Company", "company"),
     column("marketplace_name", "Marketplace"),
     column("created_at", "Updated (UTC)", "date"),
@@ -156,8 +157,5 @@ export function displayColumns(
   const sortColumns: readonly string[] = DATASET_CONFIG[dataset].sortColumns;
   return TABLE_COLUMNS[dataset]
     .filter((column) => isAdministrator || column.kind !== "company")
-    .map((column) => ({
-      ...column,
-      sortable: sortColumns.includes(column.key) ? column.key : undefined,
-    }));
+    .map((column) => ({ ...column, sortable: sortColumns.includes(column.key) }));
 }

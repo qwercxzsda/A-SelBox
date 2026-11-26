@@ -1,6 +1,6 @@
 import type { RegisteredRouter } from "@tanstack/react-router";
-import type { AppAccount } from "./api/types";
-import type { createWorkspaceStore } from "./workspace-storage";
+import type { AppAccount } from "./api/types.ts";
+import type { createWorkspaceStore } from "./workspace-storage.ts";
 import { locationPreference, workspaceLocation } from "./workspace-location.ts";
 
 export interface WorkspaceWriteOptions {

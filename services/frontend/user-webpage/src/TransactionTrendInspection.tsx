@@ -1,17 +1,13 @@
 import { Text, UnstyledButton } from "@mantine/core";
 import { useId, useRef } from "react";
-import { FINANCIAL_AMOUNTS } from "./financial-amounts";
-import { TransactionTrendNavigation } from "./TransactionTrendNavigation";
-import { TableScrollControls } from "./TableScrollControls";
-import { TRANSACTION_TYPE_GROUPS, type TypeGroupId } from "./transaction-type-families";
-import { transactionTrendDateLabel, type TransactionTrendPoint } from "./transaction-trend-chart";
-import { formatAmount } from "./decimal";
-import {
-  trendAmountText,
-  trendAmountTitle,
-  type TrendAmountField,
-} from "./transaction-trend-labels";
-import type { DateRange } from "./summary-periods";
+import { FINANCIAL_AMOUNTS, type FinancialAmountField } from "./financial-amounts.ts";
+import { TransactionTrendNavigation } from "./TransactionTrendNavigation.tsx";
+import { TableScrollControls } from "./TableScrollControls.tsx";
+import type { TypeGroupId } from "./transaction-type-families.ts";
+import type { TransactionTrendPoint } from "./transaction-trend-chart.ts";
+import { formatAmount } from "./decimal.ts";
+import { isKnownSubtotal, trendAmountText, trendAmountTitle } from "./transaction-trend-labels.ts";
+import { summaryDateLabel, type DateRange } from "./summary-periods.ts";
 
 function AmountValue({
   value,
@@ -19,13 +15,13 @@ function AmountValue({
   missingFeeCount,
 }: {
   value: string | null;
-  field: TrendAmountField;
+  field: FinancialAmountField;
   missingFeeCount: number;
 }) {
   return (
     <>
       {value === null ? "Unknown" : formatAmount(value)}
-      {value !== null && field !== "reportedAmount" && missingFeeCount > 0 ? (
+      {value !== null && isKnownSubtotal(field, missingFeeCount) ? (
         <span className="transaction-trend-known-amount">Known subtotal</span>
       ) : null}
     </>
@@ -53,10 +49,9 @@ export function TransactionTrendInspection({
 }) {
   const tableTarget = useRef<HTMLDivElement>(null);
   const tableId = useId();
-  const fullDate = transactionTrendDateLabel(inspected);
+  const fullDate = summaryDateLabel(inspected);
   const range = { from: inspected.from, to: inspected.to };
   const groups = inspected.groups.filter((group) => group.rowCount > 0);
-  const groupLabels = new Map(TRANSACTION_TYPE_GROUPS.map((group) => [group.id, group.label]));
   return (
     <section
       className="transaction-trend-inspection"
@@ -143,7 +138,7 @@ export function TransactionTrendInspection({
                         style={{ backgroundColor: colors.get(group.id) }}
                         aria-hidden="true"
                       />
-                      {groupLabels.get(group.id)}
+                      {group.label}
                     </th>
                     {FINANCIAL_AMOUNTS.map(([field, label]) => (
                       <td
@@ -160,7 +155,7 @@ export function TransactionTrendInspection({
                           <UnstyledButton
                             className="ui-text-action transaction-trend-group-action"
                             aria-haspopup="dialog"
-                            aria-label={`${groupLabels.get(group.id) ?? group.id}: Open transaction totals for ${fullDate} in ${scope}, ${label}: ${trendAmountText(group[field], currency, field, group.missingFeeCount)}`}
+                            aria-label={`${group.label}: Open transaction totals for ${fullDate} in ${scope}, ${label}: ${trendAmountText(group[field], currency, field, group.missingFeeCount)}`}
                             onClick={() => {
                               onSelect(range, group.id);
                             }}

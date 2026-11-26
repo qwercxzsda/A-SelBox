@@ -21,9 +21,9 @@ export interface SkuConfigurationIssue {
 
 export interface SkuConfigurationItem {
   sku: string;
-  sku_id: string | null;
+  key_id: string | null;
   company_id: string | null;
-  terms_version_id: string | null;
+  assignment_version_id: string | null;
   periods: SkuConfigurationPeriod[];
   requirements: SkuConfigurationRequirement[];
   issues: SkuConfigurationIssue[];
@@ -36,17 +36,17 @@ export interface SkuConfiguration {
 export interface SkuConfigurationChange {
   sku: string;
   company_id: string | null;
-  expected_current_version_id: string | null;
+  expected_version_id: string | null;
   periods: SkuConfigurationPeriod[];
 }
 
 export interface PublishSkuConfigurationOptions {
   accessToken: string;
   changes: SkuConfigurationChange[];
-  changeReason?: string;
+  memo?: string;
 }
 
 export interface PublishSkuConfigurationResult {
-  published: { sku: string; terms_version_id: string }[];
+  published: { sku: string; assignment_version_id: string }[];
   changed_count: number;
 }

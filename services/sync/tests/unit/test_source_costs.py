@@ -1,5 +1,6 @@
 """Precision and coverage rules that affect company payouts."""
 
+import json
 import unittest
 from datetime import date
 from decimal import Decimal
@@ -8,7 +9,6 @@ from typing import cast
 from services.sync.src.reference.invoices import invoice_rows
 from services.sync.src.reference.periods import shift_months
 from services.sync.src.reference.taxes import finance_rate, report_tax, validate_finance_tax
-from services.sync.tests.support.currencies import CURRENCY_DECIMALS
 
 
 class SourceCostTests(unittest.TestCase):
@@ -48,42 +48,39 @@ class SourceCostTests(unittest.TestCase):
                 ]
             },
         }
-        invoice = invoice_rows(answer, "I", "123", CURRENCY_DECIMALS)
+        invoice = invoice_rows(answer, "I", "123")
         self.assertEqual(invoice["tax_rate_percent"], 10)
         self.assertEqual(invoice["tax_country"], "SOUTH KOREA")
         rows = cast(list[dict[str, object]], invoice["rows"])
         self.assertEqual([r["tax_amount"] for r in rows], [Decimal("0.014"), Decimal("-0.003")])
         self.assertEqual([r["campaign_id"] for r in rows], ["1", "1"])
+        unlisted_currency = json.loads(json.dumps(answer).replace("SGD", "KRW"))
         with self.assertRaisesRegex(ValueError, "registry"):
-            invoice_rows(answer, "I", "123", {"JPY": 0})
+            invoice_rows(unlisted_currency, "I", "123")
         # Only observed statuses enter; the workspace has a label for each of them.
         summary = cast(dict[str, object], answer["invoiceSummary"])
         for status in ("ISSUED", "PAID_IN_PART", "WRITTEN_OFF", ""):
             unpaid = {**answer, "invoiceSummary": {**summary, "status": status}}
             with self.assertRaises(ValueError):
-                invoice_rows(unpaid, "I", "123", CURRENCY_DECIMALS)
+                invoice_rows(unpaid, "I", "123")
 
     def test_singapore_removal_includes_tax_and_aged_storage_excludes_tax(self) -> None:
         self.assertEqual(
-            report_tax(
-                "SINGAPORE", "REMOVAL_ORDER", None, "SGD", Decimal("11.45"), CURRENCY_DECIMALS
-            ),
+            report_tax("SINGAPORE", "REMOVAL_ORDER", None, "SGD", Decimal("11.45")),
             (Decimal("10.50"), Decimal("0.95")),
         )
         self.assertEqual(
-            report_tax("SINGAPORE", "AGED_STORAGE", "SG", "SGD", Decimal("5.5"), CURRENCY_DECIMALS),
+            report_tax("SINGAPORE", "AGED_STORAGE", "SG", "SGD", Decimal("5.5")),
             (Decimal("5.50"), Decimal("0.50")),
         )
         with self.assertRaisesRegex(ValueError, "currency pair"):
-            report_tax("SINGAPORE", "AGED_STORAGE", "SG", "USD", Decimal("1"), CURRENCY_DECIMALS)
+            report_tax("SINGAPORE", "AGED_STORAGE", "SG", "USD", Decimal("1"))
         with self.assertRaisesRegex(ValueError, "No observed tax"):
-            report_tax("EU", "AGED_STORAGE", "FR", "EUR", Decimal("1"), CURRENCY_DECIMALS)
-        self.assertEqual(
-            report_tax("EU", "AGED_STORAGE", "ES", "EUR", Decimal(0), CURRENCY_DECIMALS), (0, 0)
-        )
+            report_tax("EU", "AGED_STORAGE", "FR", "EUR", Decimal("1"))
+        self.assertEqual(report_tax("EU", "AGED_STORAGE", "ES", "EUR", Decimal(0)), (0, 0))
 
     def test_storage_tax_allows_two_minor_units_on_the_rounded_expectation(self) -> None:
-        for market, fee, base, tax, unit in (
+        for marketplace_name, fee, base, tax, unit in (
             ("Amazon.com.au", "STORAGE_FEES", "-6.35", "-0.65", "0.01"),
             ("Amazon.co.jp", "AGED_STORAGE_FEES", "-108", "-12", "1"),
             ("Amazon.com.au", "STORAGE_FEES", "6.35", "0.65", "0.01"),
@@ -94,11 +91,13 @@ class SourceCostTests(unittest.TestCase):
             ("Amazon.sg", "STORAGE_FEES", "5", "0.47", "0.01"),
             ("Amazon.co.jp", "STORAGE_FEES", "-10000", "-1015", "1"),
         ):
-            with self.subTest(market=market, fee=fee, base=base):
-                validate_finance_tax(market, fee, Decimal(base), Decimal(tax), Decimal(unit))
+            with self.subTest(marketplace_name=marketplace_name, fee=fee, base=base):
+                validate_finance_tax(
+                    marketplace_name, fee, Decimal(base), Decimal(tax), Decimal(unit)
+                )
 
     def test_storage_rounding_still_rejects_inconsistent_tax(self) -> None:
-        for market, fee, base, tax, unit in (
+        for marketplace_name, fee, base, tax, unit in (
             ("Amazon.com.au", "STORAGE_FEES", "-6.35", "-0.67", "0.01"),
             ("Amazon.co.jp", "AGED_STORAGE_FEES", "-108", "-14", "1"),
             ("Amazon.sg", "AGED_STORAGE_FEES", "-5", "-0.48", "0.01"),
@@ -109,10 +108,12 @@ class SourceCostTests(unittest.TestCase):
             ("Amazon.com.au", "DISPOSAL_FEES", "-6.35", "-0.65", "0.01"),
         ):
             with (
-                self.subTest(market=market, fee=fee, base=base, tax=tax),
+                self.subTest(marketplace_name=marketplace_name, fee=fee, base=base, tax=tax),
                 self.assertRaises(ValueError),
             ):
-                validate_finance_tax(market, fee, Decimal(base), Decimal(tax), Decimal(unit))
+                validate_finance_tax(
+                    marketplace_name, fee, Decimal(base), Decimal(tax), Decimal(unit)
+                )
 
     def test_observed_french_inbound_transport_charges_have_zero_tax(self) -> None:
         self.assertEqual(finance_rate("Amazon.fr", "INBOUND_TRANSPORTATION_FEES"), Decimal("0"))

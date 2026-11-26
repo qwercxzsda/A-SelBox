@@ -3,7 +3,7 @@ export type AssignmentKind = (typeof ASSIGNMENT_KINDS)[number];
 export const ASSIGNMENT_WARNINGS = ["NO_ASSIGNMENT", "PRODUCTS_DISAGREE"] as const;
 export type AssignmentWarning = (typeof ASSIGNMENT_WARNINGS)[number];
 export const ASSIGNMENT_ORIGINS = ["ADMINISTRATOR", "AUTOMATIC"] as const;
-export type AssignmentOrigin = (typeof ASSIGNMENT_ORIGINS)[number];
+type AssignmentOrigin = (typeof ASSIGNMENT_ORIGINS)[number];
 
 export interface AssignmentProduct {
   sku: string | null;
@@ -15,7 +15,7 @@ export interface Assignment {
   kind: AssignmentKind;
   sellerNamespace: string;
   amazonScope: string;
-  nativeKey: string;
+  nativeId: string;
   /** Amazon's own record for campaigns and promotions, the Finances charges for shipments. */
   marketplaceNames: string[];
   companyId: string | null;
@@ -43,7 +43,7 @@ export interface AssignmentVersion {
 
 /** Amazon IDs are unique only within their source, seller account, and region. */
 export function assignmentKey(
-  row: Pick<Assignment, "kind" | "sellerNamespace" | "amazonScope" | "nativeKey">,
+  row: Pick<Assignment, "kind" | "sellerNamespace" | "amazonScope" | "nativeId">,
 ): string {
-  return JSON.stringify([row.kind, row.sellerNamespace, row.amazonScope, row.nativeKey]);
+  return JSON.stringify([row.kind, row.sellerNamespace, row.amazonScope, row.nativeId]);
 }

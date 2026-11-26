@@ -79,8 +79,7 @@ class PayoutReadinessTests(SourceModelFixture):
             "select count(*),sum(company_amount) from public.company_payout_reports"
         ).fetchone()
         self.connection.execute(
-            "update private.payout_report_refresh_state "
-            "set requested_revision=requested_revision+1 "
+            "update private.payout_report_refresh_state set pending=true "
             "where company_id=%s and month='2026-06-01'",
             (inputs.company,),
         )
@@ -117,9 +116,7 @@ class PayoutReadinessTests(SourceModelFixture):
         )
         self.assertEqual(self.facts(administrator, company)[0][3:6], (True, 2, "SETUP_REQUIRED"))
         self.connection.execute(
-            "select private.request_payout_report_refresh("
-            "array[date '2026-06-01'],array[%s::uuid])",
-            (company,),
+            "select private.request_payout_report_refresh(array[date '2026-06-01'])"
         )
         self.assertEqual(self.facts(administrator, company)[0][3:6], (True, 0, "SETUP_REQUIRED"))
 

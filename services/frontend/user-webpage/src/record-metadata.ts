@@ -5,11 +5,6 @@ import { humanizeCode, SELBOX_GROUP_LABELS } from "./categories.ts";
 import { formatRecordDate, parseRecordTimestamp } from "./date-display.ts";
 import { formatExactMoney, formatMoney } from "./decimal.ts";
 
-export interface RecordMetadataOptions {
-  /** Raw data shows every digit of an amount; other lists round to cents. */
-  exactAmounts?: boolean;
-}
-
 function isTimestamp(key: string, value: string | null): value is string {
   return key.endsWith("_at") && value !== null && parseRecordTimestamp(value) !== null;
 }
@@ -27,7 +22,7 @@ function metadataValue(
   key: string,
   value: string | null,
   currency: string | null,
-  { exactAmounts = false }: RecordMetadataOptions,
+  exactAmounts: boolean,
 ): string | null {
   if (value === null) return null;
   if (key === "selbox_group")
@@ -35,18 +30,21 @@ function metadataValue(
   if (key === "fee_base")
     return exactAmounts ? formatExactMoney(value, currency) : formatMoney(value, currency);
   if (isTimestamp(key, value)) return formatRecordDate(value, { includeTimeZone: false });
-  if (key.startsWith("is_") || key === "email_confirmed" || key === "activity_eligible") {
+  if (key.startsWith("is_") || key === "email_confirmed") {
     if (value === "true" || value === "t") return "Yes";
     if (value === "false" || value === "f") return "No";
   }
   return value;
 }
 
-/** Keep exact identifiers and source codes; timestamp labels carry "(UTC)" instead of their values. */
+/**
+ * Keep exact identifiers and source codes; timestamp labels carry "(UTC)" instead of their values.
+ * With `exactAmounts` (Finances) an amount shows every digit; otherwise it rounds to cents.
+ */
 export function recordMetadata(
   row: CanonicalRow,
   keys = Object.keys(row),
-  options: RecordMetadataOptions = {},
+  exactAmounts = false,
 ): CanonicalRow[] {
   const currency = row.currency ?? null;
   return keys.map((key) => {
@@ -54,7 +52,7 @@ export function recordMetadata(
     const label = metadataLabel(key);
     return {
       field: isTimestamp(key, value) ? `${label} (UTC)` : label,
-      value: metadataValue(key, value, currency, options),
+      value: metadataValue(key, value, currency, exactAmounts),
     };
   });
 }
