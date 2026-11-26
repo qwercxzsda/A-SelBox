@@ -47,7 +47,6 @@
 /* The administrator's checkbox column: as narrow as the box, and the whole cell toggles it. */
 .fee-configurations-table :is(th, td)[data-column="check"] {
   width: 1%;
-  padding-inline-end: 0;
 }
 
 .fee-check-cell {

@@ -43,6 +43,7 @@ export function SkuCheckCell({
     <Table.Td
       rowSpan={rowSpan}
       className="fee-check-cell"
+      data-kind="text"
       data-column="check"
       onClick={(event) => {
         event.stopPropagation();
