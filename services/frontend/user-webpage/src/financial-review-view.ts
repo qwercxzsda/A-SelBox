@@ -9,14 +9,13 @@ import type { ReviewMonth } from "./financial-review-model.ts";
 
 /** Amazon Finances reaches back two years; the earliest retrievable activity is from 2024. */
 export const FIRST_REVIEW_YEAR = 2024;
-const DEFAULT_REVIEW_MARKETPLACE = "Amazon.com";
 
 export interface FinancialReviewView {
-  /** The worklist of every marketplace, or the page of `marketplace`. */
-  allMarketplaces: boolean;
-  /** The marketplace's page, or on All marketplaces the marketplace of the open month. */
-  marketplace: string;
   year: number;
+  /** The marketplace whose panel or month is open, or null with nothing open. */
+  marketplace: string | null;
+  /** Whether the marketplace's panel is open; a month opened from a count opens without it. */
+  panel: boolean;
   /** The open month drawer (YYYY-MM within `year`), or "". */
   month: string;
   /** The drawer's selected difference reason and SelBox group. */
@@ -27,6 +26,13 @@ export interface FinancialReviewView {
 export type ReviewSelection = Pick<FinancialReviewView, "month" | "reason" | "selboxGroup">;
 
 export const CLOSED_REVIEW_MONTH: ReviewSelection = { month: "", reason: null, selboxGroup: null };
+
+/** Nothing open: the marketplaces list alone. */
+export const CLOSED_REVIEW: Omit<FinancialReviewView, "year"> = {
+  marketplace: null,
+  panel: false,
+  ...CLOSED_REVIEW_MONTH,
+};
 
 /**
  * The selection a month can show: it keeps the reason and group only where the month has them.
@@ -99,22 +105,25 @@ function decodeYear(value: unknown, now: Date): number {
 }
 
 /**
- * Saved and linked values outside the constant options fall back to the defaults: All
- * marketplaces in the current year.
+ * Saved and linked values outside the constant options fall back to the defaults: the current
+ * year with nothing open. A month needs its marketplace, and the panel needs a marketplace.
  */
 export function decodeFinancialReviewView(value: unknown, now = new Date()): FinancialReviewView {
   const data = isJsonObject(value) ? value : {};
   const year = decodeYear(data.year, now);
+  if (!isMarketplace(data.marketplace)) return { year, ...CLOSED_REVIEW };
   const month =
     typeof data.month === "string" &&
     /^\d{4}-(0[1-9]|1[0-2])$/.test(data.month) &&
     data.month.startsWith(`${String(year)}-`)
       ? data.month
       : "";
+  const panel = data.panel === true;
+  if (!panel && !month) return { year, ...CLOSED_REVIEW };
   return {
-    allMarketplaces: data.allMarketplaces !== false,
-    marketplace: isMarketplace(data.marketplace) ? data.marketplace : DEFAULT_REVIEW_MARKETPLACE,
     year,
+    marketplace: data.marketplace,
+    panel,
     month,
     reason: month ? asReviewReason(data.reason) : null,
     selboxGroup: month ? asSelboxGroup(data.selboxGroup) : null,

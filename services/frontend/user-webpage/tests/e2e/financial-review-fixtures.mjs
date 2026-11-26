@@ -96,10 +96,22 @@ const REVIEW_OUTCOMES = [
 
 export const reviewDrawer = (page, month) => page.getByRole("dialog", { name: month, exact: true });
 export const monthsTable = (page) => page.getByRole("table", { name: "Months", exact: true });
+export const marketplacesTable = (page) =>
+  page.getByRole("table", { name: "Marketplaces", exact: true });
+/** A marketplace's row in the Marketplaces table, by its exact name. */
+export const marketplaceRow = (page, marketplace) =>
+  marketplacesTable(page)
+    .getByRole("row")
+    .filter({
+      has: page.getByRole("rowheader", { name: marketplace, exact: true }),
+    });
+/** The panel of a marketplace's year, titled with the marketplace. */
+export const marketplacePanel = (page, marketplace = "Amazon.com") =>
+  page.getByRole("dialog", { name: marketplace, exact: true });
 
 /**
- * Sign in as an administrator and open Financial review for one year, on one marketplace's page
- * or, with `marketplace: null`, on All marketplaces.
+ * Sign in as an administrator and open Financial review for one year, then the panel of one
+ * marketplace's year from its row, or with `marketplace: null` the list alone.
  */
 export async function openFinancialReview(
   page,
@@ -113,7 +125,10 @@ export async function openFinancialReview(
   await signIn(page);
   await page.getByRole("tab", { name: "Financial review", exact: true }).click();
   await page.getByLabel("Year", { exact: true }).selectOption(year);
-  if (marketplace) await page.getByLabel("Marketplace", { exact: true }).selectOption(marketplace);
   await expect(page.getByText("Updating…", { exact: true })).toHaveCount(0);
+  if (marketplace) {
+    await marketplaceRow(page, marketplace).click();
+    await expect(marketplacePanel(page, marketplace)).toBeVisible();
+  }
   return fixture;
 }

@@ -42,24 +42,19 @@ function ChartHelp() {
 }
 
 /**
- * The year's differences by month. Loading, failed and empty years keep the plot frame, the
- * key line and the legend's reserved rows, so the card height does not change with the scope.
+ * The year's differences by month. A year without differences keeps the plot frame, the key line
+ * and the legend's reserved rows, so the card height does not change.
  */
 export function FinancialReviewChart({
   review,
-  isPlaceholderData,
-  isBusy,
   onSelect,
 }: {
-  /** Null while the first result loads or after a failed check. */
-  review: ReviewYear | null;
-  isPlaceholderData: boolean;
-  isBusy: boolean;
+  review: ReviewYear;
   onSelect: (month: string, reason: ReviewReason | null) => void;
 }) {
   const titleId = useId();
   const [inspected, setInspected] = useState<string | null>(null);
-  const chart = review ? projectDifferenceChart(review, reviewMonthCount(review.year)) : null;
+  const chart = projectDifferenceChart(review, reviewMonthCount(review.year));
   const months = chart?.points.filter((point) => point !== null) ?? [];
   // The roving keyboard target; it is shaded only while hovered or focused.
   const inspectedMonth =
@@ -71,8 +66,6 @@ export function FinancialReviewChart({
       p="md"
       className="financial-review-chart"
       aria-labelledby={titleId}
-      aria-busy={isBusy}
-      data-placeholder={isPlaceholderData || undefined}
     >
       <Group justify="space-between" gap="sm">
         <Group gap={6} wrap="nowrap">
@@ -97,25 +90,23 @@ export function FinancialReviewChart({
           </span>
         </Group>
       </Group>
-      <div className="financial-review-chart-body" inert={isPlaceholderData}>
-        {chart && review ? (
+      <div className="financial-review-chart-body">
+        {chart ? (
           <FinancialReviewChartPlot
             chart={chart}
             currency={review.currency}
             inspectedMonth={inspectedMonth}
             onInspect={setInspected}
-            onSelect={(month, reason) => {
-              if (!isPlaceholderData) onSelect(month, reason);
-            }}
+            onSelect={onSelect}
           />
         ) : (
           <div className="amount-trend-plot financial-review-chart-empty">
-            {review ? <EmptyState title={`No differences in ${String(review.year)}`} /> : null}
+            <EmptyState title="No differences" />
           </div>
         )}
         <FinancialReviewChartLegend
-          reasons={chart && review ? review.reasons : []}
-          currency={review?.currency ?? ""}
+          reasons={chart ? review.reasons : []}
+          currency={review.currency}
         />
       </div>
     </Paper>

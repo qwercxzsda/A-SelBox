@@ -1,7 +1,6 @@
 import { Table } from "@mantine/core";
 import { MonthValue } from "./column-kinds.tsx";
 import { formatExactAmount } from "./decimal.ts";
-import { EmptyState } from "./EmptyState.tsx";
 import type { ReviewTotalKey, ReviewYear } from "./financial-review-model.ts";
 import { inspectableRowProps } from "./inspectable-row.ts";
 import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
@@ -24,27 +23,15 @@ const COLUMNS: RecordColumn[] = [
 export function FinancialReviewMonthTable({
   review,
   selectedMonth,
-  isPlaceholderData,
   onSelectMonth,
 }: {
-  review: ReviewYear | null;
+  review: ReviewYear;
   selectedMonth: string;
-  isPlaceholderData: boolean;
   onSelectMonth: (month: string) => void;
 }) {
   return (
-    <RecordTable
-      label="Months"
-      columns={COLUMNS}
-      className="financial-review-months"
-      isPlaceholderData={isPlaceholderData}
-      emptyState={
-        review && !review.months.length ? (
-          <EmptyState title={`No activity in ${String(review.year)}`} />
-        ) : undefined
-      }
-    >
-      {review?.months.map(({ month, totals, runningDifference }) => (
+    <RecordTable label="Months" columns={COLUMNS} className="financial-review-months">
+      {review.months.map(({ month, totals, runningDifference }) => (
         <Table.Tr
           key={month}
           {...inspectableRowProps(selectedMonth === month, () => {

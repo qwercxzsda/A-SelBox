@@ -13,32 +13,22 @@ export function FinancialReviewTotals({
   label,
   totals,
   currency,
-  isPlaceholderData = false,
-  isBusy = false,
 }: {
   label: string;
-  /** Null while the first result loads or after a failed check. */
-  totals: ReviewTotals | null;
+  totals: ReviewTotals;
   currency: string;
-  isPlaceholderData?: boolean;
-  isBusy?: boolean;
 }) {
   return (
-    <dl
-      className="financial-review-totals"
-      aria-label={label}
-      aria-busy={isBusy}
-      data-placeholder={isPlaceholderData || undefined}
-    >
+    <dl className="financial-review-totals" aria-label={label}>
       {TOTALS.map(([key, title]) => (
         <div key={key} className="ui-tile financial-review-total" data-measure={key}>
           <dt>{title}</dt>
           <dd>
             <span className="ui-tile-value financial-review-total-value">
-              {totals ? formatExactMoney(totals[key].amount, currency) : "—"}
+              {formatExactMoney(totals[key].amount, currency)}
             </span>
             <span className="ui-tile-note financial-review-total-tax">
-              Tax: {totals ? formatExactAmount(totals[key].tax, currency) : "—"}
+              Tax: {formatExactAmount(totals[key].tax, currency)}
             </span>
           </dd>
         </div>

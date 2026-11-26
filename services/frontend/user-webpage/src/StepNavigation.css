@@ -1,0 +1,14 @@
+/* Narrow drawer headers keep the title readable: the steps show their arrows only. */
+@media (max-width: 600px) {
+  .step-button {
+    padding-inline: 8px;
+  }
+
+  .step-button .mantine-Button-section {
+    margin: 0;
+  }
+
+  .step-label {
+    display: none;
+  }
+}

@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { recordKey, recordsPageQuery } from "./financial-review-records.ts";
 import { useEffect } from "react";
-import { Drawer } from "@mantine/core";
 import { asReviewReason, asSelboxGroup } from "./api/financial-review.ts";
 import { decodeFinancialSourceSelection, reviewAmounts } from "./api/financial-source.ts";
 import { isJsonObject } from "./api/validation.ts";
@@ -100,7 +99,10 @@ function useOpenedRecord(lists: ReviewLists) {
   return [listOpen ? record : null, setRecord] as const;
 }
 
-/** One month of the review: totals, differences, SelBox types and payout readiness. */
+/**
+ * One month of the review: totals, differences, SelBox types and payout readiness, then an opened
+ * record's source. Both drawers go in the review's Drawer.Stack.
+ */
 export function FinancialReviewMonthDetail({
   identity,
   marketplace,
@@ -164,7 +166,7 @@ export function FinancialReviewMonthDetail({
     );
   }
   return (
-    <Drawer.Stack>
+    <>
       <DetailDrawer
         stackId="financial-review-month"
         opened={month !== null}
@@ -251,6 +253,6 @@ export function FinancialReviewMonthDetail({
         }}
         onExitTransitionEnd={recordFocus.restoreFocus}
       />
-    </Drawer.Stack>
+    </>
   );
 }

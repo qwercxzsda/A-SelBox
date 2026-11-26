@@ -11,6 +11,8 @@ import {
 } from "./raw-data-fixtures.mjs";
 import { sourceDetail, sourceRoutes } from "./financial-source-fixtures.mjs";
 import {
+  marketplacePanel,
+  marketplaceRow,
   monthsTable,
   openFinancialReview,
   reviewDrawer,
@@ -19,7 +21,7 @@ import {
   reviewRowId,
 } from "./financial-review-fixtures.mjs";
 
-const totals = (page) => page.getByLabel("2025 totals", { exact: true });
+const totals = (page) => marketplacePanel(page).getByLabel("Totals", { exact: true });
 const chart = (page) => page.getByRole("region", { name: "Differences by month", exact: true });
 const latestRequest = (fixture, endpoint) =>
   fixture.reviewRequests.filter((request) => request.endpoint.endsWith(endpoint)).at(-1)?.params;
@@ -42,36 +44,34 @@ function differenceOutcomes(month, reason, count, first) {
   );
 }
 
-test("a marketplace page is one marketplace and one year, kept in the URL", async ({ page }) => {
+test("a marketplace's panel is its year, kept in the URL", async ({ page }) => {
   const fixture = await openFinancialReview(page);
-  await page.getByRole("button", { name: "Financial review help", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Financial review help" })).toContainText(
-    "a company amount, a SelBox type or a difference",
-  );
+  const panel = marketplacePanel(page);
+  await expect(panel.locator(".detail-drawer-context")).toHaveText("USD · 2025");
+  await expect(page).toHaveURL(/marketplace=Amazon\.com&year=2025$/);
+  expect(Object.fromEntries(latestRequest(fixture, "financial_review_months"))).toMatchObject({
+    p_year: "2025",
+  });
+  // The panel's labels leave the marketplace and the year to its heading.
+  await expect(panel.getByRole("navigation")).toHaveAccessibleName("Marketplaces");
+  await expect(panel.getByRole("button", { name: "Close Amazon.com", exact: true })).toBeVisible();
+  // The year's one read holds every marketplace: the panel reads nothing more.
+  expect(
+    fixture.reviewRequests.filter(({ endpoint }) => !endpoint.endsWith("financial_review_months")),
+  ).toHaveLength(0);
+  await page.reload();
+  await expect(panel).toBeVisible();
   await page.keyboard.press("Escape");
-  const marketplace = page.getByLabel("Marketplace", { exact: true });
-  await expect(marketplace).toHaveValue("Amazon.com");
+  await expect(panel).toBeHidden();
+  await expect(marketplaceRow(page, "Amazon.com")).toBeFocused();
   const latest = new Date().getUTCFullYear();
   await expect(page.getByLabel("Year", { exact: true }).locator("option")).toHaveText(
     Array.from({ length: latest - 2023 }, (_, index) => String(latest - index)),
   );
-  await expect(page.getByRole("tab", { name: "Differences", exact: true })).toHaveCount(0);
-  await expect(page.getByLabel("Currency", { exact: true })).toHaveCount(0);
-  await expect(page).toHaveURL(/marketplace=Amazon\.com&year=2025/);
-  expect(Object.fromEntries(latestRequest(fixture, "financial_review_months"))).toMatchObject({
-    p_year: "2025",
-  });
-
-  // The year's one read holds every marketplace: another marketplace reads nothing more.
-  const reads = fixture.reviewRequests.length;
-  await marketplace.selectOption("Amazon.de");
-  await expect(page.getByText("No activity in 2025", { exact: true })).toBeVisible();
-  await expect(chart(page).getByText("No differences in 2025", { exact: true })).toBeVisible();
-  await expect(totals(page).getByText("0.00 EUR", { exact: true }).first()).toBeVisible();
-  expect(fixture.reviewRequests).toHaveLength(reads);
-  await page.reload();
-  await expect(page.getByLabel("Marketplace", { exact: true })).toHaveValue("Amazon.de");
-  await expect(page.getByLabel("Year", { exact: true })).toHaveValue("2025");
+  await page.getByRole("button", { name: "Financial review help", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Financial review help" })).toContainText(
+    "a company amount, a SelBox type or a difference",
+  );
 });
 
 test("the year's totals and months include tax, with the running difference", async ({ page }) => {
@@ -127,6 +127,7 @@ test("a month that does not add up, or another currency, fails loudly without to
   page,
 }) => {
   const fixture = await openFinancialReview(page, {
+    marketplace: null,
     configure(state) {
       state.reviewMonths[1] = reviewMeasure("2025-01", "COMPANY", "-90.0001", "-9", null, 10);
     },
@@ -134,12 +135,13 @@ test("a month that does not add up, or another currency, fails loudly without to
   const alert = page.getByRole("alert").filter({ hasText: "January 2025 does not add up" });
   await expect(alert).toContainText("Could not load financial review");
   await expect(alert).toContainText("Finances base -99.0002 USD");
-  await expect(totals(page).locator(".financial-review-total-value").first()).toHaveText("—");
-  await expect(monthsTable(page).locator("tbody tr")).toHaveCount(0);
-  await expect(chart(page).locator(".amount-trend-period")).toHaveCount(0);
-  // A failed check is not loading: neither region stays busy.
-  await expect(chart(page)).toHaveAttribute("aria-busy", "false");
-  await expect(totals(page)).toHaveAttribute("aria-busy", "false");
+  await expect(page.getByRole("table", { name: "Marketplaces" }).locator("tbody tr")).toHaveCount(
+    0,
+  );
+  // A linked panel does not open without a checked year.
+  await page.goto(reviewLink(""));
+  await expect(alert).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   fixture.reviewMonths[1] = reviewMeasure("2025-01", "COMPANY", "-90", "-9", null, 10, {
     currency: "EUR",
@@ -509,7 +511,7 @@ test("a reason that nets to zero over the year still charts its months", async (
     },
   });
   const figure = chart(page);
-  await expect(figure.getByText("No differences in 2025", { exact: true })).toHaveCount(0);
+  await expect(figure.getByText("No differences", { exact: true })).toHaveCount(0);
   await expect(figure.locator(".amount-trend-period")).toHaveCount(2);
   await expect(
     figure.getByRole("list", { name: "Reasons with year totals" }).getByRole("listitem"),
@@ -520,29 +522,30 @@ for (const [width, height] of [
   [1440, 900],
   [390, 844],
 ]) {
-  test(`the chart card keeps its height for an empty year at ${String(width)}px`, async ({
+  test(`the chart card keeps its height for a year without differences at ${String(width)}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await openFinancialReview(page);
+    await openFinancialReview(page, {
+      configure(state) {
+        const ca = { marketplace_name: "Amazon.ca", currency: "CAD" };
+        state.reviewMonths.push(
+          reviewMeasure("2025-02", "FINANCES", "40", "0", null, 1, ca),
+          reviewMeasure("2025-02", "COMPANY", "40", "0", null, 1, ca),
+        );
+      },
+    });
     const card = chart(page);
-    const header = monthsTable(page).locator("thead");
+    // The Months table stays where it is below the card.
+    const gap = async () =>
+      (await monthsTable(page).locator("thead").boundingBox()).y - (await card.boundingBox()).y;
     const filled = await card.boundingBox();
-    const tableTop = (await header.boundingBox()).y;
-    await page.getByLabel("Marketplace", { exact: true }).selectOption("Amazon.de");
-    const chartEmpty = card.getByText("No differences in 2025", { exact: true });
-    await expect(chartEmpty).toBeVisible();
+    const tableGap = await gap();
+    await page.getByRole("button", { name: "Next marketplace", exact: true }).click();
+    await expect(marketplacePanel(page, "Amazon.ca")).toBeVisible();
+    await expect(card.getByText("No differences", { exact: true })).toBeVisible();
     expect(Math.abs((await card.boundingBox()).height - filled.height)).toBeLessThan(1);
-    expect(Math.abs((await header.boundingBox()).y - tableTop)).toBeLessThan(1);
-    // Both empty messages share the one EmptyState look.
-    const look = (locator) =>
-      locator.evaluate((element) => {
-        const { color, fontSize, fontWeight } = globalThis.getComputedStyle(element);
-        return { color, fontSize, fontWeight };
-      });
-    expect(await look(chartEmpty)).toEqual(
-      await look(page.getByText("No activity in 2025", { exact: true })),
-    );
+    expect(Math.abs((await gap()) - tableGap)).toBeLessThan(1);
   });
 }
 
@@ -625,7 +628,7 @@ test("a stale month, reason or group in a link leaves the URL", async ({ page })
   await page.goto(reviewLink("row=2025-03&reason=ROUNDING"));
   await expect(monthsTable(page).locator("tbody tr")).toHaveCount(3);
   await expect(page).not.toHaveURL(/row=|reason=/);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("Amazon.com");
   // February has no rounding errors or SelBox types: the month opens without them.
   await page.goto(reviewLink("row=2025-02&reason=ROUNDING&group=ACCOUNT_FEE"));
   await expect(reviewDrawer(page, "February 2025")).toBeVisible();
@@ -699,20 +702,18 @@ test("the page, chart and month drawer pass the accessibility scan", async ({
   await expectAccessible("financial-review-month");
 });
 
-test("reduced motion keeps the previous chart and empty month list still", async ({ page }) => {
+test("reduced motion keeps the previous year's list still", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const fixture = await openFinancialReview(page, { marketplace: "Amazon.de" });
-  await expect(page.getByText("No activity in 2025", { exact: true })).toBeVisible();
+  const fixture = await openFinancialReview(page, { marketplace: null });
   const response = deferred();
   fixture.beforeReview = () => response.promise;
   try {
     await page.getByLabel("Year", { exact: true }).selectOption("2024");
     for (const selector of [
-      ".financial-review-chart[data-placeholder] .financial-review-chart-body",
-      ".table-card[data-placeholder] .empty-state",
-    ]) {
-      await expect(page.locator(selector)).toHaveCSS("transition-duration", "0s");
-    }
+      ".financial-review-summary[data-placeholder]",
+      ".table-card[data-placeholder]",
+    ])
+      await expect(page.locator(selector).first()).toHaveCSS("transition-duration", "0s");
   } finally {
     response.resolve();
   }
@@ -732,24 +733,32 @@ test("a failed year refresh keeps the amounts and open month", async ({ page }) 
   await expect(page.getByText("Could not load financial review", { exact: true })).toBeVisible();
   await expect(page.getByText(/These amounts are not current/)).toBeVisible();
   await expect(drawer).toBeVisible();
+  await expect(drawer.locator(".financial-review-total-value").first()).toHaveText("-108.9002 USD");
+  await expect(page).toHaveURL(/row=2025-01/);
+  await page.keyboard.press("Escape");
   await expect(totals(page).locator(".financial-review-total-value").first()).toHaveText(
     "-171.8002 USD",
   );
-  await expect(page).toHaveURL(/row=2025-01/);
 });
 
-test("the previous year's chart cannot take focus while the next year loads", async ({ page }) => {
-  const fixture = await openFinancialReview(page);
+test("the previous year's rows and counts cannot open while the next year loads", async ({
+  page,
+}) => {
+  const fixture = await openFinancialReview(page, { marketplace: null });
   const release = deferred();
   fixture.beforeReview = () => release.promise;
   try {
     await page.getByLabel("Year", { exact: true }).selectOption("2024");
-    const figure = chart(page);
-    await expect(figure).toHaveAttribute("data-placeholder", "true");
-    await expect(figure.locator(".amount-trend-period").first()).toBeVisible();
-    const january = figure.locator('[aria-label="Jan: Open January 2025"]');
-    await january.evaluate((button) => button.focus());
-    await expect(january).not.toBeFocused();
+    const row = marketplaceRow(page, "Amazon.com");
+    await expect(page.locator(".table-card[data-placeholder]")).toHaveCount(1);
+    // The dimmed list takes no pointer; a forced click or Enter on a focused row opens nothing.
+    await row.click({ force: true });
+    await row.focus();
+    await page.keyboard.press("Enter");
+    const count = row.getByRole("button").first();
+    await expect(count).toHaveAttribute("tabindex", "-1");
+    await count.click({ force: true });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   } finally {
     release.resolve();
   }
@@ -826,6 +835,12 @@ for (const [route, label, raw] of [
     );
     await detail.getByRole("button", { name: label }).click();
     await expect(page).toHaveURL(new RegExp(`raw=${raw}`));
+    if (raw === "ad_invoices") {
+      await expect(page.getByRole("dialog", { name: "Advertising invoice details" })).toContainText(
+        "DOC-17",
+      );
+      await page.keyboard.press("Escape");
+    }
     await expect(page.getByRole("searchbox")).toHaveValue("DOC-17");
     await page.getByRole("tab", { name: "Financial review", exact: true }).click();
     await expect(drawer).toBeVisible();

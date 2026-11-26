@@ -1,12 +1,13 @@
 import { expect, test } from "./accessibility-fixture.mjs";
 import {
+  marketplacePanel,
+  marketplacesTable,
   monthsTable,
   openFinancialReview,
   reviewDrawer,
   reviewMeasure,
 } from "./financial-review-fixtures.mjs";
 
-const marketplacesTable = (page) => page.getByRole("table", { name: "Marketplaces", exact: true });
 const summary = (page) => page.getByRole("group", { name: "Year summary", exact: true });
 const row = (page, marketplace) =>
   marketplacesTable(page).getByRole("row", {
@@ -33,26 +34,16 @@ function otherMarketplaces(fixture) {
 const openOverview = (page, options = {}) =>
   openFinancialReview(page, { marketplace: null, configure: otherMarketplaces, ...options });
 
-test("the page opens on All marketplaces: where the year's differences are", async ({
+test("the page is the year's marketplaces: where the year's differences are", async ({
   page,
   expectAccessible,
 }) => {
   const fixture = await openOverview(page);
-  const select = page.getByLabel("Marketplace", { exact: true });
-  await expect(select).toHaveValue("");
+  await expect(page.getByLabel("Marketplace", { exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/tab=financial-review&year=2025$/);
   expect([...latestParams(fixture).keys()].filter((key) => key.startsWith("p_"))).toEqual([
     "p_year",
   ]);
-  // The select names each active marketplace's differences, then the inactive ones.
-  await expect(select.locator("option").first()).toHaveText("All marketplaces");
-  await expect(select.locator('optgroup[label="With activity in 2025"] option')).toHaveText([
-    "Amazon.com · 5 differences",
-    "Amazon.de · 1 difference",
-    "Amazon.ca",
-  ]);
-  await expect(select.locator('optgroup[label="No activity in 2025"] option')).toHaveCount(23);
-
   await expect(summary(page).locator("dt")).toHaveText(["With differences", "Difference records"]);
   await expect(summary(page).locator(".ui-tile-value")).toHaveText(["2 of 3 marketplaces", "6"]);
   // A month shows its abbreviation and is named in full.
@@ -68,6 +59,9 @@ test("the page opens on All marketplaces: where the year's differences are", asy
     "Amazon.de",
     "Amazon.ca",
   ]);
+  // The name is the row header's text; the row opens the marketplace's year.
+  await expect(marketplacesTable(page).locator("tbody th button")).toHaveCount(0);
+  await expect(row(page, "Amazon.ca")).toHaveAttribute("aria-haspopup", "dialog");
   await expect(row(page, "Amazon.com").locator("td")).toHaveText([
     "USD",
     ..."3 2 — 0 — — — — — — — —".split(" "),
@@ -99,7 +93,7 @@ test("the page opens on All marketplaces: where the year's differences are", asy
   ).toBeVisible();
   await page.getByRole("button", { name: "Financial review help", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Financial review help" })).toContainText(
-    "difference records of a marketplace and month",
+    "Select a row for the marketplace's year",
   );
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -125,7 +119,7 @@ test("a count opens its month over the list; closing returns to the count", asyn
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(count).toBeFocused();
   await expect(marketplacesTable(page)).toBeVisible();
-  await expect(row(page, "Amazon.com")).not.toHaveAttribute("aria-selected");
+  await expect(row(page, "Amazon.com")).toHaveAttribute("aria-selected", "false");
   await expect(page).toHaveURL(/tab=financial-review&year=2025$/);
 
   // By keyboard, another marketplace's month: a reload keeps it open over the list.
@@ -136,28 +130,88 @@ test("a count opens its month over the list; closing returns to the count", asyn
   await expect(drawer.locator(".detail-drawer-context")).toHaveText("Amazon.de · EUR");
   await page.reload();
   await expect(drawer).toBeVisible();
-  await expect(page.getByLabel("Marketplace", { exact: true })).toHaveValue("");
+  // A month opened from a count opens without its marketplace's panel.
+  await expect(marketplacePanel(page, "Amazon.de")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect(marketplacesTable(page)).toBeVisible();
 });
 
-test("a marketplace's name opens its page; the select and Back return to the list", async ({
-  page,
-}) => {
+for (const activation of ["click", "Enter", "Space"]) {
+  test(`${activation} on a row opens its marketplace's year; closing returns to the row`, async ({
+    page,
+  }) => {
+    await openOverview(page);
+    const de = row(page, "Amazon.de");
+    if (activation === "click") await de.click();
+    else await de.press(activation === "Space" ? " " : "Enter");
+    const panel = marketplacePanel(page, "Amazon.de");
+    await expect(panel.locator(".detail-drawer-context")).toHaveText("EUR · 2025");
+    await expect(page).toHaveURL(/marketplace=Amazon\.de&year=2025$/);
+    await expect(de).toHaveAttribute("aria-selected", "true");
+    await expect(panel.getByLabel("Totals", { exact: true })).toBeVisible();
+    await expect(monthsTable(page).locator("tbody tr")).toHaveCount(1);
+    await page.reload();
+    await expect(panel).toBeVisible();
+    await panel.getByRole("button", { name: "Close Amazon.de", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(de).toBeFocused();
+    await expect(page).toHaveURL(/tab=financial-review&year=2025$/);
+  });
+}
+
+test("Previous and Next marketplace step through the list's rows", async ({ page }) => {
   await openOverview(page);
-  await row(page, "Amazon.de").getByRole("button", { name: "Amazon.de", exact: true }).click();
-  await expect(page.getByLabel("Marketplace", { exact: true })).toHaveValue("Amazon.de");
-  await expect(page).toHaveURL(/marketplace=Amazon\.de&year=2025/);
-  await expect(monthsTable(page).locator("tbody tr")).toHaveCount(1);
-  await expect(marketplacesTable(page)).toHaveCount(0);
-  await page.goBack();
-  await expect(page.getByLabel("Marketplace", { exact: true })).toHaveValue("");
-  await expect(marketplacesTable(page)).toBeVisible();
-  await page.getByLabel("Marketplace", { exact: true }).selectOption("Amazon.com");
-  await expect(monthsTable(page).locator("tbody tr")).toHaveCount(3);
-  await page.getByLabel("Marketplace", { exact: true }).selectOption("");
-  await expect(marketplacesTable(page).locator("tbody tr")).toHaveCount(3);
+  await row(page, "Amazon.de").click();
+  const steps = page.getByRole("navigation", { name: "Marketplaces", exact: true });
+  const previous = steps.getByRole("button", { name: "Previous marketplace", exact: true });
+  const next = steps.getByRole("button", { name: "Next marketplace", exact: true });
+  await next.click();
+  await expect(marketplacePanel(page, "Amazon.ca")).toBeVisible();
+  await expect(page).toHaveURL(/marketplace=Amazon\.ca&year=2025$/);
+  await expect(row(page, "Amazon.ca")).toHaveAttribute("aria-selected", "true");
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await previous.click();
+  await previous.click();
+  await expect(marketplacePanel(page, "Amazon.com")).toBeVisible();
+  await expect(previous).toHaveAttribute("aria-disabled", "true");
+  // Closing returns to the row of the marketplace shown.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(row(page, "Amazon.com")).toBeFocused();
+});
+
+test("a month opened from the panel stacks over it and closes back into it", async ({ page }) => {
+  await openOverview(page);
+  await row(page, "Amazon.com").click();
+  const panel = marketplacePanel(page, "Amazon.com");
+  const january = monthsTable(page).getByRole("row", { name: /^January 2025/ });
+  await january.click();
+  const drawer = reviewDrawer(page, "January 2025");
+  await expect(drawer).toBeVisible();
+  await expect(page).toHaveURL(/marketplace=Amazon\.com&year=2025&row=2025-01$/);
+  // The panel stays under the month; a reload restores both.
+  await page.reload();
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(panel).toBeVisible();
+  await expect(page).toHaveURL(/marketplace=Amazon\.com&year=2025$/);
+  await january.press("Enter");
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Close January 2025", exact: true }).click();
+  await expect(january).toBeFocused();
+  await expect(row(page, "Amazon.com")).toHaveAttribute("aria-selected", "true");
+});
+
+test("a marketplace or month the year lacks leaves the URL", async ({ page }) => {
+  await openOverview(page);
+  for (const query of ["marketplace=Amazon.fr", "row=2025-03&in=Amazon.com"]) {
+    await page.goto(`/?tab=financial-review&year=2025&${query}`);
+    await expect(marketplacesTable(page)).toBeVisible();
+    await expect(page).toHaveURL(/tab=financial-review&year=2025$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
 });
 
 test("a year without activity is one empty state", async ({ page }) => {
@@ -165,10 +219,6 @@ test("a year without activity is one empty state", async ({ page }) => {
   await expect(page.getByText("No activity in 2024", { exact: true })).toBeVisible();
   await expect(summary(page).locator(".ui-tile-value")).toHaveText(["—", "0"]);
   await expect(page.getByText(/have no activity in 2024\./)).toHaveCount(0);
-  await expect(page.getByLabel("Marketplace", { exact: true }).locator("optgroup")).toHaveAttribute(
-    "label",
-    "No activity in 2024",
-  );
 });
 
 test("on a phone the marketplace stays in view while the months scroll", async ({ page }) => {

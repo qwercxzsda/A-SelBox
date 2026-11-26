@@ -7,11 +7,7 @@ import {
   projectDifferenceChart,
   stackReasons,
 } from "../src/financial-review-chart.ts";
-import {
-  buildReviewYear,
-  buildReviewYears,
-  marketplaceYear,
-} from "../src/financial-review-model.ts";
+import { buildReviewYear, buildReviewYears } from "../src/financial-review-model.ts";
 import {
   CLOSED_REVIEW_MONTH,
   FIRST_REVIEW_YEAR,
@@ -191,43 +187,44 @@ test("every marketplace has exactly one currency", () => {
   assert.throws(() => marketplaceCurrency("Amazon.invalid"), /No currency/);
 });
 
-test("the review view keeps constant options and drops a month outside its year", () => {
-  assert.deepEqual(decodeFinancialReviewView(null, NOW), {
-    allMarketplaces: true,
-    marketplace: "Amazon.com",
+test("the review view keeps constant options; a month needs its marketplace", () => {
+  const closed = {
     year: 2026,
+    marketplace: null,
+    panel: false,
     month: "",
     reason: null,
     selboxGroup: null,
-  });
-  assert.deepEqual(
-    decodeFinancialReviewView(
-      {
-        allMarketplaces: false,
-        marketplace: "Amazon.de",
-        year: "2025",
-        month: "2025-04",
-        reason: "ROUNDING",
-      },
-      NOW,
-    ),
-    {
-      allMarketplaces: false,
-      marketplace: "Amazon.de",
+  };
+  assert.deepEqual(decodeFinancialReviewView(null, NOW), closed);
+  const month = { marketplace: "Amazon.de", year: "2025", month: "2025-04", reason: "ROUNDING" };
+  // A month opened from a count, and the same month opened from the marketplace's panel.
+  for (const panel of [false, true])
+    assert.deepEqual(decodeFinancialReviewView({ ...month, panel }, NOW), {
       year: 2025,
+      marketplace: "Amazon.de",
+      panel,
       month: "2025-04",
       reason: "ROUNDING",
       selboxGroup: null,
-    },
-  );
-  const invalid = decodeFinancialReviewView(
-    { marketplace: "Amazon.zz", year: 2031, month: "2025-04", reason: "SUBSCRIPTION" },
-    NOW,
-  );
-  assert.deepEqual([invalid.marketplace, invalid.year, invalid.month], ["Amazon.com", 2026, ""]);
+    });
+  assert.deepEqual(decodeFinancialReviewView({ marketplace: "Amazon.de", panel: true }, NOW), {
+    ...closed,
+    marketplace: "Amazon.de",
+    panel: true,
+  });
+  // Nothing to open: a marketplace without its panel or a month, or a month without a marketplace.
+  for (const value of [
+    { marketplace: "Amazon.de" },
+    { marketplace: "Amazon.de", panel: "yes" },
+    { marketplace: "Amazon.zz", panel: true, month: "2026-04" },
+    { panel: true, month: "2026-04", reason: "ROUNDING" },
+    { marketplace: "Amazon.de", year: 2031, month: "2025-04", reason: "SUBSCRIPTION" },
+  ])
+    assert.deepEqual(decodeFinancialReviewView(value, NOW), closed);
   assert.equal(decodeFinancialReviewView({ year: FIRST_REVIEW_YEAR - 1 }, NOW).year, 2026);
-  assert.equal(decodeFinancialReviewView({ reason: "ROUNDING" }, NOW).reason, null);
-  assert.equal(decodeFinancialReviewView({ allMarketplaces: "no" }, NOW).allMarketplaces, true);
+  const unknown = { marketplace: "Amazon.de", month: "2026-04", reason: "SUBSCRIPTION" };
+  assert.equal(decodeFinancialReviewView(unknown, NOW).reason, null);
   assert.deepEqual(reviewYears(NOW), [2026, 2025, 2024]);
   assert.deepEqual([reviewMonthCount(2025, NOW), reviewMonthCount(2026, NOW)], [12, 11]);
   assert.deepEqual(reviewMonths(2026, NOW).slice(-2), ["2026-10", "2026-11"]);
@@ -247,12 +244,12 @@ function reviewLocation(view) {
   );
 }
 
-test("a marketplace page and its open month round trip through the URL", () => {
+test("a marketplace panel and a month opened from it round trip through the URL", () => {
   const year = new Date().getUTCFullYear();
   const view = {
-    allMarketplaces: false,
-    marketplace: "Amazon.de",
     year,
+    marketplace: "Amazon.de",
+    panel: true,
     month: `${String(year)}-01`,
     reason: "NOT_IN_LEDGER",
     selboxGroup: "ACCOUNT_FEE",
@@ -267,14 +264,22 @@ test("a marketplace page and its open month round trip through the URL", () => {
     group: "ACCOUNT_FEE",
   });
   assert.deepEqual(locationPreference(url, REVIEWER, "financial-review:view", null), view);
+  const panel = { ...view, month: "", reason: null, selboxGroup: null };
+  const panelUrl = reviewLocation(panel);
+  assert.deepEqual(Object.fromEntries(panelUrl.searchParams), {
+    tab: "financial-review",
+    marketplace: "Amazon.de",
+    year: String(year),
+  });
+  assert.deepEqual(locationPreference(panelUrl, REVIEWER, "financial-review:view", null), panel);
 });
 
-test("All marketplaces writes the year, and an open month names its marketplace in `in`", () => {
+test("a month opened from a count names its marketplace in `in`; nothing open is the year", () => {
   const year = new Date().getUTCFullYear();
   const open = {
-    allMarketplaces: true,
-    marketplace: "Amazon.de",
     year,
+    marketplace: "Amazon.de",
+    panel: false,
     month: `${String(year)}-01`,
     reason: "ROUNDING",
     selboxGroup: null,
@@ -288,23 +293,17 @@ test("All marketplaces writes the year, and an open month names its marketplace 
     in: "Amazon.de",
   });
   assert.deepEqual(locationPreference(url, REVIEWER, "financial-review:view", null), open);
-  // Without an open month the page writes the year alone, whichever marketplace was last open.
-  const closed = reviewLocation({ ...open, month: "", reason: null });
+  const closed = reviewLocation({ ...open, marketplace: null, month: "", reason: null });
   assert.deepEqual(Object.fromEntries(closed.searchParams), {
     tab: "financial-review",
     year: String(year),
   });
-  // `in` names the month's marketplace only: with `marketplace` the link is that marketplace's.
+  // With `marketplace` the month is the panel's, whatever `in` names.
   const linked = new URL(
     `https://example.test/?tab=financial-review&marketplace=Amazon.fr&in=Amazon.de&year=${String(year)}`,
   );
-  assert.deepEqual(
-    [
-      locationPreference(linked, REVIEWER, "financial-review:view", null).allMarketplaces,
-      locationPreference(linked, REVIEWER, "financial-review:view", null).marketplace,
-    ],
-    [false, "Amazon.fr"],
-  );
+  const decoded = locationPreference(linked, REVIEWER, "financial-review:view", null);
+  assert.deepEqual([decoded.panel, decoded.marketplace], [true, "Amazon.fr"]);
   // Another tab's location drops `in` with the other review parameters.
   const elsewhere = workspaceLocation(url, REVIEWER, new Map([["tab", "payouts"]]));
   assert.equal(elsewhere.searchParams.has("in"), false);
@@ -511,12 +510,6 @@ test("a year lists each active marketplace, differences first, with counts per m
     ],
   );
   assert.deepEqual(canada.totals.difference, { amount: "4", tax: "0" });
-  assert.equal(marketplaceYear(years, "Amazon.ca"), canada);
-  const inactive = marketplaceYear(years, "Amazon.fr");
-  assert.deepEqual(
-    [inactive.marketplace, inactive.currency, inactive.months, inactive.differenceCount],
-    ["Amazon.fr", "EUR", [], 0],
-  );
   assert.deepEqual(buildReviewYears([], 2026), { year: 2026, marketplaces: [] });
 });
 

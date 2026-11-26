@@ -96,7 +96,8 @@ export function FinancialReviewOutcomeTable({
   return (
     <DetailTable
       label={label}
-      columns={showCode ? [...columns, CODE_COLUMNS[outcome]] : columns}
+      // The amount stays last, so a narrow drawer can keep it in view while the others scroll.
+      columns={showCode ? columns.toSpliced(-1, 0, CODE_COLUMNS[outcome]) : columns}
       rows={rows}
       rowKey={recordKey}
       selectedRowKey={openedKey}

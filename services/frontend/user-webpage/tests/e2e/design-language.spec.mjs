@@ -22,8 +22,19 @@ const financialTable = (page) =>
 
 async function checkTable(table) {
   await expect(table).toBeVisible();
-  if (await table.evaluate((element) => !!element.closest('[role="dialog"]')))
-    await expectDrawerTableFit(table);
+  const place = await table.evaluate((element) => ({
+    drawer: !!element.closest('[role="dialog"]'),
+    detail: !!element.closest(".detail-table-scroll"),
+  }));
+  if (place.drawer && place.detail) await expectDrawerTableFit(table);
+  // A list in a wide panel scrolls inside its own frame; the panel never scrolls sideways.
+  else if (place.drawer)
+    expect(
+      await table.evaluate((element) => {
+        const drawer = element.closest('[role="dialog"]');
+        return drawer.scrollWidth <= drawer.clientWidth + 1;
+      }),
+    ).toBe(true);
 
   const header = table.locator("thead th").first();
   await expect(header).toHaveCSS("font-size", "12px");
@@ -546,8 +557,15 @@ for (const [role, width] of [
       await openTab("Financial review");
       await checkTable(page.getByRole("table", { name: "Marketplaces", exact: true }));
       await screenshot("financial-review-overview");
-      await page.getByRole("button", { name: "Amazon.com", exact: true }).click();
-      const months = page.getByRole("table", { name: "Months", exact: true });
+      await page.getByRole("rowheader", { name: "Amazon.com", exact: true }).click();
+      const marketplace = page.getByRole("dialog", { name: "Amazon.com", exact: true });
+      await checkDrawer(marketplace, {
+        width: "full",
+        title: "Amazon.com",
+        context: `USD · ${REVIEW_JANUARY.slice(0, 4)}`,
+        closeLabel: "Close Amazon.com",
+      });
+      const months = marketplace.getByRole("table", { name: "Months", exact: true });
       await checkTable(months);
       await screenshot("financial-review");
       await months.locator("tbody tr.inspectable-row").first().press("Enter");

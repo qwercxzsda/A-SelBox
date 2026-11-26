@@ -202,11 +202,3 @@ export function buildReviewYears(rows: readonly ReviewMonthRow[], year: number):
     ),
   };
 }
-
-/** A marketplace's year; one without activity has no months. */
-export function marketplaceYear(years: ReviewYears, marketplace: string): ReviewYear {
-  return (
-    years.marketplaces.find((review) => review.marketplace === marketplace) ??
-    buildReviewYear([], { marketplace, year: years.year })
-  );
-}

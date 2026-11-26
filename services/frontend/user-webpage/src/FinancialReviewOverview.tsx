@@ -43,7 +43,7 @@ function YearSummary({
   );
 }
 
-/** The All marketplaces page: the year's summary and the marketplaces with activity. */
+/** The page: the year's summary and the marketplaces with activity, each opening its year. */
 export function FinancialReviewOverview({
   year,
   years,

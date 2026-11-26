@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { financesRow } from "./api-fixtures.mjs";
 import {
+  marketplaceRow,
+  marketplacesTable,
   monthsTable,
   reviewDrawer,
   reviewMeasure,
@@ -137,7 +139,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.locator(".pagination-summary")).toHaveText("1 removal order line");
     });
 
-    test("Financial review keeps its scope selectors in place", async ({ page }) => {
+    test("Financial review keeps its year select in place", async ({ page }) => {
       const fixture = await mockSupabase(page);
       fixture.roles["member-a"] = "administrator";
       reviewYear(fixture);
@@ -146,23 +148,18 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole("tab", { name: "Financial review", exact: true }).click();
       const scope = page.getByRole("group", { name: "Financial review scope", exact: true });
       const year = scope.getByLabel("Year", { exact: true });
-      const marketplace = scope.getByLabel("Marketplace", { exact: true });
-      const months = monthsTable(page).locator("tbody tr");
+      const rows = marketplacesTable(page).locator("tbody tr");
       await year.selectOption("2025");
-      await marketplace.selectOption("Amazon.com");
-      await expect(months).toHaveCount(2);
+      await expect(rows).toHaveCount(1);
       const empty = () => expect(page.getByText("No activity in", { exact: false })).toBeVisible();
-      for (const [y, select, value, settled] of [
-        [20, year, "2024", empty],
-        [20, year, "2025", () => expect(months).toHaveCount(2)],
-        [0.3, marketplace, "Amazon.de", empty],
-        [0.3, marketplace, "Amazon.com", () => expect(months).toHaveCount(2)],
+      for (const [value, settled] of [
+        ["2024", empty],
+        ["2025", () => expect(rows).toHaveCount(1)],
       ]) {
-        await placeAt(page, scope, y);
-        // Only a year is read; a marketplace's page comes from the year already loaded.
-        await expectStays(page, [scope, select], {
-          action: () => select.selectOption(value),
-          held: select === year && settled === empty ? held : null,
+        await placeAt(page, scope, 20);
+        await expectStays(page, [scope, year], {
+          action: () => year.selectOption(value),
+          held: settled === empty ? held : null,
           settled,
         });
       }
@@ -176,7 +173,7 @@ for (const viewport of VIEWPORTS) {
       await signIn(page);
       await page.getByRole("tab", { name: "Financial review", exact: true }).click();
       await page.getByLabel("Year", { exact: true }).selectOption("2025");
-      await page.getByLabel("Marketplace", { exact: true }).selectOption("Amazon.com");
+      await marketplaceRow(page, "Amazon.com").click();
       await monthsTable(page)
         .getByRole("row", { name: /^January 2025/ })
         .click();

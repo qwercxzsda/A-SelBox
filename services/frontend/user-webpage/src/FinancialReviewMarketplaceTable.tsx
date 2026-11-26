@@ -1,9 +1,10 @@
-import { Anchor, Table, UnstyledButton, VisuallyHidden } from "@mantine/core";
+import { Table, UnstyledButton, VisuallyHidden } from "@mantine/core";
 import { formatRecordMonth } from "./date-display.ts";
 import { compareDecimals, formatExactAmount, formatExactMoney } from "./decimal.ts";
 import { EmptyState } from "./EmptyState.tsx";
 import type { ReviewYear, ReviewYears } from "./financial-review-model.ts";
 import { MONTH_ABBREVIATIONS, reviewCount, reviewMonths } from "./financial-review-view.ts";
+import { inspectableRowProps } from "./inspectable-row.ts";
 import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
 import { MutedValue } from "./StackedValue.tsx";
 
@@ -82,7 +83,10 @@ function MonthCell({
   );
 }
 
-/** One row per marketplace with activity in the year; a month with differences opens. */
+/**
+ * One row per marketplace with activity in the year. A row opens the marketplace's year; a month
+ * with differences opens that month.
+ */
 export function FinancialReviewMarketplaceTable({
   year,
   years,
@@ -94,7 +98,7 @@ export function FinancialReviewMarketplaceTable({
   year: number;
   /** Null while the first result loads or after a failed check. */
   years: ReviewYears | null;
-  /** The marketplace of the open month, or null. */
+  /** The marketplace whose panel or month is open, or null. */
   openMarketplace: string | null;
   isPlaceholderData: boolean;
   onOpenMarketplace: (marketplace: string) => void;
@@ -116,20 +120,13 @@ export function FinancialReviewMarketplaceTable({
       {years?.marketplaces.map((review) => (
         <Table.Tr
           key={review.marketplace}
-          aria-selected={review.marketplace === openMarketplace || undefined}
+          data-marketplace={review.marketplace}
+          {...inspectableRowProps(review.marketplace === openMarketplace, () => {
+            onOpenMarketplace(review.marketplace);
+          })}
         >
           <Table.Th scope="row" data-kind="marketplace" data-column="marketplace">
-            <Anchor
-              component="button"
-              type="button"
-              className="ui-link financial-review-marketplace-action"
-              tabIndex={isPlaceholderData ? -1 : undefined}
-              onClick={() => {
-                if (!isPlaceholderData) onOpenMarketplace(review.marketplace);
-              }}
-            >
-              {review.marketplace}
-            </Anchor>
+            {review.marketplace}
           </Table.Th>
           <Table.Td data-column="currency" data-kind="text">
             {review.currency}

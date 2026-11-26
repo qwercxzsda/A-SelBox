@@ -161,10 +161,11 @@ access-pending screen until an administrator assigns a company.
   survive tab changes and reloads in this browser tab, scoped to the account. A storage failure
   shows a warning and editing continues in memory.
 - The URL holds the read-only state: `tab`, filters, `search`, `sort`/`order`, `page`/`size`, the
-  open record `row`, and per tab `raw`, `year`, `reason`, `group`, `in` and `report*`. Values the
-  account may not see are dropped; a value the data lacks (a page past the end, a removed row) is
-  corrected by replacing the history entry, so Back still leaves the page. Drafts, tokens and
-  amounts never enter the URL. Sign-out clears these parameters.
+  open record `row`, and per tab `raw`, `year`, Financial review's open `marketplace` (or `in`),
+  `reason`, `group` and `report*`. Values the account may not see are dropped; a value the data
+  lacks (a page past the end, a removed row) is corrected by replacing the history entry, so Back
+  still leaves the page. Drafts, tokens and amounts never enter the URL. Sign-out clears these
+  parameters.
 - Values within one filter are alternatives; different filters intersect. Searches are literal and
   case-insensitive. Changing search or filters returns to page one.
 - Each filter value is a chip in the table's status row (one line, its height kept with no chips),
@@ -404,24 +405,24 @@ storage month) from the loaded rows.
 
 ### Financial review
 
-- One year (2024 to the current UTC year), read once for every marketplace, on All marketplaces (the
-  default) or one marketplace's page. Each marketplace has one currency. A row in another currency,
-  or a marketplace month that does not balance, fails the check. A failed refresh shows the error
-  beside the last loaded year and keeps the open month.
-- The Marketplace select lists All marketplaces, then the marketplaces with activity in the year
-  (each with its difference count) and those without.
-- All marketplaces: two cards (marketplaces with differences, difference records) and one row per
-  marketplace with activity, most difference records first, then by name. A month cell shows its
-  difference records: a dash without activity, a muted 0, or a count that opens the month's drawer
-  over the list. The row ends with the year's records, Differences and Finances in the marketplace's
-  currency. A name opens the marketplace's page. Amounts are never added across marketplaces.
-- A marketplace's page has four cards: Finances, Company amounts, SelBox types, Differences, each
-  with its tax beneath.
+- One year (2024 to the current UTC year), read once for every marketplace. Each marketplace has one
+  currency. A row in another currency, or a marketplace month that does not balance, fails the
+  check. A failed refresh shows the error beside the last loaded year and keeps the open panels.
+- The page has the Year select, two cards (marketplaces with differences, difference records) and
+  one row per marketplace with activity, most difference records first, then by name. A month cell
+  shows its difference records: a dash without activity, a muted 0, or a count that opens the
+  month's drawer over the list. The row ends with the year's records, Differences and Finances in
+  the marketplace's currency. Amounts are never added across marketplaces.
+- A row opens the marketplace's year in a panel titled with the marketplace, currency and year: four
+  cards (Finances, Company amounts, SelBox types, Differences, each with its tax beneath),
+  Differences by month and the Months table. Previous/Next marketplace step through the list's rows.
+  Closing returns to the row; the row stays selected while its panel or a month is open.
 - Differences by month: bars stack by reason in fixed colors, with a running-difference line from
   January; the legend lists each reason's year total, largest first. Months without activity are
   gaps.
-- A month (bar, Enter, arrow keys, or a Months table row) opens its drawer; a reason segment opens
-  it with that reason selected. Previous/Next month step through months with activity.
+- A month (bar, Enter, arrow keys, or a Months table row) opens its drawer over the panel, and
+  closing it returns there; a reason segment opens it with that reason selected. Previous/Next month
+  step through months with activity.
 - The drawer shows the month's totals, Differences by reason and SelBox types by group. A reason or
   group narrows the records (50 per page); a chip clears it. Payout readiness, collapsed, lists each
   company's report state, most urgent first; blocked companies list their missing fee rates.
@@ -436,6 +437,6 @@ storage month) from the loaded rows.
   separately in the marketplace's currency. When several charges match, the Amazon charged row
   includes their count. The comparison uses the matching difference on the loaded records page. If
   the row leaves that page, the Finances fields stay open without the comparison.
-- The URL holds the year, a marketplace page's `marketplace`, and the open month (`row`), reason and
-  group; on All marketplaces `in` names the open month's marketplace. An opened source record
+- The URL holds the year, the open panel's `marketplace`, and the open month (`row`), reason and
+  group; a month opened from a count names its marketplace in `in` instead. An opened source record
   survives a reload and closes with its month, reason or group.

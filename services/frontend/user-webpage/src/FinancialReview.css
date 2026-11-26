@@ -7,11 +7,6 @@
   outline: none;
 }
 
-/* Wide enough for a marketplace with its difference records, such as on its own page. */
-.financial-review-marketplace-field {
-  width: 18rem;
-}
-
 .financial-review-year-field {
   width: 110px;
 }
@@ -36,7 +31,7 @@
   margin: 0;
 }
 
-/* The All marketplaces facts take the width of two of a marketplace's four cards. */
+/* The year's two facts take the width of two of a marketplace panel's four cards. */
 .financial-review-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -50,8 +45,6 @@
 
 /* The previous scope stays in place while the next one loads; it cannot be opened. */
 .financial-review-summary[data-placeholder],
-.financial-review-totals[data-placeholder],
-.financial-review-chart[data-placeholder] .financial-review-chart-body,
 .financial-review-records[data-placeholder] {
   opacity: 0.55;
   pointer-events: none;
@@ -59,8 +52,6 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .financial-review-summary[data-placeholder],
-  .financial-review-totals[data-placeholder],
-  .financial-review-chart[data-placeholder] .financial-review-chart-body,
   .financial-review-records[data-placeholder] {
     transition: opacity 120ms ease 150ms;
   }
@@ -229,12 +220,6 @@
   background: var(--ui-surface-header);
 }
 
-/* The name is the cell's text in the link color, like the other lists' links. */
-.list-table .financial-review-marketplace-action {
-  font: inherit;
-  white-space: nowrap;
-}
-
 /* The full month name, hidden but named, stays inside the scrolling table. */
 .financial-review-marketplaces thead [data-column^="month-"] {
   position: relative;
@@ -274,7 +259,7 @@
   font-weight: 700;
 }
 
-/* The marketplace whose month is open, marked like a row with an open drawer. */
+/* The marketplace whose panel or month is open, marked like a row with an open drawer. */
 .financial-review-marketplaces tbody tr[aria-selected="true"] > * {
   background: var(--ui-accent-soft);
 }
@@ -289,6 +274,34 @@
   margin-top: 8px;
 }
 
+/*
+ * A record list wider than its drawer scrolls sideways under its amount, which stays at the right
+ * edge: no column is cut off where the drawer ends.
+ */
+.financial-review-records .detail-table-scroll[data-fitting="false"] [data-column="amount"] {
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 1;
+  background: var(--ui-surface);
+  box-shadow: -1px 0 var(--ui-border);
+}
+
+.financial-review-records .detail-table-scroll[data-fitting="false"] th[data-column="amount"] {
+  background: var(--ui-surface-header);
+}
+
+.financial-review-records
+  .detail-table-scroll[data-fitting="false"]
+  tr[aria-selected="true"]
+  [data-column="amount"] {
+  background: var(--ui-accent-soft);
+}
+
+/* Separate the year's cards from the chart in the marketplace's panel. */
+.financial-review-totals + .financial-review-chart {
+  margin-top: 16px;
+}
+
 /* One chip line, present with or without a selection, so the records never move. */
 .financial-review-breakdown-filters {
   height: 32px;
@@ -296,10 +309,6 @@
 }
 
 @media (max-width: 720px) {
-  .financial-review-marketplace-field {
-    width: 100%;
-  }
-
   .financial-review-summary,
   .financial-review-totals {
     grid-template-columns: repeat(2, minmax(0, 1fr));
