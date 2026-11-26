@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   createPayoutHistoryState,
   decodePayoutHistoryState,
-  payoutAvailability,
+  payoutCycle,
 } from "../src/payout-report-view.ts";
 import {
   payoutMarketplaceLabel,
@@ -107,12 +107,14 @@ test("published reports require an explicit valid marketplace, including genuine
 });
 
 test("eligible report months advance at midnight UTC on the first of the month", () => {
-  assert.equal(
-    payoutAvailability(new Date("2024-02-29T23:59:59Z")),
-    "Newest month: November 2023. December 2023 follows on 2024-03-01 UTC.",
-  );
-  assert.equal(
-    payoutAvailability(new Date("2024-02-29T23:00:00-01:00")),
-    "Newest month: December 2023. January 2024 follows on 2024-04-01 UTC.",
-  );
+  assert.deepEqual(payoutCycle(new Date("2024-02-29T23:59:59Z")), {
+    newest: "2023-11",
+    next: "2023-12",
+    nextFrom: "2024-03-01",
+  });
+  assert.deepEqual(payoutCycle(new Date("2024-02-29T23:00:00-01:00")), {
+    newest: "2023-12",
+    next: "2024-01",
+    nextFrom: "2024-04-01",
+  });
 });

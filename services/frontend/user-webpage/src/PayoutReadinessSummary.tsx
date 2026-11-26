@@ -1,106 +1,113 @@
-import { Fragment } from "react";
-import type { PayoutReadinessFacts } from "./api/payout-readiness.ts";
-import { Button, Group, NativeSelect, Skeleton, Text } from "@mantine/core";
+import { Button, Skeleton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { apiClient } from "./api/client.ts";
 import type { Identity } from "./auth-session.ts";
 import { formatRecordMonth } from "./date-display.ts";
 import { DetailDrawer } from "./DetailDrawer.tsx";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { loadErrorDetail } from "./load-error.ts";
+import { MonthNavigation } from "./MonthNavigation.tsx";
 import { PayoutReadiness } from "./PayoutReadiness.tsx";
-import { READINESS_STATUS, payoutReadinessState, readinessNote } from "./payout-readiness.ts";
-import { decodeReadinessDrawer } from "./payout-report-view.ts";
-import { StatusBadge } from "./StatusBadge.tsx";
+import { payoutReadinessQuery } from "./payout-readiness-query.ts";
+import {
+  READINESS_STATUS,
+  payoutReadinessState,
+  readinessNote,
+  readinessSummary,
+} from "./payout-readiness.ts";
+import { decodeReadinessDrawer, payoutCycle } from "./payout-report-view.ts";
 import { useWorkspacePreference } from "./use-workspace-preference.ts";
+import "./PayoutReadinessSummary.css";
 
-/** The statuses the administrator's line counts, in the order it lists them. */
-const COUNTED_STATUSES = [
-  "BLOCKED",
-  "PENDING",
-  "UPDATING",
-  "COMPLETE",
-  "NO_ACTIVITY",
-  "NOT_SCHEDULED",
-] as const;
+const NO_REPORT = { label: "No report", tone: "neutral" } as const;
 
-function ReadinessBadges({
-  rows,
-  administrator,
-}: {
-  rows: PayoutReadinessFacts[];
-  administrator: boolean;
-}) {
-  const separator = <span aria-hidden="true">·</span>;
-  if (!administrator) {
-    const facts = rows.at(0);
-    if (!facts) return <Text size="sm">No companies in this scope</Text>;
-    const state = payoutReadinessState(facts);
-    const { label, tone } = READINESS_STATUS[state.status];
-    return (
-      <>
-        {separator}
-        <StatusBadge tone={tone}>{label}</StatusBadge>
-        {separator}
-        <Text size="sm">{readinessNote(state)}</Text>
-      </>
-    );
-  }
-  const counts = new Map<string, number>();
-  for (const row of rows) {
-    const { status } = payoutReadinessState(row);
-    counts.set(status, (counts.get(status) ?? 0) + 1);
-  }
-  return COUNTED_STATUSES.map((key) => {
-    const count = counts.get(key);
-    return (
-      count && (
-        <Fragment key={key}>
-          {separator}
-          <StatusBadge tone={READINESS_STATUS[key].tone}>
-            {count} {READINESS_STATUS[key].label.toLowerCase()}
-          </StatusBadge>
-        </Fragment>
-      )
-    );
-  });
-}
-
+/**
+ * The newest month with payout reports, when the next one opens, and how far its reports are:
+ * every company's for an administrator, the member's own otherwise.
+ */
 export function PayoutReadinessSummary({
   identity,
-  newest,
+  today,
   reportMonths,
 }: {
   identity: Identity;
-  newest: string;
+  today: Date;
+  /** YYYY-MM of the listed reports: the months the administrator's drawer steps through. */
   reportMonths: string[];
 }) {
   const admin = identity.account.access_role === "administrator";
-  const company = admin ? null : identity.account.company_id;
+  const { newest, next, nextFrom } = payoutCycle(today);
   const [drawer, setDrawer] = useWorkspacePreference(
     "payout-readiness-drawer",
     () => null,
     decodeReadinessDrawer,
   );
   const month = drawer && drawer.month <= newest ? drawer.month : newest;
-  const months = [
-    ...new Set([newest, month, ...reportMonths.filter((value) => value && value <= newest)]),
-  ]
-    .sort()
-    .reverse();
-  const query = useQuery({
-    queryKey: ["payout-readiness", identity.session.user.id, newest, "summary", admin, company],
-    queryFn: ({ signal }) =>
-      apiClient().fetchAllPayoutReadiness(
-        identity.session.access_token,
-        newest,
-        company ? [company] : [],
-        signal,
-      ),
-    staleTime: Infinity,
-  });
+  const months = [...new Set([newest, month, ...reportMonths.filter((value) => value <= newest)])]
+    .filter(Boolean)
+    .sort();
+  const position = months.indexOf(month);
+  const query = useQuery(payoutReadinessQuery(identity, newest));
+  const own = query.data?.at(0);
+  const state = own && payoutReadinessState(own);
+  // An administrator reads every company's reports, a member their own.
+  const { headline, note } = admin
+    ? readinessSummary(query.data ?? [])
+    : {
+        headline: state ? READINESS_STATUS[state.status] : NO_REPORT,
+        note: state ? readinessNote(state) : null,
+      };
   return (
     <>
+      <div className="payout-cycle" role="group" aria-label="Payout cycle">
+        <dl className="ui-tile payout-cycle-newest">
+          <div className="payout-cycle-fact">
+            <dt>Newest month</dt>
+            <dd>
+              <span className="ui-tile-value">{formatRecordMonth(newest)}</span>
+            </dd>
+          </div>
+          {query.isError ? null : (
+            <div className="payout-cycle-fact payout-cycle-readiness" aria-busy={query.isPending}>
+              <dt>{admin ? "Readiness" : "Your report"}</dt>
+              {query.isPending ? (
+                <dd>
+                  <Skeleton height={20} width={160} aria-label="Checking payout readiness" />
+                </dd>
+              ) : (
+                <dd>
+                  <div className="payout-cycle-headline">
+                    <span className="ui-tile-value" data-tone={headline.tone}>
+                      {headline.label}
+                    </span>
+                    {admin && (
+                      <Button
+                        size="compact-sm"
+                        variant="subtle"
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          setDrawer({ month: newest });
+                        }}
+                      >
+                        By company
+                      </Button>
+                    )}
+                  </div>
+                  <span className="ui-tile-note">{note}</span>
+                </dd>
+              )}
+            </div>
+          )}
+        </dl>
+        <dl className="ui-tile">
+          <div className="payout-cycle-fact">
+            <dt>Next month</dt>
+            <dd>
+              <span className="ui-tile-value">{formatRecordMonth(next)}</span>
+              <span className="ui-tile-note">Available from {nextFrom} (UTC)</span>
+            </dd>
+          </div>
+        </dl>
+      </div>
       {query.isError ? (
         <ErrorAlert
           title="Could not load payout readiness"
@@ -108,28 +115,7 @@ export function PayoutReadinessSummary({
           retrying={query.isFetching}
           onRetry={() => void query.refetch()}
         />
-      ) : (
-        <Group gap="xs" mih={32} aria-busy={query.isPending}>
-          <Text size="sm">{formatRecordMonth(newest)}</Text>
-          {query.isPending ? (
-            <Skeleton height={16} width={120} aria-label="Checking payout readiness" />
-          ) : (
-            <ReadinessBadges rows={query.data} administrator={admin} />
-          )}
-          {admin && (
-            <Button
-              size="compact-sm"
-              variant="light"
-              aria-haspopup="dialog"
-              onClick={() => {
-                setDrawer({ month: newest, page: 0 });
-              }}
-            >
-              Readiness
-            </Button>
-          )}
-        </Group>
-      )}
+      ) : null}
       {admin && (
         <DetailDrawer
           opened={drawer !== null}
@@ -137,29 +123,20 @@ export function PayoutReadinessSummary({
             setDrawer(null);
           }}
           title="Payout readiness"
-          context=""
-          width="wide"
-        >
-          <NativeSelect
-            label="Month"
-            mb="md"
-            maw={240}
-            value={month}
-            data={months.map((value) => ({ value, label: formatRecordMonth(value) }))}
-            onChange={(event) => {
-              setDrawer({ month: event.currentTarget.value, page: 0 });
-            }}
-          />
-          {drawer && (
-            <PayoutReadiness
-              identity={identity}
-              month={month}
-              pageIndex={drawer.page}
-              onPageChange={(page) => {
-                setDrawer({ month, page });
+          context={formatRecordMonth(month)}
+          width="record"
+          headerActions={
+            <MonthNavigation
+              label="Months with payout reports"
+              previous={months[position - 1]}
+              next={months[position + 1]}
+              onStep={(value) => {
+                setDrawer({ month: value });
               }}
             />
-          )}
+          }
+        >
+          {drawer && <PayoutReadiness key={month} identity={identity} month={month} />}
         </DetailDrawer>
       )}
     </>

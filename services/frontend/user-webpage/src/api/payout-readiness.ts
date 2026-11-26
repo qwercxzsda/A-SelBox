@@ -5,8 +5,8 @@ import type { CanonicalRow } from "./types.ts";
 import { requireUuid, parseExactCount } from "./validation.ts";
 import { parseCsvBoolean } from "./csv.ts";
 
-const PAYOUT_READINESS_PAGE_SIZE = 25;
-/** Rows per request when every company's readiness is read. */
+const PAYOUT_SETUP_PAGE_SIZE = 25;
+/** Rows per request: a month's readiness is read whole, to count it and order it by urgency. */
 const PAYOUT_READINESS_BATCH_SIZE = 100;
 const FAILURE_REASONS = ["SETUP_REQUIRED", "SOURCE_REQUIRED", "PROCESSING_FAILED"] as const;
 export interface PayoutReadinessFacts {
@@ -23,8 +23,8 @@ export interface PayoutReadinessFacts {
   last_success_at: string | null;
   next_attempt_at: string | null;
 }
-interface PayoutReadinessPage<T> {
-  rows: T[];
+interface PayoutSetupPage {
+  rows: CanonicalRow[];
   hasNext: boolean;
 }
 
@@ -70,23 +70,6 @@ function monthDate(month: string): string {
   return date;
 }
 
-function pageParams(pageIndex: number): Record<string, string> {
-  validatePagination(pageIndex, PAYOUT_READINESS_PAGE_SIZE);
-  return {
-    p_limit: String(PAYOUT_READINESS_PAGE_SIZE + 1),
-    p_offset: String(pageIndex * PAYOUT_READINESS_PAGE_SIZE),
-  };
-}
-
-function page<T>(rows: T[]): PayoutReadinessPage<T> {
-  if (rows.length > PAYOUT_READINESS_PAGE_SIZE + 1)
-    throw new Error("Payout readiness returned an oversized page");
-  return {
-    rows: rows.slice(0, PAYOUT_READINESS_PAGE_SIZE),
-    hasNext: rows.length > PAYOUT_READINESS_PAGE_SIZE,
-  };
-}
-
 export function createPayoutReadinessApi(transport: ApiTransport) {
   async function readRows(
     accessToken: string,
@@ -117,10 +100,10 @@ export function createPayoutReadinessApi(transport: ApiTransport) {
     return result.rows.map((row) => decodeReadiness(row, date, companies));
   }
   return {
-    async fetchAllPayoutReadiness(
+    async fetchPayoutReadiness(
       accessToken: string,
       month: string,
-      companyIds: string[],
+      companyIds: string[] = [],
       signal?: AbortSignal,
     ) {
       const rows: PayoutReadinessFacts[] = [];
@@ -138,27 +121,20 @@ export function createPayoutReadinessApi(transport: ApiTransport) {
         if (batch.length < PAYOUT_READINESS_BATCH_SIZE) return rows;
       }
     },
-    async fetchPayoutReadiness(
-      accessToken: string,
-      month: string,
-      companyIds: string[] = [],
-      pageIndex = 0,
-      signal?: AbortSignal,
-    ): Promise<PayoutReadinessPage<PayoutReadinessFacts>> {
-      return page(await readRows(accessToken, month, companyIds, pageParams(pageIndex), signal));
-    },
     async fetchPayoutSetupBlockers(
       accessToken: string,
       companyId: string,
       month: string,
       pageIndex = 0,
       signal?: AbortSignal,
-    ): Promise<PayoutReadinessPage<CanonicalRow>> {
+    ): Promise<PayoutSetupPage> {
       requireUuid(companyId, "company");
+      validatePagination(pageIndex, PAYOUT_SETUP_PAGE_SIZE);
       const params = new URLSearchParams({
         p_company_id: companyId,
         p_month: monthDate(month),
-        ...pageParams(pageIndex),
+        p_limit: String(PAYOUT_SETUP_PAGE_SIZE + 1),
+        p_offset: String(pageIndex * PAYOUT_SETUP_PAGE_SIZE),
         select: "amount_count,fee_status,first_date,last_date,marketplace_name,sku",
       });
       const result = await transport.readCsvPage(
@@ -169,7 +145,12 @@ export function createPayoutReadinessApi(transport: ApiTransport) {
         signal,
         false,
       );
-      return page(result.rows);
+      if (result.rows.length > PAYOUT_SETUP_PAGE_SIZE + 1)
+        throw new Error("Payout setup requirements returned an oversized page");
+      return {
+        rows: result.rows.slice(0, PAYOUT_SETUP_PAGE_SIZE),
+        hasNext: result.rows.length > PAYOUT_SETUP_PAGE_SIZE,
+      };
     },
   };
 }

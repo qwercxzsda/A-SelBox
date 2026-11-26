@@ -149,13 +149,8 @@ async function verifyPayout(token, version) {
   assert.ok(filtered.rows.length && filtered.rows.every((r) => r.amount_type === amounts[0].type));
   const readiness = await api.fetchPayoutReadiness(token, month, [version.companyId]);
   assert.deepEqual(
-    readiness.rows.map((r) => r.company_id),
+    readiness.map((r) => r.company_id),
     [version.companyId],
-  );
-  // Every batch of the summary read together is the page's own rows.
-  assert.deepEqual(
-    await api.fetchAllPayoutReadiness(token, month, [version.companyId]),
-    readiness.rows,
   );
 }
 

@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId, useRef } from "react";
-import { Stack, Table, Text } from "@mantine/core";
+import { useId } from "react";
+import { Table, Text } from "@mantine/core";
 import type { Identity } from "./auth-session.ts";
-import { apiClient } from "./api/client.ts";
 import type { PayoutReadinessFacts } from "./api/payout-readiness.ts";
 import { formatRecordMonth } from "./date-display.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
@@ -10,39 +9,58 @@ import { loadErrorDetail } from "./load-error.ts";
 import { PayoutSetupBlockers } from "./PayoutSetupBlockers.tsx";
 import { useWorkspacePreference } from "./use-workspace-preference.ts";
 import { decodeDetailStrings } from "./detail-view-state.ts";
-import { LookupPagination } from "./LookupPagination.tsx";
-import { revealSection } from "./reveal-section.ts";
-import { READINESS_STATUS, readinessNote, payoutReadinessState } from "./payout-readiness.ts";
+import { payoutReadinessQuery } from "./payout-readiness-query.ts";
+import {
+  READINESS_STATUS,
+  byUrgency,
+  payoutReadinessState,
+  readinessCounts,
+  readinessDetail,
+  type ReadinessCount,
+} from "./payout-readiness.ts";
 import { ColumnValue } from "./column-kinds.tsx";
 import { StatusBadge } from "./StatusBadge.tsx";
 import { TableDisclosure } from "./TableDisclosure.tsx";
 import "./DetailTable.css";
 import "./PayoutReadiness.css";
 
-const COLUMNS = [
-  ["Company", "name"],
-  ["Status", "status"],
-  ["Note", "text"],
-  ["Next retry (UTC)", "instant"],
-];
+/** How many companies are in each status, most urgent first: said only when the statuses differ. */
+function ReadinessCounts({ counts }: { counts: ReadinessCount[] }) {
+  if (counts.length < 2) return null;
+  return (
+    <ul className="readiness-counts" aria-label="Companies by status">
+      {counts.map(({ status, count }) => (
+        <li key={status}>
+          <StatusBadge tone={READINESS_STATUS[status].tone}>
+            {count} {READINESS_STATUS[status].label.toLowerCase()}
+          </StatusBadge>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** One company's row; a company missing fee rates expands to its setup requirements beneath. */
 function CompanyReadiness({
   identity,
   row,
   month,
+  showRetry,
   expanded,
   onToggle,
 }: {
   identity: Identity;
   row: PayoutReadinessFacts;
   month: string;
+  /** The retry column is there only while some company waits for one. */
+  showRetry: boolean;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const setupId = useId();
   const state = payoutReadinessState(row);
   const status = READINESS_STATUS[state.status];
+  const detail = readinessDetail(state);
   const setup = state.status === "BLOCKED" && state.reason === "SETUP_REQUIRED";
   return (
     <>
@@ -51,11 +69,9 @@ function CompanyReadiness({
           {row.company_name}
         </Table.Th>
         <Table.Td data-kind="status">
-          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-        </Table.Td>
-        <Table.Td data-kind="text">
-          <div className="payout-readiness-note">
-            <span>{readinessNote(state)}</span>
+          <div className="payout-readiness-status">
+            <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+            {detail ? <span className="stacked-cell-secondary">{detail}</span> : null}
             {setup ? (
               <TableDisclosure
                 expanded={expanded}
@@ -67,13 +83,15 @@ function CompanyReadiness({
             ) : null}
           </div>
         </Table.Td>
-        <Table.Td data-kind="instant">
-          <ColumnValue kind="instant" value={state.nextAttemptAt} />
-        </Table.Td>
+        {showRetry ? (
+          <Table.Td data-kind="instant">
+            <ColumnValue kind="instant" value={state.nextAttemptAt} />
+          </Table.Td>
+        ) : null}
       </Table.Tr>
       {setup && expanded ? (
         <Table.Tr className="payout-readiness-setup-row">
-          <Table.Td id={setupId} colSpan={COLUMNS.length}>
+          <Table.Td id={setupId} colSpan={showRetry ? 3 : 2}>
             <PayoutSetupBlockers identity={identity} companyId={row.company_id} month={month} />
           </Table.Td>
         </Table.Tr>
@@ -83,43 +101,20 @@ function CompanyReadiness({
 }
 
 /**
- * Each company's payout report state for one month, across all marketplaces. The month drawer
- * owns the page, so another month starts on page 1.
+ * Each company's payout report state for one month, across all marketplaces: the counts by
+ * status, then the companies with the most urgent first.
  */
-export function PayoutReadiness({
-  identity,
-  month,
-  pageIndex,
-  onPageChange,
-}: {
-  identity: Identity;
-  month: string;
-  pageIndex: number;
-  onPageChange: (pageIndex: number) => void;
-}) {
-  const listRef = useRef<HTMLDivElement>(null);
+export function PayoutReadiness({ identity, month }: { identity: Identity; month: string }) {
   const [expanded, setExpanded] = useWorkspacePreference(
     `payout-readiness:${month}:expanded`,
     () => [] as string[],
     decodeDetailStrings,
   );
-  const query = useQuery({
-    queryKey: ["payout-readiness", identity.session.user.id, month, pageIndex],
-    queryFn: ({ signal }) =>
-      apiClient().fetchPayoutReadiness(identity.session.access_token, month, [], pageIndex, signal),
-    staleTime: Infinity,
-  });
-  const rows = query.data?.rows ?? [];
-  function changePage(nextPage: number) {
-    onPageChange(nextPage);
-    revealSection(listRef.current);
-  }
+  const query = useQuery(payoutReadinessQuery(identity, month));
+  const rows = [...(query.data ?? [])].sort(byUrgency);
+  const showRetry = rows.some((row) => payoutReadinessState(row).nextAttemptAt);
   return (
-    <Stack
-      component="section"
-      ref={listRef}
-      tabIndex={-1}
-      gap={0}
+    <section
       className="payout-readiness"
       aria-label={`${formatRecordMonth(month)} payout readiness`}
     >
@@ -143,54 +138,54 @@ export function PayoutReadiness({
         </Text>
       ) : null}
       {rows.length ? (
-        <div
-          className="detail-table-scroll"
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users must be able to scroll wide tables horizontally.
-          tabIndex={0}
-          role="region"
-          aria-label="Companies table"
-        >
-          <Table className="detail-table" aria-label="Companies">
-            <Table.Thead>
-              <Table.Tr>
-                {COLUMNS.map(([column, kind]) => (
-                  <Table.Th key={column} data-kind={kind} scope="col">
-                    {column}
+        <>
+          <ReadinessCounts counts={readinessCounts(rows)} />
+          <div
+            className="detail-table-scroll"
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users must be able to scroll wide tables horizontally.
+            tabIndex={0}
+            role="region"
+            aria-label="Companies table"
+          >
+            <Table className="detail-table" aria-label="Companies">
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th data-kind="name" scope="col">
+                    Company
                   </Table.Th>
+                  <Table.Th data-kind="status" scope="col">
+                    Status
+                  </Table.Th>
+                  {showRetry ? (
+                    <Table.Th data-kind="instant" scope="col">
+                      Next retry (UTC)
+                    </Table.Th>
+                  ) : null}
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {rows.map((row) => (
+                  <CompanyReadiness
+                    key={row.company_id}
+                    identity={identity}
+                    row={row}
+                    month={month}
+                    showRetry={showRetry}
+                    expanded={expanded.includes(row.company_id)}
+                    onToggle={() => {
+                      setExpanded((current) =>
+                        current.includes(row.company_id)
+                          ? current.filter((id) => id !== row.company_id)
+                          : [...current, row.company_id],
+                      );
+                    }}
+                  />
                 ))}
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {rows.map((row) => (
-                <CompanyReadiness
-                  key={row.company_id}
-                  identity={identity}
-                  row={row}
-                  month={month}
-                  expanded={expanded.includes(row.company_id)}
-                  onToggle={() => {
-                    setExpanded((current) =>
-                      current.includes(row.company_id)
-                        ? current.filter((id) => id !== row.company_id)
-                        : [...current, row.company_id],
-                    );
-                  }}
-                />
-              ))}
-            </Table.Tbody>
-          </Table>
-        </div>
+              </Table.Tbody>
+            </Table>
+          </div>
+        </>
       ) : null}
-      {pageIndex > 0 || query.data?.hasNext ? (
-        <LookupPagination
-          label="companies"
-          pageLabel="Company page"
-          pageIndex={pageIndex}
-          hasNext={query.data?.hasNext ?? false}
-          disabled={query.isFetching}
-          onPageChange={changePage}
-        />
-      ) : null}
-    </Stack>
+    </section>
   );
 }

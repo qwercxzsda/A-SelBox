@@ -1,4 +1,3 @@
-import { formatRecordMonth } from "./date-display.ts";
 import type { CanonicalRow } from "./api/types.ts";
 import { isJsonObject } from "./api/validation.ts";
 import { decodeDetailPage, decodeDetailStrings } from "./detail-view-state.ts";
@@ -7,13 +6,19 @@ import {
   type PayoutVersionSelection,
 } from "./payout-report-scope.ts";
 
-export function payoutMonthStart(today: Date, offset: number) {
+/** The first day (UTC) of the month `offset` months from today's. */
+function payoutMonthStart(today: Date, offset: number) {
   return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1))
     .toISOString()
     .slice(0, 10);
 }
-export function payoutAvailability(today: Date): string {
-  return `Newest month: ${formatRecordMonth(payoutMonthStart(today, -3))}. ${formatRecordMonth(payoutMonthStart(today, -2))} follows on ${payoutMonthStart(today, 1)} UTC.`;
+/** The newest month with payout reports, the month after it, and the UTC day that one opens. */
+export function payoutCycle(today: Date) {
+  return {
+    newest: payoutMonthStart(today, -3).slice(0, 7),
+    next: payoutMonthStart(today, -2).slice(0, 7),
+    nextFrom: payoutMonthStart(today, 1),
+  };
 }
 export function decodeReadinessDrawer(value: unknown) {
   if (
@@ -22,7 +27,7 @@ export function decodeReadinessDrawer(value: unknown) {
     !/^\d{4}-(0[1-9]|1[0-2])$/.test(value.month)
   )
     return null;
-  return { month: value.month, page: decodeDetailPage(value.page) };
+  return { month: value.month };
 }
 
 export interface PayoutHistoryState {

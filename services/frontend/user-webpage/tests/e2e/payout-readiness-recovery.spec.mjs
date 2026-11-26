@@ -4,22 +4,27 @@ import { reviewDrawer, reviewMeasure } from "./financial-review-fixtures.mjs";
 
 const companyId = (index) => `0198b50b-701a-7000-8000-${String(index + 1).padStart(12, "0")}`;
 
+/** A company blocked by missing fee rates. */
+const readinessRow = (index, month) => ({
+  company_id: companyId(index),
+  company_name: `Company ${String(index + 1).padStart(2, "0")}`,
+  month,
+  eligible: "t",
+  mature: "t",
+  refresh_pending: "t",
+  failure_count: "1",
+  failure_reason: "SETUP_REQUIRED",
+  has_activity: "f",
+  has_report: "f",
+  last_success_at: null,
+  next_attempt_at: null,
+});
+
 async function openReadiness(page, companyCount = 1, requirementCount = 26) {
   const fixture = await openReviewReadiness(page, (fixture) => {
-    fixture.payoutReadinessRows = Array.from({ length: companyCount }, (_, index) => ({
-      company_id: companyId(index),
-      company_name: `Company ${String(index + 1).padStart(2, "0")}`,
-      month: "2026-04-01",
-      eligible: "t",
-      mature: "t",
-      refresh_pending: "t",
-      failure_count: "1",
-      failure_reason: "SETUP_REQUIRED",
-      has_activity: "f",
-      has_report: "f",
-      last_success_at: null,
-      next_attempt_at: null,
-    }));
+    fixture.payoutReadinessRows = Array.from({ length: companyCount }, (_, index) =>
+      readinessRow(index, "2026-04-01"),
+    );
     fixture.payoutSetupBlockers = Array.from({ length: requirementCount }, (_, index) => ({
       company_id: companyId(0),
       month: "2026-04-01",
@@ -35,33 +40,31 @@ async function openReadiness(page, companyCount = 1, requirementCount = 26) {
   return fixture;
 }
 
-test("a failed later readiness page keeps a route back to cached companies", async ({ page }) => {
-  const fixture = await openReadiness(page, 26);
-  fixture.payoutReadinessStatus = 503;
-  await readiness(page).getByRole("button", { name: "Next companies", exact: true }).click();
+test("a failed readiness read offers Retry and then lists the companies", async ({ page }) => {
+  const fixture = await openReviewReadiness(page, (state) => {
+    state.payoutReadinessStatus = 503;
+  });
   const alert = readiness(page).getByRole("alert");
   await expect(alert).toContainText("Could not load payout readiness");
   await expect(alert).toContainText("The server returned HTTP 503. Retrying automatically.");
-  await expect(alert.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
-  const previous = readiness(page).getByRole("button", { name: "Previous companies", exact: true });
-  await expect(previous).toBeVisible();
-  await expect(previous).toBeEnabled();
-  await previous.click();
+  fixture.payoutReadinessRows = [readinessRow(0, "2026-04-01")];
+  fixture.payoutReadinessStatus = 200;
+  await alert.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(readiness(page).getByText("Company 01", { exact: true })).toBeVisible();
-  await expect(readiness(page).getByText("Company 25", { exact: true })).toBeVisible();
-  await expect(previous).toBeDisabled();
+  await expect(alert).toBeHidden();
 });
 
-test("Retry reloads the failed readiness page", async ({ page }) => {
-  const fixture = await openReadiness(page, 26);
-  const region = readiness(page);
-  fixture.payoutReadinessStatus = 503;
-  await region.getByRole("button", { name: "Next companies", exact: true }).click();
-  const retry = region.getByRole("alert").getByRole("button", { name: "Retry", exact: true });
-  await expect(retry).toBeEnabled();
-  fixture.payoutReadinessStatus = 200;
-  await retry.click();
-  await expect(region.getByText("Company 26", { exact: true })).toBeVisible();
+test("every company is listed, read in batches of 100", async ({ page }) => {
+  const fixture = await openReadiness(page, 101);
+  await expect(
+    readiness(page).getByRole("table", { name: "Companies", exact: true }).locator("tbody tr"),
+  ).toHaveCount(101);
+  await expect(readiness(page).getByRole("button", { name: /companies$/ })).toHaveCount(0);
+  expect(
+    fixture.payoutReadinessRequests
+      .filter(({ endpoint }) => endpoint.endsWith("payout_readiness"))
+      .map(({ params }) => params.get("p_offset")),
+  ).toEqual(["0", "100"]);
 });
 
 test("a failed later setup page keeps a route back to cached requirements", async ({ page }) => {
@@ -90,19 +93,6 @@ test("a failed later setup page keeps a route back to cached requirements", asyn
   await expect(table).toContainText("BLOCKED-00");
 });
 
-test("cached readiness pages return to the first company with keyboard context", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 800 });
-  await openReadiness(page, 55);
-  const region = readiness(page);
-  await region.getByRole("button", { name: "Next companies", exact: true }).click();
-  await expect(region.getByText("Company 26", { exact: true })).toBeVisible();
-  await region.getByRole("button", { name: "Previous companies", exact: true }).click();
-  await expect(region.getByText("Company 01", { exact: true })).toBeInViewport();
-  await expect(region).toBeFocused();
-});
-
 test("cached setup pages return to the first requirement with keyboard context", async ({
   page,
 }) => {
@@ -124,47 +114,20 @@ test("cached setup pages return to the first requirement with keyboard context",
   ).toBeFocused();
 });
 
-test("another month starts its readiness companies on page 1, also one seen before", async ({
-  page,
-}) => {
+test("another month lists its own companies", async ({ page }) => {
   const fixture = await openReviewReadiness(page, (fixture) => {
     fixture.reviewMonths.push(
       reviewMeasure("2026-05", "FINANCES", "-10", "-1", null, 2),
       reviewMeasure("2026-05", "COMPANY", "-10", "-1", null, 2),
     );
-    fixture.payoutReadinessRows = ["2026-04-01", "2026-05-01"].flatMap((month) =>
-      Array.from({ length: 26 }, (_, index) => ({
-        company_id: companyId(index),
-        company_name: `Company ${String(index + 1).padStart(2, "0")}`,
-        month,
-        eligible: "t",
-        mature: "t",
-        refresh_pending: "f",
-        failure_count: "0",
-        failure_reason: null,
-        has_activity: "t",
-        has_report: "t",
-        last_success_at: null,
-        next_attempt_at: null,
-      })),
-    );
+    fixture.payoutReadinessRows = [readinessRow(0, "2026-04-01"), readinessRow(1, "2026-05-01")];
   });
-  const lastOffset = () => fixture.payoutReadinessRequests.at(-1).params.get("p_offset") ?? "0";
-  await readiness(page).getByRole("button", { name: "Next companies", exact: true }).click();
-  await expect(readiness(page).getByText("Company 26", { exact: true })).toBeVisible();
+  await expect(readiness(page).getByText("Company 01", { exact: true })).toBeVisible();
   await reviewDrawer(page, "April 2026")
     .getByRole("button", { name: "Next month", exact: true })
     .click();
   const may = page.getByRole("region", { name: "May 2026 payout readiness", exact: true });
-  await expect(may.getByText("Company 01", { exact: true })).toBeVisible();
+  await expect(may.getByText("Company 02", { exact: true })).toBeVisible();
+  await expect(may.getByText("Company 01", { exact: true })).toHaveCount(0);
   expect(fixture.payoutReadinessRequests.at(-1).params.get("p_month")).toBe("2026-05-01");
-  expect(lastOffset()).toBe("0");
-  await reviewDrawer(page, "May 2026")
-    .getByRole("button", { name: "Previous month", exact: true })
-    .click();
-  await expect(readiness(page).getByText("Company 01", { exact: true })).toBeVisible();
-  await expect(readiness(page).getByText("Company 26", { exact: true })).toHaveCount(0);
-  await expect(
-    readiness(page).getByRole("button", { name: "Previous companies", exact: true }),
-  ).toBeDisabled();
 });

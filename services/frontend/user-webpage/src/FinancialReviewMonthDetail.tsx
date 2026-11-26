@@ -14,22 +14,18 @@ import type { ReviewYear } from "./financial-review-model.ts";
 import { selectionFor, type ReviewSelection } from "./financial-review-view.ts";
 import type { OpenedOutcome } from "./FinancialReviewOutcomeTable.tsx";
 import { FinancialReviewBreakdown } from "./FinancialReviewBreakdown.tsx";
-import { FinancialReviewMonthNavigation } from "./FinancialReviewMonthNavigation.tsx";
+import { MonthNavigation } from "./MonthNavigation.tsx";
 import { FinancialReviewTotals } from "./FinancialReviewTotals.tsx";
 import { FinancialSourceRecord } from "./FinancialSourceRecord.tsx";
 import { PayoutReadiness } from "./PayoutReadiness.tsx";
 import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
 import { useWorkspacePreference } from "./use-workspace-preference.ts";
 
-/**
- * List names: "<outcome>:<marketplace>:<month>:<reason or group>" for records and
- * "READINESS:<marketplace>:<month>" for payout readiness companies.
- */
+/** List names: "<outcome>:<marketplace>:<month>:<reason or group>". */
 function reviewLists(marketplace: string, { month, reason, selboxGroup }: ReviewSelection) {
   return {
     difference: `DIFFERENCE:${marketplace}:${month}:${reason ?? "all"}`,
     selbox: `SELBOX:${marketplace}:${month}:${selboxGroup ?? "all"}`,
-    readiness: `READINESS:${marketplace}:${month}`,
   };
 }
 
@@ -50,29 +46,27 @@ function decodeListPages(value: unknown): ListPages {
  * The open month's list pages. Another month, reason or group starts its lists on page 1, also
  * one seen before: leaving a list forgets its page. A reload keeps the open lists' pages.
  */
-function useListPages({ difference, selbox, readiness }: ReviewLists) {
+function useListPages({ difference, selbox }: ReviewLists) {
   const [pages, setPages, correctPages] = useWorkspacePreference<ListPages>(
     "financial-review:pages",
     () => ({}),
     decodeListPages,
   );
-  const hasLeftList = Object.keys(pages).some(
-    (list) => list !== difference && list !== selbox && list !== readiness,
-  );
+  const hasLeftList = Object.keys(pages).some((list) => list !== difference && list !== selbox);
   useEffect(() => {
     if (!hasLeftList) return;
-    const open = [difference, selbox, readiness];
+    const open = [difference, selbox];
     correctPages((current) =>
       Object.fromEntries(Object.entries(current).filter(([list]) => open.includes(list))),
     );
-  }, [hasLeftList, difference, selbox, readiness, correctPages]);
+  }, [hasLeftList, difference, selbox, correctPages]);
   const page = (list: string) => ({
     pageIndex: pages[list] ?? 0,
     onPageChange: (pageIndex: number) => {
       setPages((current) => ({ ...current, [list]: pageIndex }));
     },
   });
-  return { difference: page(difference), selbox: page(selbox), readiness: page(readiness) };
+  return { difference: page(difference), selbox: page(selbox) };
 }
 
 /** An opened record and the records list that opened it. */
@@ -179,8 +173,8 @@ export function FinancialReviewMonthDetail({
         closeLabel={`Close ${label}`}
         headerActions={
           month && review ? (
-            <FinancialReviewMonthNavigation
-              year={review.year}
+            <MonthNavigation
+              label={`Months in ${String(review.year)}`}
               previous={index > 0 ? months.at(index - 1)?.month : undefined}
               next={months.at(index + 1)?.month}
               onStep={step}
@@ -242,12 +236,7 @@ export function FinancialReviewMonthDetail({
               help="Readiness covers every marketplace for each company."
             >
               {/* Keyed: each month reads its own expanded companies. */}
-              <PayoutReadiness
-                key={month.month}
-                identity={identity}
-                month={month.month}
-                {...listPages.readiness}
-              />
+              <PayoutReadiness key={month.month} identity={identity} month={month.month} />
             </DetailSection>
           </>
         ) : null}

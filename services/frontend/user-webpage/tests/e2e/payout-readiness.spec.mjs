@@ -41,18 +41,16 @@ function setup(fixture, administrator) {
 
 test("administrator can inspect blocked payout setup within Financial review", async ({ page }) => {
   const fixture = await openReviewReadiness(page, (state) => setup(state, true));
-  // One aligned row per company, with a short note and the next retry.
+  // One row per company: the status with what it means, and the next retry while one is due.
   const companies = readiness(page).getByRole("table", { name: "Companies", exact: true });
   await expect(companies.getByRole("columnheader")).toHaveText([
     "Company",
     "Status",
-    "Note",
     "Next retry (UTC)",
   ]);
   const company = companies.getByRole("row", { name: /^Payout Company/ });
   await expect(company.getByRole("cell")).toHaveText([
-    "Blocked",
-    "Missing fee ratesShow setup requirements",
+    "BlockedMissing fee ratesShow setup requirements",
     "2026-10-18 18:00:00",
   ]);
   expect(
@@ -88,13 +86,14 @@ test("administrator can inspect blocked payout setup within Financial review", a
 });
 
 for (const administrator of [false, true]) {
-  test(`${administrator ? "administrator" : "member"} sees newest mature month readiness`, async ({
+  test(`${administrator ? "administrator" : "member"} sees the newest month's readiness`, async ({
     page,
   }) => {
     const fixture = await mockSupabase(page);
     await page.clock.setFixedTime(new Date("2026-11-26T00:00:00Z"));
     setup(fixture, administrator);
-    fixture.payoutReadinessRows[0].month = "2026-08-01";
+    const blocked = fixture.payoutReadinessRows[0];
+    blocked.month = "2026-08-01";
     if (administrator) {
       fixture.payoutRows = [
         {
@@ -108,43 +107,61 @@ for (const administrator of [false, true]) {
           company_amount: "95",
         },
       ];
-      const first = fixture.payoutReadinessRows[0];
-      fixture.payoutReadinessRows.push(
+      // The blocked company comes last from the server, after a full batch of pending ones.
+      fixture.payoutReadinessRows = [
         ...Array.from({ length: 100 }, (_, i) => ({
-          ...first,
+          ...blocked,
           company_id: `0198b50b-701a-7000-8001-${String(i).padStart(12, "0")}`,
+          company_name: `Pending Company ${String(i).padStart(3, "0")}`,
           failure_count: "0",
           failure_reason: null,
         })),
-      );
+        blocked,
+      ];
     }
     await signIn(page);
     await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
-    await expect(
-      page.getByText("Newest month: August 2026. September 2026 follows on 2026-12-01 UTC."),
-    ).toBeVisible();
-    const open = page.getByRole("button", { name: "Readiness", exact: true });
+    const cycle = page.getByRole("group", { name: "Payout cycle", exact: true });
+    await expect(cycle.getByRole("term")).toHaveText([
+      "Newest month",
+      administrator ? "Readiness" : "Your report",
+      "Next month",
+    ]);
+    await expect(cycle.getByRole("definition")).toHaveText([
+      "August 2026",
+      administrator ? "1 company blockedBy company100 pending" : "BlockedMissing fee rates",
+      "September 2026Available from 2026-12-01 (UTC)",
+    ]);
+    const open = cycle.getByRole("button", { name: "By company", exact: true });
     if (administrator) {
-      await expect(page.getByText("100 pending", { exact: true })).toBeVisible();
-      await expect(page.getByText("1 blocked", { exact: true })).toBeVisible();
       await open.press("Enter");
       const drawer = page.getByRole("dialog", { name: "Payout readiness", exact: true });
-      await expect(drawer.getByLabel("Month", { exact: true })).toHaveValue("2026-08");
-      await expect(drawer.getByRole("table", { name: "Companies", exact: true })).toBeVisible();
+      await expect(drawer.locator(".detail-drawer-context")).toHaveText("August 2026");
       await expect(page).toHaveURL(/readiness=2026-08/);
-      await drawer.getByRole("button", { name: "Next companies" }).press("Enter");
-      await expect(page).toHaveURL(/readinessPage=2/);
-      await page.reload();
-      await expect(drawer).toBeVisible();
-      await expect(drawer.getByText("Company page 2")).toBeVisible();
-      await drawer.getByLabel("Month", { exact: true }).selectOption("2026-04");
+      await expect(drawer.getByRole("list", { name: "Companies by status" })).toHaveText(
+        "1 blocked100 pending",
+      );
+      // Every company in one list, the most urgent first.
+      const rows = drawer
+        .getByRole("table", { name: "Companies", exact: true })
+        .locator("tbody tr");
+      await expect(rows).toHaveCount(101);
+      await expect(rows.first()).toContainText("Payout Company");
+      const months = drawer.getByRole("navigation", { name: "Months with payout reports" });
+      await expect(months.getByRole("button", { name: "Next month" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      await months.getByRole("button", { name: "Previous month" }).press("Enter");
+      await expect(drawer.locator(".detail-drawer-context")).toHaveText("April 2026");
       await expect(page).toHaveURL(/readiness=2026-04/);
-      await expect(page).not.toHaveURL(/readinessPage/);
+      await expect(drawer.getByText("No companies in this scope", { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(drawer.locator(".detail-drawer-context")).toHaveText("April 2026");
       await page.keyboard.press("Escape");
       await expect(drawer).toBeHidden();
+      await expect(page).not.toHaveURL(/readiness=/);
     } else {
-      await expect(page.getByText("Blocked", { exact: true })).toBeVisible();
-      await expect(page.getByText("Missing fee rates", { exact: true })).toBeVisible();
       await expect(open).toHaveCount(0);
     }
     expect(fixture.events.some(({ endpoint }) => endpoint.endsWith("payout_report_policy"))).toBe(
@@ -153,7 +170,7 @@ for (const administrator of [false, true]) {
   });
 }
 
-test("a member can retry the readiness line on a phone", async ({ page }) => {
+test("a member can retry the readiness on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const fixture = await mockSupabase(page);
   await page.clock.setFixedTime(new Date("2026-11-26T00:00:00Z"));

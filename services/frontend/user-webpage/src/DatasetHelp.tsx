@@ -19,8 +19,8 @@ export function DatasetHelp({ dataset }: { dataset: TableDatasetKey }) {
         <p>
           Reports appear two months after each month ends. Latest marks the newest saved version for
           each company, month, marketplace, and currency. Show versions opens earlier snapshots.
-          Saved amounts retain their original inputs. The readiness line shows processing status for
-          the newest mature month.
+          Saved amounts retain their original inputs. Readiness says how far the newest month's
+          reports are.
         </p>
       ) : null}
       <p>

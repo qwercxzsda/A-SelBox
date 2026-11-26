@@ -1,0 +1,102 @@
+/* The payout cycle in two cards: the newest month with how far its reports are, and the next. */
+.payout-cycle {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+/* The readiness belongs to the newest month, so the two share a card with a rule between. */
+.payout-cycle-newest {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.payout-cycle-readiness {
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--ui-border);
+}
+
+/* The status on the left, the way to the companies behind it on the right. */
+.payout-cycle-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+/* A dot in the tone of the status says how the month stands before the words are read. */
+.payout-cycle-headline > [data-tone]::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 8px;
+  border-radius: 50%;
+  background: currentcolor;
+  vertical-align: 1px;
+}
+
+.payout-cycle-headline > [data-tone="success"]::before {
+  color: var(--ui-status-success-text);
+}
+
+.payout-cycle-headline > [data-tone="warning"]::before {
+  color: var(--ui-status-warning-text);
+}
+
+.payout-cycle-headline > [data-tone="info"]::before {
+  color: var(--ui-status-info-text);
+}
+
+.payout-cycle-headline > [data-tone="neutral"]::before {
+  color: var(--ui-status-neutral-text);
+}
+
+/*
+ * On a phone the cards stack and each fact is one row, its name on the left and its value on
+ * the right, so the list of reports stays near the top of the screen.
+ */
+@media (max-width: 720px) {
+  .payout-cycle {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .payout-cycle-newest {
+    grid-auto-flow: row;
+    gap: 12px;
+  }
+
+  .payout-cycle-fact {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: 16px;
+  }
+
+  .payout-cycle-fact dd {
+    align-items: flex-end;
+    margin: 0;
+    text-align: end;
+  }
+
+  .payout-cycle-readiness {
+    padding-block-start: 12px;
+    padding-inline-start: 0;
+    border-block-start: 1px solid var(--ui-border);
+    border-inline-start: 0;
+  }
+
+  .payout-cycle-headline {
+    justify-content: flex-end;
+  }
+
+  /* The button's text, not its padding, lines up with the values above and below it. */
+  .payout-cycle-headline > button {
+    margin-inline-end: calc(-1 * var(--button-padding-x));
+  }
+}

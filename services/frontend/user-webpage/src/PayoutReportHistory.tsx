@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Table, Text } from "@mantine/core";
 import type { CanonicalRow } from "./api/types.ts";
 import { DETAIL_PAGE_SIZE } from "./api/pagination.ts";
@@ -36,6 +36,11 @@ export function PayoutReportHistory({
   function focusControls() {
     controls.current?.focus({ preventScroll: true });
   }
+  // A failed page puts its alert where the versions were, which can be below the fold.
+  const failed = query.isError;
+  useEffect(() => {
+    if (failed) controls.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [failed]);
   /** The pager sits above the versions, so paging keeps the scroll position like list tabs. */
   function changePage(next: number) {
     focusControls();

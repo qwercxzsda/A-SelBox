@@ -1,15 +1,24 @@
 .payout-readiness {
-  scroll-margin-top: calc(
-    var(--ui-drawer-content-header-height, var(--ui-drawer-header-height)) + 16px
-  );
-  outline: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.payout-readiness-note {
+.readiness-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The status, what it means for this company, and the way to its setup requirements. */
+.payout-readiness-status {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 4px;
 }
 
 /* A company's setup requirements span the whole row beneath it. */

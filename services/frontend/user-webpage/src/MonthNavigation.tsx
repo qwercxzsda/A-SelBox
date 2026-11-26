@@ -1,4 +1,5 @@
 import { Button, Group } from "@mantine/core";
+import "./MonthNavigation.css";
 
 const STEPS = [
   { key: "previous", label: "Previous month", path: "m10 3-5 5 5 5" },
@@ -21,31 +22,26 @@ function StepArrow({ path }: { path: string }) {
 }
 
 /**
- * Steps to the year's previous or next month with activity, in the drawer header so it never
- * moves with the records. Narrow drawers show the arrows only; the names stay the same.
+ * Steps to the previous or next month a month drawer offers, in the drawer header so it never
+ * moves with the content. Narrow drawers show the arrows only; the names stay the same.
  * An unavailable step keeps focus but does nothing.
  */
-export function FinancialReviewMonthNavigation({
-  year,
+export function MonthNavigation({
+  label,
   previous,
   next,
   onStep,
 }: {
-  year: number;
-  /** YYYY-MM, or undefined at the first or last month with activity. */
+  /** Names the months stepped through, such as "Months in 2026". */
+  label: string;
+  /** YYYY-MM, or undefined at the first or last month. */
   previous: string | undefined;
   next: string | undefined;
   onStep: (month: string) => void;
 }) {
   const targets = { previous, next };
   return (
-    <Group
-      component="nav"
-      aria-label={`Months in ${String(year)}`}
-      className="financial-review-month-navigation"
-      gap="xs"
-      wrap="nowrap"
-    >
+    <Group component="nav" aria-label={label} className="month-navigation" gap="xs" wrap="nowrap">
       {STEPS.map(({ key, label, path }) => {
         const target = targets[key];
         const arrow = <StepArrow path={path} />;
@@ -54,7 +50,7 @@ export function FinancialReviewMonthNavigation({
             key={key}
             variant="default"
             size="xs"
-            className="financial-review-month-step"
+            className="month-step"
             aria-label={label}
             aria-disabled={!target}
             data-disabled={!target || undefined}
@@ -65,7 +61,7 @@ export function FinancialReviewMonthNavigation({
               if (target) onStep(target);
             }}
           >
-            <span className="financial-review-month-step-label">{label}</span>
+            <span className="month-step-label">{label}</span>
           </Button>
         );
       })}

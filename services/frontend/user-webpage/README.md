@@ -279,11 +279,14 @@ access-pending screen until an administrator assigns a company.
 
 ### Payout reports
 
-- The heading names the newest eligible month and the UTC date the next month becomes eligible.
-- The readiness line beneath it covers that month. A member sees their company's status and note. An
-  administrator sees how many companies are in each status, and Readiness opens a drawer with each
-  company's state for a chosen month (`readiness`, `readinessPage` in the URL); a company blocked by
-  missing fee rates lists them, each with Fee periods, which opens Current fees at the SKU.
+- Two cards above the list give the payout cycle. One holds the newest eligible month with its
+  readiness; the other the next month and the UTC date it becomes eligible.
+- A member's readiness is their company's status and note. An administrator's is a headline (what is
+  blocked, else what is in progress, else that all reports are complete) with the counts of the
+  other statuses. By company opens a drawer (`readiness` in the URL) listing every company, most
+  urgent first, for a month; Previous month and Next month step through the months with reports. A
+  company blocked by missing fee rates lists them, each with Fee periods, which opens Current fees
+  at the SKU.
 - One row per latest report, grouped by month. Show versions appears when the scope has an earlier
   report. Search matches month, marketplace or currency.
 - A report's drawer shows its amounts by type and records by posting date, earlier saved versions,
@@ -378,8 +381,8 @@ order or storage month) from the loaded rows.
 - A month (bar, Enter, arrow keys, or a Months table row) opens its drawer; a reason segment opens
   it with that reason selected. Previous/Next month step through months with activity.
 - The drawer shows the month's totals, Differences by reason and SelBox types by group. A reason or
-  group narrows the records (50 per page); a chip clears it. Payout readiness, collapsed, shows each
-  company's report state; blocked companies list their missing fee rates.
+  group narrows the records (50 per page); a chip clears it. Payout readiness, collapsed, lists each
+  company's report state, most urgent first; blocked companies list their missing fee rates.
 - Differences records show the assignment name above its reference ID when known. Differences help
   explains each reason. Assign opens Assignments with the reference ID, or Current fees with the SKU
   when the record has no reference ID. Returning restores the month.

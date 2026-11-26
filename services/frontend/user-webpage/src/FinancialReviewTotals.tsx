@@ -31,13 +31,13 @@ export function FinancialReviewTotals({
       data-placeholder={isPlaceholderData || undefined}
     >
       {TOTALS.map(([key, title]) => (
-        <div key={key} className="financial-review-total" data-measure={key}>
+        <div key={key} className="ui-tile financial-review-total" data-measure={key}>
           <dt>{title}</dt>
           <dd>
-            <span className="financial-review-total-value">
+            <span className="ui-tile-value financial-review-total-value">
               {totals ? formatExactMoney(totals[key].amount, currency) : "—"}
             </span>
-            <span className="financial-review-total-tax">
+            <span className="ui-tile-note financial-review-total-tax">
               Tax: {totals ? formatExactAmount(totals[key].tax, currency) : "—"}
             </span>
           </dd>

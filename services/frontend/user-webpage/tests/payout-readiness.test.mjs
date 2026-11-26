@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createApiClient } from "../src/api/client.ts";
 import { SETTINGS, COMPANY_ID, OTHER_COMPANY_ID, csvRecord } from "./api-fixtures.mjs";
-import { payoutReadinessState } from "../src/payout-readiness.ts";
+import {
+  byUrgency,
+  payoutReadinessState,
+  readinessCounts,
+  readinessDetail,
+  readinessSummary,
+} from "../src/payout-readiness.ts";
 
 const row = {
   company_id: COMPANY_ID,
@@ -19,7 +25,7 @@ const row = {
   next_attempt_at: "2026-10-18T18:00:00Z",
 };
 
-test("readiness loads only the requested month/company page without a count or source scan", async () => {
+test("readiness reads the requested month and company without a count or source scan", async () => {
   const controller = new AbortController();
   const client = createApiClient(SETTINGS, async (url, init) => {
     const parsed = new URL(url);
@@ -27,31 +33,31 @@ test("readiness loads only the requested month/company page without a count or s
     assert.equal(parsed.pathname, "/rest/v1/rpc/payout_readiness");
     assert.equal(params.get("p_month"), "2026-04-01");
     assert.equal(params.get("p_company_ids"), `{${COMPANY_ID}}`);
-    assert.equal(params.get("p_limit"), "26");
-    assert.equal(params.get("p_offset"), "25");
+    assert.equal(params.get("p_limit"), "100");
+    assert.equal(params.get("p_offset"), "0");
     assert.equal(init.headers.Prefer, undefined);
     assert.ok(init.signal instanceof AbortSignal);
     const selected = params.get("select").split(",");
     assert.deepEqual(selected, [...selected].sort());
     return new Response(csvRecord(row));
   });
-  const result = await client.fetchPayoutReadiness(
+  const rows = await client.fetchPayoutReadiness(
     "access",
     "2026-04",
     [COMPANY_ID],
-    1,
     controller.signal,
   );
-  assert.deepEqual(result.rows[0], {
-    ...row,
-    eligible: true,
-    mature: true,
-    refresh_pending: true,
-    failure_count: 1,
-    has_report: false,
-    has_activity: false,
-  });
-  assert.equal(result.hasNext, false);
+  assert.deepEqual(rows, [
+    {
+      ...row,
+      eligible: true,
+      mature: true,
+      refresh_pending: true,
+      failure_count: 1,
+      has_report: false,
+      has_activity: false,
+    },
+  ]);
 });
 
 test("blocker details retain exact SKU spelling and use a single company/month", async () => {
@@ -82,7 +88,6 @@ test("readiness rejects invalid request scope and untrusted response scope", asy
   for (const month of ["2026-4", "2026-04-01", "0000-01", "2026-13"])
     await assert.rejects(noRequest.fetchPayoutReadiness("access", month));
   await assert.rejects(noRequest.fetchPayoutReadiness("access", "2026-04", ["other"]));
-  await assert.rejects(noRequest.fetchPayoutReadiness("access", "2026-04", [], -1));
   await assert.rejects(noRequest.fetchPayoutSetupBlockers("access", "other", "2026-04"));
   for (const bad of [
     { ...row, month: "2026-05-01" },
@@ -145,7 +150,7 @@ test("readiness presentation is derived from operational facts in the browser", 
   }
 });
 
-test("readiness summary reads past a full batch even at an exact multiple of 100", async () => {
+test("readiness reads past a full batch even at an exact multiple of 100", async () => {
   const offsets = [];
   const client = createApiClient(SETTINGS, async (url) => {
     const params = new URL(url).searchParams;
@@ -154,6 +159,81 @@ test("readiness summary reads past a full batch even at an exact multiple of 100
     const [header, line] = csvRecord(row).split("\n");
     return new Response([header, ...Array(offsets.length === 1 ? 100 : 0).fill(line)].join("\n"));
   });
-  assert.equal((await client.fetchAllPayoutReadiness("access", "2026-04", [])).length, 100);
+  assert.equal((await client.fetchPayoutReadiness("access", "2026-04")).length, 100);
   assert.deepEqual(offsets, ["0", "100"]);
+});
+
+/** Facts in one status, named after it. */
+function company(status) {
+  const facts = {
+    ...row,
+    company_name: status,
+    eligible: true,
+    mature: true,
+    refresh_pending: false,
+    failure_count: 0,
+    failure_reason: null,
+    has_report: true,
+    has_activity: true,
+    next_attempt_at: null,
+  };
+  return {
+    BLOCKED: {
+      ...facts,
+      refresh_pending: true,
+      failure_count: 1,
+      failure_reason: "SETUP_REQUIRED",
+    },
+    PENDING: { ...facts, has_report: false, has_activity: false },
+    UPDATING: { ...facts, refresh_pending: true },
+    COMPLETE: facts,
+    NO_ACTIVITY: { ...facts, has_activity: false },
+    NOT_SCHEDULED: { ...facts, eligible: false, has_report: false, has_activity: false },
+  }[status];
+}
+const companies = (...statuses) => statuses.map(company);
+
+test("companies are counted and listed most urgent first", () => {
+  const rows = companies("COMPLETE", "NOT_SCHEDULED", "PENDING", "BLOCKED", "COMPLETE", "UPDATING");
+  assert.deepEqual(readinessCounts(rows), [
+    { status: "BLOCKED", count: 1 },
+    { status: "PENDING", count: 1 },
+    { status: "UPDATING", count: 1 },
+    { status: "COMPLETE", count: 2 },
+    { status: "NOT_SCHEDULED", count: 1 },
+  ]);
+  assert.deepEqual(
+    [...rows].sort(byUrgency).map((facts) => facts.company_name),
+    ["BLOCKED", "PENDING", "UPDATING", "COMPLETE", "COMPLETE", "NOT_SCHEDULED"],
+  );
+});
+
+test("the summary names what is blocked, else in progress, else complete, and counts the rest", () => {
+  for (const [statuses, label, tone, note] of [
+    [
+      ["COMPLETE", "BLOCKED", "PENDING", "BLOCKED", "UPDATING"],
+      "2 companies blocked",
+      "warning",
+      "1 pending · 1 updating · 1 complete",
+    ],
+    [["BLOCKED"], "1 company blocked", "warning", "1 company"],
+    [["PENDING", "UPDATING", "COMPLETE"], "2 reports in progress", "info", "1 complete"],
+    [["UPDATING", "NO_ACTIVITY"], "1 report in progress", "info", "1 no activity"],
+    [["COMPLETE", "NO_ACTIVITY"], "All reports complete", "success", "2 companies"],
+    [["COMPLETE", "NOT_SCHEDULED"], "All reports complete", "success", "1 not scheduled"],
+    [["NOT_SCHEDULED"], "No reports scheduled", "neutral", "1 company"],
+    [[], "No companies", "neutral", "0 companies"],
+  ])
+    assert.deepEqual(readinessSummary(companies(...statuses)), {
+      headline: { label, tone },
+      note,
+    });
+});
+
+test("a company's note is kept where it adds to the status", () => {
+  const detail = (status) => readinessDetail(payoutReadinessState(company(status)));
+  assert.equal(detail("BLOCKED"), "Missing fee rates");
+  assert.equal(detail("PENDING"), "Waiting for processing");
+  assert.equal(detail("COMPLETE"), null);
+  assert.equal(detail("NO_ACTIVITY"), null);
 });
