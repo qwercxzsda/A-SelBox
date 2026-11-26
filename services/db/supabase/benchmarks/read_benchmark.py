@@ -222,11 +222,11 @@ def _transaction_cases(connection: Connection, administrator: bool) -> list[Case
     return cases
 
 
-# For each outcome in one marketplace-year: the month with most records, then its largest
-# reason or group.
+# For each outcome in one marketplace-year (year, then marketplace): the month with most records,
+# then its largest reason or group.
 _BUSIEST_REVIEW_MONTHS: LiteralString = (
-    "with months as (select * from public.financial_review_months(%s,%s) "
-    "where measure in ('DIFFERENCE','SELBOX')), "
+    "with months as (select * from public.financial_review_months(%s) "
+    "where marketplace_name=%s and measure in ('DIFFERENCE','SELBOX')), "
     "busiest as (select distinct on(measure) measure,month from months "
     "group by 1,2 order by measure,sum(amount_count) desc,month) "
     "select distinct on(measure) measure,month,reason,selbox_group "
@@ -245,10 +245,17 @@ def _review_cases(connection: Connection) -> list[Case]:
     ).fetchone()
     busiest: dict[str, tuple[object, ...]] = {}
     if scope is not None:
-        for outcome, month, reason, group in connection.execute(_BUSIEST_REVIEW_MONTHS, scope):
+        for outcome, month, reason, group in connection.execute(
+            _BUSIEST_REVIEW_MONTHS, (scope[1], scope[0])
+        ):
             busiest[outcome] = (outcome, month, scope[0], reason, group)
     cases = [
-        Case("review_months", "select * from public.financial_review_months(%s,%s)", scope, missing)
+        Case(
+            "review_months",
+            "select * from public.financial_review_months(%s)",
+            scope and (scope[1],),
+            missing,
+        )
     ]
     for outcome in ("DIFFERENCE", "SELBOX"):
         found = busiest.get(outcome)

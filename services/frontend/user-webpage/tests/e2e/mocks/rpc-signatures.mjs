@@ -19,7 +19,7 @@ const SIGNATURES = {
   payout_setup_blockers: { required: ["p_company_id", "p_month"], optional: PAGE },
   payout_readiness: { required: ["p_month"], optional: ["p_company_ids", ...PAGE] },
   payout_search_months: {},
-  financial_review_months: { required: ["p_marketplace", "p_year"] },
+  financial_review_months: { required: ["p_year"] },
   financial_outcome_page: {
     required: ["p_outcome", "p_month", "p_marketplace"],
     optional: ["p_reason", "p_selbox_group", ...PAGE],

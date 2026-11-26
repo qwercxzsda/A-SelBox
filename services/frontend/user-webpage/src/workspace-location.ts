@@ -111,8 +111,11 @@ export function locationPreference(
   if (name === "assignments:list" && tab === "assignments")
     return memberScoped(account, readAssignmentLocation(p, saved));
   if (tab === "financial-review" && name === "financial-review:view") {
+    // Without a marketplace the link is to All marketplaces, whose open month names its own.
+    const marketplace = p.get("marketplace");
     return decodeFinancialReviewView({
-      marketplace: p.get("marketplace"),
+      allMarketplaces: marketplace === null,
+      marketplace: marketplace ?? p.get("in"),
       year: p.get("year"),
       month: p.get("row"),
       reason: p.get("reason"),
@@ -195,11 +198,14 @@ export function workspaceLocation(url: URL, account: AppAccount, preferences: Pr
       preferences.get("financial-review:view") ??
         locationPreference(url, account, "financial-review:view", null),
     );
-    p.set("marketplace", review.marketplace);
+    if (!review.allMarketplaces) p.set("marketplace", review.marketplace);
     p.set("year", String(review.year));
-    if (review.month) p.set("row", review.month);
-    if (review.reason) p.set("reason", review.reason);
-    if (review.selboxGroup) p.set("group", review.selboxGroup);
+    if (review.month) {
+      p.set("row", review.month);
+      if (review.reason) p.set("reason", review.reason);
+      if (review.selboxGroup) p.set("group", review.selboxGroup);
+      if (review.allMarketplaces) p.set("in", review.marketplace);
+    }
   }
   if (selected) {
     p.set("report", selected.reportId);

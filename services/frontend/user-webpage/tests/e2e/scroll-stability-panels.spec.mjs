@@ -149,6 +149,7 @@ for (const viewport of VIEWPORTS) {
       const marketplace = scope.getByLabel("Marketplace", { exact: true });
       const months = monthsTable(page).locator("tbody tr");
       await year.selectOption("2025");
+      await marketplace.selectOption("Amazon.com");
       await expect(months).toHaveCount(2);
       const empty = () => expect(page.getByText("No activity in", { exact: false })).toBeVisible();
       for (const [y, select, value, settled] of [
@@ -158,9 +159,10 @@ for (const viewport of VIEWPORTS) {
         [0.3, marketplace, "Amazon.com", () => expect(months).toHaveCount(2)],
       ]) {
         await placeAt(page, scope, y);
+        // Only a year is read; a marketplace's page comes from the year already loaded.
         await expectStays(page, [scope, select], {
           action: () => select.selectOption(value),
-          held: settled === empty ? held : null,
+          held: select === year && settled === empty ? held : null,
           settled,
         });
       }
@@ -174,6 +176,7 @@ for (const viewport of VIEWPORTS) {
       await signIn(page);
       await page.getByRole("tab", { name: "Financial review", exact: true }).click();
       await page.getByLabel("Year", { exact: true }).selectOption("2025");
+      await page.getByLabel("Marketplace", { exact: true }).selectOption("Amazon.com");
       await monthsTable(page)
         .getByRole("row", { name: /^January 2025/ })
         .click();

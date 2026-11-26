@@ -12,6 +12,9 @@ export const FIRST_REVIEW_YEAR = 2024;
 const DEFAULT_REVIEW_MARKETPLACE = "Amazon.com";
 
 export interface FinancialReviewView {
+  /** The worklist of every marketplace, or the page of `marketplace`. */
+  allMarketplaces: boolean;
+  /** The marketplace's page, or on All marketplaces the marketplace of the open month. */
   marketplace: string;
   year: number;
   /** The open month drawer (YYYY-MM within `year`), or "". */
@@ -56,6 +59,35 @@ export function reviewMonthCount(year: number, now = new Date()): number {
   return year < currentReviewYear(now) ? 12 : now.getUTCMonth() + 1;
 }
 
+/** "1 marketplace", "1,234 difference records": a count with its regular plural noun. */
+export function reviewCount(count: number, singular: string): string {
+  return `${count.toLocaleString("en-US")} ${singular}${count === 1 ? "" : "s"}`;
+}
+
+/** The visible month names of chart axes and table headings, January first. */
+export const MONTH_ABBREVIATIONS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+/** The months shown for a year (YYYY-MM), January first. */
+export function reviewMonths(year: number, now = new Date()): string[] {
+  return Array.from(
+    { length: reviewMonthCount(year, now) },
+    (_, index) => `${String(year)}-${String(index + 1).padStart(2, "0")}`,
+  );
+}
+
 function decodeYear(value: unknown, now: Date): number {
   const year = typeof value === "string" ? Number(value) : value;
   return typeof year === "number" &&
@@ -66,7 +98,10 @@ function decodeYear(value: unknown, now: Date): number {
     : currentReviewYear(now);
 }
 
-/** Saved and linked values outside the constant options fall back to the defaults. */
+/**
+ * Saved and linked values outside the constant options fall back to the defaults: All
+ * marketplaces in the current year.
+ */
 export function decodeFinancialReviewView(value: unknown, now = new Date()): FinancialReviewView {
   const data = isJsonObject(value) ? value : {};
   const year = decodeYear(data.year, now);
@@ -77,6 +112,7 @@ export function decodeFinancialReviewView(value: unknown, now = new Date()): Fin
       ? data.month
       : "";
   return {
+    allMarketplaces: data.allMarketplaces !== false,
     marketplace: isMarketplace(data.marketplace) ? data.marketplace : DEFAULT_REVIEW_MARKETPLACE,
     year,
     month,

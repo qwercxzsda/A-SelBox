@@ -6,8 +6,8 @@ export const REVIEW_PATHS = new Set([
 
 /**
  * Financial review RPCs. `fixture.reviewMonths` holds months RPC rows with a `marketplace_name`
- * (default Amazon.com); `fixture.reviewOutcomes` holds outcome rows. Both filter like the database,
- * and outcome pages apply the limit and offset after the filters.
+ * (default Amazon.com) for every marketplace; `fixture.reviewOutcomes` holds outcome rows. Both
+ * filter like the database, and outcome pages apply the limit and offset after the filters.
  */
 export async function respondWithFinancialReview(fixture, { request, url, user, reply, csvReply }) {
   const params = url.searchParams;
@@ -19,16 +19,14 @@ export async function respondWithFinancialReview(fixture, { request, url, user, 
     const { p_source_row_id, p_source_version_id } = request.postDataJSON();
     return reply(fixture.documentCharges?.[p_source_row_id]?.[p_source_version_id] ?? null);
   }
-  const marketplace = params.get("p_marketplace");
   const columns = params.get("select").split(",");
   if (url.pathname.endsWith("/financial_review_months")) {
-    const rows = (fixture.reviewMonths ?? []).filter(
-      (row) =>
-        row.month.startsWith(`${params.get("p_year")}-`) &&
-        (row.marketplace_name ?? "Amazon.com") === marketplace,
-    );
+    const rows = (fixture.reviewMonths ?? [])
+      .filter((row) => row.month.startsWith(`${params.get("p_year")}-`))
+      .map((row) => ({ marketplace_name: "Amazon.com", ...row }));
     return csvReply(columns, rows, rows.length, 0, false);
   }
+  const marketplace = params.get("p_marketplace");
   const month = params.get("p_month").slice(0, 7);
   const rows = (fixture.reviewOutcomes ?? []).filter(
     (row) =>

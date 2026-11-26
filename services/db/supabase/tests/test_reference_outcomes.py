@@ -604,6 +604,6 @@ class ReferenceOutcomeTests(ReferenceFixture):
         totals = self.connection.execute(
             "select sum(base_amount) filter (where measure='FINANCES'),"
             "sum(base_amount) filter (where measure<>'FINANCES') "
-            "from private.monthly_outcomes(null,null,null)"
+            "from private.monthly_outcomes(null,null)"
         ).fetchone()
         self.assertEqual(totals, (Decimal("-1.20"), Decimal("-1.20")))

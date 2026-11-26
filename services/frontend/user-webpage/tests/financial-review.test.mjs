@@ -7,12 +7,17 @@ import {
   projectDifferenceChart,
   stackReasons,
 } from "../src/financial-review-chart.ts";
-import { buildReviewYear } from "../src/financial-review-model.ts";
+import {
+  buildReviewYear,
+  buildReviewYears,
+  marketplaceYear,
+} from "../src/financial-review-model.ts";
 import {
   CLOSED_REVIEW_MONTH,
   FIRST_REVIEW_YEAR,
   decodeFinancialReviewView,
   reviewMonthCount,
+  reviewMonths,
   reviewYears,
   selectionFor,
 } from "../src/financial-review-view.ts";
@@ -21,13 +26,14 @@ import { locationPreference, workspaceLocation } from "../src/workspace-location
 import { SETTINGS, csvRecord } from "./api-fixtures.mjs";
 
 const NOW = new Date("2026-11-25T12:00:00Z");
-const SCOPE = { marketplace: "Amazon.com", year: 2026, currency: "USD" };
+const SCOPE = { marketplace: "Amazon.com", year: 2026 };
 const ROW_ID = "0198b50b-701a-7000-8000-000000000042";
 
 /** A months RPC row in the decoded shape. */
-function measure(month, kind, base, tax = "0", code = null, count = 1) {
+function measure(month, kind, base, tax = "0", code = null, count = 1, marketplace = "Amazon.com") {
   return {
     month,
+    marketplace,
     measure: kind,
     reason: kind === "DIFFERENCE" ? code : null,
     selboxGroup: kind === "SELBOX" ? code : null,
@@ -55,6 +61,7 @@ function csvClient(rowsFor, requests = []) {
 
 const monthRow = (overrides) => ({
   month: "2026-04-01",
+  marketplace_name: "Amazon.com",
   currency: "USD",
   measure: "DIFFERENCE",
   reason: "ROUNDING",
@@ -65,23 +72,28 @@ const monthRow = (overrides) => ({
   ...overrides,
 });
 
-test("the months RPC takes the marketplace and year and decodes exact measures", async () => {
+test("the months RPC takes the year and decodes exact measures of every marketplace", async () => {
   const requests = [];
   const client = csvClient(
-    () => [monthRow(), monthRow({ measure: "FINANCES", reason: null, base_amount: "14.9485" })],
+    () => [
+      monthRow(),
+      monthRow({ measure: "FINANCES", reason: null, base_amount: "14.9485" }),
+      monthRow({ marketplace_name: "Amazon.de", currency: "EUR" }),
+    ],
     requests,
   );
-  const rows = await client.fetchReviewMonths("access", { marketplace: "Amazon.com", year: 2026 });
+  const rows = await client.fetchReviewMonths("access", { year: 2026 });
   const params = requests[0].searchParams;
   assert.equal(requests[0].pathname, "/rest/v1/rpc/financial_review_months");
   assert.deepEqual(
     [...params.keys()].filter((key) => key.startsWith("p_")),
-    ["p_marketplace", "p_year"],
+    ["p_year"],
   );
-  assert.deepEqual([params.get("p_marketplace"), params.get("p_year")], ["Amazon.com", "2026"]);
+  assert.equal(params.get("p_year"), "2026");
   assert.equal(params.get("select"), params.get("select").split(",").sort().join(","));
   assert.deepEqual(rows[0], {
     month: "2026-04",
+    marketplace: "Amazon.com",
     measure: "DIFFERENCE",
     reason: "ROUNDING",
     selboxGroup: null,
@@ -90,11 +102,15 @@ test("the months RPC takes the marketplace and year and decodes exact measures",
     count: 3,
   });
   assert.equal(rows[1].baseAmount, "14.9485");
+  assert.deepEqual([rows[2].marketplace, rows[2].baseAmount], ["Amazon.de", "-0.0015"]);
 });
 
 test("a months row outside the marketplace currency, the known codes or the year is rejected", async () => {
   for (const [overrides, message] of [
     [{ currency: "EUR" }, /returned EUR for Amazon.com, which charges in USD/],
+    [{ marketplace_name: "Amazon.de" }, /returned USD for Amazon.de, which charges in EUR/],
+    [{ marketplace_name: "Amazon.zz" }, /unknown marketplace: Amazon.zz/],
+    [{ marketplace_name: null }, /unknown marketplace: null/],
     [{ reason: "SUBSCRIPTION" }, /Unknown difference reason/],
     [{ measure: "SELBOX", reason: null, selbox_group: "SUBSCRIPTION" }, /Unknown SelBox group/],
     [{ measure: "FINANCES" }, /reason or group for FINANCES/],
@@ -103,10 +119,7 @@ test("a months row outside the marketplace currency, the known codes or the year
     [{ amount_count: "-1" }, /invalid record count/],
   ]) {
     const client = csvClient(() => [monthRow(overrides)]);
-    await assert.rejects(
-      client.fetchReviewMonths("access", { marketplace: "Amazon.com", year: 2026 }),
-      message,
-    );
+    await assert.rejects(client.fetchReviewMonths("access", { year: 2026 }), message);
   }
 });
 
@@ -180,6 +193,7 @@ test("every marketplace has exactly one currency", () => {
 
 test("the review view keeps constant options and drops a month outside its year", () => {
   assert.deepEqual(decodeFinancialReviewView(null, NOW), {
+    allMarketplaces: true,
     marketplace: "Amazon.com",
     year: 2026,
     month: "",
@@ -188,10 +202,17 @@ test("the review view keeps constant options and drops a month outside its year"
   });
   assert.deepEqual(
     decodeFinancialReviewView(
-      { marketplace: "Amazon.de", year: "2025", month: "2025-04", reason: "ROUNDING" },
+      {
+        allMarketplaces: false,
+        marketplace: "Amazon.de",
+        year: "2025",
+        month: "2025-04",
+        reason: "ROUNDING",
+      },
       NOW,
     ),
     {
+      allMarketplaces: false,
       marketplace: "Amazon.de",
       year: 2025,
       month: "2025-04",
@@ -206,28 +227,37 @@ test("the review view keeps constant options and drops a month outside its year"
   assert.deepEqual([invalid.marketplace, invalid.year, invalid.month], ["Amazon.com", 2026, ""]);
   assert.equal(decodeFinancialReviewView({ year: FIRST_REVIEW_YEAR - 1 }, NOW).year, 2026);
   assert.equal(decodeFinancialReviewView({ reason: "ROUNDING" }, NOW).reason, null);
+  assert.equal(decodeFinancialReviewView({ allMarketplaces: "no" }, NOW).allMarketplaces, true);
   assert.deepEqual(reviewYears(NOW), [2026, 2025, 2024]);
   assert.deepEqual([reviewMonthCount(2025, NOW), reviewMonthCount(2026, NOW)], [12, 11]);
+  assert.deepEqual(reviewMonths(2026, NOW).slice(-2), ["2026-10", "2026-11"]);
+  assert.equal(reviewMonths(2025, NOW).length, 12);
 });
 
-test("review scope and the open month round trip through the URL", () => {
-  const admin = { user_id: "reviewer", access_role: "administrator", company_id: null };
+const REVIEWER = { user_id: "reviewer", access_role: "administrator", company_id: null };
+
+function reviewLocation(view) {
+  return workspaceLocation(
+    new URL("https://example.test/"),
+    REVIEWER,
+    new Map([
+      ["tab", "financial-review"],
+      ["financial-review:view", view],
+    ]),
+  );
+}
+
+test("a marketplace page and its open month round trip through the URL", () => {
   const year = new Date().getUTCFullYear();
   const view = {
+    allMarketplaces: false,
     marketplace: "Amazon.de",
     year,
     month: `${String(year)}-01`,
     reason: "NOT_IN_LEDGER",
     selboxGroup: "ACCOUNT_FEE",
   };
-  const url = workspaceLocation(
-    new URL("https://example.test/"),
-    admin,
-    new Map([
-      ["tab", "financial-review"],
-      ["financial-review:view", view],
-    ]),
-  );
+  const url = reviewLocation(view);
   assert.deepEqual(Object.fromEntries(url.searchParams), {
     tab: "financial-review",
     marketplace: "Amazon.de",
@@ -236,7 +266,48 @@ test("review scope and the open month round trip through the URL", () => {
     reason: "NOT_IN_LEDGER",
     group: "ACCOUNT_FEE",
   });
-  assert.deepEqual(locationPreference(url, admin, "financial-review:view", null), view);
+  assert.deepEqual(locationPreference(url, REVIEWER, "financial-review:view", null), view);
+});
+
+test("All marketplaces writes the year, and an open month names its marketplace in `in`", () => {
+  const year = new Date().getUTCFullYear();
+  const open = {
+    allMarketplaces: true,
+    marketplace: "Amazon.de",
+    year,
+    month: `${String(year)}-01`,
+    reason: "ROUNDING",
+    selboxGroup: null,
+  };
+  const url = reviewLocation(open);
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    tab: "financial-review",
+    year: String(year),
+    row: open.month,
+    reason: "ROUNDING",
+    in: "Amazon.de",
+  });
+  assert.deepEqual(locationPreference(url, REVIEWER, "financial-review:view", null), open);
+  // Without an open month the page writes the year alone, whichever marketplace was last open.
+  const closed = reviewLocation({ ...open, month: "", reason: null });
+  assert.deepEqual(Object.fromEntries(closed.searchParams), {
+    tab: "financial-review",
+    year: String(year),
+  });
+  // `in` names the month's marketplace only: with `marketplace` the link is that marketplace's.
+  const linked = new URL(
+    `https://example.test/?tab=financial-review&marketplace=Amazon.fr&in=Amazon.de&year=${String(year)}`,
+  );
+  assert.deepEqual(
+    [
+      locationPreference(linked, REVIEWER, "financial-review:view", null).allMarketplaces,
+      locationPreference(linked, REVIEWER, "financial-review:view", null).marketplace,
+    ],
+    [false, "Amazon.fr"],
+  );
+  // Another tab's location drops `in` with the other review parameters.
+  const elsewhere = workspaceLocation(url, REVIEWER, new Map([["tab", "payouts"]]));
+  assert.equal(elsewhere.searchParams.has("in"), false);
 });
 
 test("the year balances month by month and accumulates the difference including tax", () => {
@@ -398,4 +469,75 @@ test("a month keeps only the reason and group it has; no month closes the drawer
     selboxGroup: null,
   });
   assert.deepEqual(selectionFor(undefined, selection), CLOSED_REVIEW_MONTH);
+});
+
+test("a year lists each active marketplace, differences first, with counts per month", () => {
+  const years = buildReviewYears(
+    [
+      measure("2026-01", "FINANCES", "-3", "0", null, 3, "Amazon.de"),
+      measure("2026-01", "DIFFERENCE", "-3", "0", "NO_ASSIGNMENT", 3, "Amazon.de"),
+      measure("2026-02", "FINANCES", "-1", "0", null, 1, "Amazon.ca"),
+      measure("2026-02", "DIFFERENCE", "-1", "0", "ROUNDING", 1, "Amazon.ca"),
+      measure("2026-03", "FINANCES", "5", "0", null, 2, "Amazon.ca"),
+      measure("2026-03", "DIFFERENCE", "2", "0", "ROUNDING", 1, "Amazon.ca"),
+      measure("2026-03", "DIFFERENCE", "3", "0", "NOT_IN_LEDGER", 1, "Amazon.ca"),
+      // Without differences: after the others, by name.
+      measure("2026-01", "FINANCES", "7", "0"),
+      measure("2026-01", "COMPANY", "7", "0"),
+      measure("2026-01", "FINANCES", "2", "0", null, 1, "Amazon.co.uk"),
+      measure("2026-01", "SELBOX", "2", "0", "ACCOUNT_FEE", 1, "Amazon.co.uk"),
+    ],
+    2026,
+  );
+  assert.deepEqual(
+    years.marketplaces.map(({ marketplace, currency, differenceCount }) => [
+      marketplace,
+      currency,
+      differenceCount,
+    ]),
+    [
+      ["Amazon.ca", "CAD", 3],
+      ["Amazon.de", "EUR", 3],
+      ["Amazon.co.uk", "GBP", 0],
+      ["Amazon.com", "USD", 0],
+    ],
+  );
+  const canada = years.marketplaces[0];
+  assert.deepEqual(
+    canada.months.map(({ month, differenceCount }) => [month, differenceCount]),
+    [
+      ["2026-02", 1],
+      ["2026-03", 2],
+    ],
+  );
+  assert.deepEqual(canada.totals.difference, { amount: "4", tax: "0" });
+  assert.equal(marketplaceYear(years, "Amazon.ca"), canada);
+  const inactive = marketplaceYear(years, "Amazon.fr");
+  assert.deepEqual(
+    [inactive.marketplace, inactive.currency, inactive.months, inactive.differenceCount],
+    ["Amazon.fr", "EUR", [], 0],
+  );
+  assert.deepEqual(buildReviewYears([], 2026), { year: 2026, marketplaces: [] });
+});
+
+test("each marketplace balances on its own and names itself when it does not", () => {
+  const balanced = [
+    measure("2026-04", "FINANCES", "-10", "0"),
+    measure("2026-04", "COMPANY", "-10", "0"),
+  ];
+  // Amazon.de alone does not add up, although every month adds up across marketplaces.
+  const rows = [
+    ...balanced,
+    measure("2026-04", "FINANCES", "-1", "0", null, 1, "Amazon.de"),
+    measure("2026-04", "COMPANY", "1", "0", null, 1, "Amazon.de"),
+    measure("2026-04", "DIFFERENCE", "-2", "0", "ROUNDING", 1),
+  ];
+  assert.throws(() => buildReviewYears(rows, 2026), /Amazon.com, April 2026 does not add up/);
+  // The same measure in two marketplaces is not repeated.
+  assert.doesNotThrow(() =>
+    buildReviewYears(
+      [...balanced, ...balanced.map((row) => ({ ...row, marketplace: "Amazon.ca" }))],
+      2026,
+    ),
+  );
 });

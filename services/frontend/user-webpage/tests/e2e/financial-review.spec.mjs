@@ -2,7 +2,6 @@ import { expectDrawerTableFit } from "./drawer-table-layout.mjs";
 import { referenceAssignment } from "./assignment-fixtures.mjs";
 import { expect, test } from "./accessibility-fixture.mjs";
 import { deferred } from "./fixtures.mjs";
-import marketplaces from "../../src/generated/marketplaces.json" with { type: "json" };
 import { removalOrderRow, adInvoiceRow, storageRow, agedStorageRow } from "./raw-data-fixtures.mjs";
 import { sourceDetail, sourceRoutes } from "./financial-source-fixtures.mjs";
 import {
@@ -37,9 +36,7 @@ function differenceOutcomes(month, reason, count, first) {
   );
 }
 
-test("the scope is one marketplace and one year from constant options, kept in the URL", async ({
-  page,
-}) => {
+test("a marketplace page is one marketplace and one year, kept in the URL", async ({ page }) => {
   const fixture = await openFinancialReview(page);
   await page.getByRole("button", { name: "Financial review help", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Financial review help" })).toContainText(
@@ -48,7 +45,6 @@ test("the scope is one marketplace and one year from constant options, kept in t
   await page.keyboard.press("Escape");
   const marketplace = page.getByLabel("Marketplace", { exact: true });
   await expect(marketplace).toHaveValue("Amazon.com");
-  await expect(marketplace.locator("option")).toHaveText(marketplaces);
   const latest = new Date().getUTCFullYear();
   await expect(page.getByLabel("Year", { exact: true }).locator("option")).toHaveText(
     Array.from({ length: latest - 2023 }, (_, index) => String(latest - index)),
@@ -57,17 +53,16 @@ test("the scope is one marketplace and one year from constant options, kept in t
   await expect(page.getByLabel("Currency", { exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/marketplace=Amazon\.com&year=2025/);
   expect(Object.fromEntries(latestRequest(fixture, "financial_review_months"))).toMatchObject({
-    p_marketplace: "Amazon.com",
     p_year: "2025",
   });
 
+  // The year's one read holds every marketplace: another marketplace reads nothing more.
+  const reads = fixture.reviewRequests.length;
   await marketplace.selectOption("Amazon.de");
-  await expect
-    .poll(() => latestRequest(fixture, "financial_review_months").get("p_marketplace"))
-    .toBe("Amazon.de");
   await expect(page.getByText("No activity in 2025", { exact: true })).toBeVisible();
   await expect(chart(page).getByText("No differences in 2025", { exact: true })).toBeVisible();
   await expect(totals(page).getByText("0.00 EUR", { exact: true }).first()).toBeVisible();
+  expect(fixture.reviewRequests).toHaveLength(reads);
   await page.reload();
   await expect(page.getByLabel("Marketplace", { exact: true })).toHaveValue("Amazon.de");
   await expect(page.getByLabel("Year", { exact: true })).toHaveValue("2025");
@@ -522,15 +517,12 @@ for (const [width, height] of [
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    const fixture = await openFinancialReview(page);
+    await openFinancialReview(page);
     const card = chart(page);
     const header = monthsTable(page).locator("thead");
     const filled = await card.boundingBox();
     const tableTop = (await header.boundingBox()).y;
     await page.getByLabel("Marketplace", { exact: true }).selectOption("Amazon.de");
-    await expect
-      .poll(() => latestRequest(fixture, "financial_review_months").get("p_marketplace"))
-      .toBe("Amazon.de");
     const chartEmpty = card.getByText("No differences in 2025", { exact: true });
     await expect(chartEmpty).toBeVisible();
     expect(Math.abs((await card.boundingBox()).height - filled.height)).toBeLessThan(1);
@@ -702,14 +694,12 @@ test("the page, chart and month drawer pass the accessibility scan", async ({
 
 test("reduced motion keeps the previous chart and empty month list still", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const fixture = await openFinancialReview(page);
-  const marketplace = page.getByLabel("Marketplace", { exact: true });
-  await marketplace.selectOption("Amazon.de");
+  const fixture = await openFinancialReview(page, { marketplace: "Amazon.de" });
   await expect(page.getByText("No activity in 2025", { exact: true })).toBeVisible();
   const response = deferred();
   fixture.beforeReview = () => response.promise;
   try {
-    await marketplace.selectOption("Amazon.co.jp");
+    await page.getByLabel("Year", { exact: true }).selectOption("2024");
     for (const selector of [
       ".financial-review-chart[data-placeholder] .financial-review-chart-body",
       ".table-card[data-placeholder] .empty-state",
@@ -741,14 +731,12 @@ test("a failed year refresh keeps the amounts and open month", async ({ page }) 
   await expect(page).toHaveURL(/row=2025-01/);
 });
 
-test("the previous scope's chart cannot take focus while the next scope loads", async ({
-  page,
-}) => {
+test("the previous year's chart cannot take focus while the next year loads", async ({ page }) => {
   const fixture = await openFinancialReview(page);
   const release = deferred();
   fixture.beforeReview = () => release.promise;
   try {
-    await page.getByLabel("Marketplace", { exact: true }).selectOption("Amazon.de");
+    await page.getByLabel("Year", { exact: true }).selectOption("2024");
     const figure = chart(page);
     await expect(figure).toHaveAttribute("data-placeholder", "true");
     await expect(figure.locator(".amount-trend-period").first()).toBeVisible();

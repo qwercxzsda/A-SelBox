@@ -1,4 +1,4 @@
--- Financial review: the measures of one marketplace-year and the records behind one of them.
+-- Financial review: the measures of one year by marketplace and the records behind one of them.
 
 -- One record of a Financial review month: a difference or a SelBox amount.
 create type public.financial_outcome as (
@@ -24,39 +24,50 @@ create type public.financial_outcome as (
     company_id uuid
 );
 
--- One review measure of a month and currency, in long form. FINANCES is the native control:
--- every selected activity amount, independent of its outcome. COMPANY, SELBOX (by group)
--- and DIFFERENCE (by reason) count one per outcome row.
+-- One review measure of a month, marketplace and currency, in long form. FINANCES is the
+-- native control: every selected activity amount, independent of its outcome. COMPANY,
+-- SELBOX (by group) and DIFFERENCE (by reason) count one per outcome row.
 create type public.financial_review_measure as (
     month date, -- noqa: RF04
-    currency text, measure text, reason text, selbox_group text,
+    marketplace_name text, currency text, measure text, reason text, selbox_group text,
     base_amount numeric, tax_amount numeric, amount_count bigint
 );
 
--- Group each transaction's amounts by route, SKU and SelBox group before joining monthly
--- scopes. All amounts in that group share a posting date and direct ownership.
-create function private.monthly_outcomes(p_from date, p_until date, p_marketplace text)
+-- Sum the direct amounts by month, marketplace, route, SKU and SelBox group before their
+-- outcome is decided: a direct amount's outcome depends on its route and SKU alone.
+create function private.monthly_outcomes(p_from date, p_until date)
 returns setof public.financial_review_measure language sql stable as $$
-with contributions as (
+with direct_amounts as (
     select
+        h.marketplace_name::text,
         h.currency::text,
         date_trunc('month', h.posted_date::timestamp)::date as month,
+        a.route,
+        a.sku,
+        a.selbox_group::text as selbox_group,
+        coalesce(sum(a.amount) filter (where a.amount_part <> 'TAX'), 0) as base_amount,
+        coalesce(sum(a.amount) filter (where a.amount_part = 'TAX'), 0) as tax_amount,
+        count(*) as amount_count
+    from private.selected_finance_headers(null) as h
+    inner join private.finances_amounts as a on h.version_id = a.version_id
+    where h.is_activity
+        and (p_from is null or h.posted_date >= p_from)
+        and (p_until is null or h.posted_date < p_until)
+    group by 1, 2, 3, 4, 5, 6
+),
+
+contributions as (
+    select
+        a.marketplace_name,
+        a.currency,
+        a.month,
         m.measure,
         m.reason,
         m.selbox_group,
         a.base_amount,
         a.tax_amount,
         a.amount_count
-    from private.selected_finance_headers(null) as h
-    cross join lateral (
-        select a.route, a.sku, a.selbox_group::text as selbox_group,
-            coalesce(sum(a.amount) filter (where a.amount_part <> 'TAX'), 0) as base_amount,
-            coalesce(sum(a.amount) filter (where a.amount_part = 'TAX'), 0) as tax_amount,
-            count(*) as amount_count
-        from private.finances_amounts as a
-        where a.version_id = h.version_id
-        group by a.route, a.sku, a.selbox_group
-    ) as a
+    from direct_amounts as a
     cross join lateral (
         select private.direct_outcome(a.route, a.sku in (
             select sku from private.current_sku_assignments where company_id is not null
@@ -71,12 +82,10 @@ with contributions as (
             case when direct.outcome = 'SELBOX' then a.selbox_group end
         )
     ) as m (measure, reason, selbox_group)
-    where h.is_activity and m.measure is not null
-        and (p_from is null or h.posted_date >= p_from)
-        and (p_until is null or h.posted_date < p_until)
-        and (p_marketplace is null or h.marketplace_name = p_marketplace)
+    where m.measure is not null
     union all
     select
+        marketplace_name,
         currency,
         date_trunc('month', posted_date::timestamp)::date as month,
         outcome as measure,
@@ -85,11 +94,12 @@ with contributions as (
         base_amount,
         tax_amount,
         1 as amount_count
-    from private.indirect_financial_amounts(null, null, p_from, p_until, p_marketplace)
+    from private.indirect_financial_amounts(null, null, p_from, p_until, null)
 )
 
 select
     month,
+    marketplace_name,
     currency,
     measure,
     reason,
@@ -98,12 +108,12 @@ select
     sum(tax_amount) as tax_amount,
     sum(amount_count)::bigint as amount_count
 from contributions
-group by 1, 2, 3, 4, 5;
+group by 1, 2, 3, 4, 5, 6;
 $$;
 
--- One marketplace-year of review measures, summed across seller accounts and regions.
--- Financial review reads one marketplace. A mistyped name fails instead of reading nothing.
-create function private.financial_review_months(p_marketplace text, p_year integer)
+-- One year of review measures by marketplace, summed across seller accounts and regions.
+-- One read serves the All marketplaces page, every marketplace page and the select.
+create function private.financial_review_months(p_year integer)
 returns setof public.financial_review_measure
 language plpgsql stable security definer set search_path = ''
 set plan_cache_mode = 'force_custom_plan' as $$
@@ -111,25 +121,23 @@ declare
     year_start date;
 begin
     perform private.require_administrator();
-    perform private.require_value(p_marketplace, 'public.marketplace_name',
-        'Unknown review marketplace');
     if p_year is null or p_year not between 1 and 9999 then
         raise exception 'Choose a calendar year' using errcode = '22023';
     end if;
     year_start := make_date(p_year, 1, 1);
     return query
     select o.* from private.monthly_outcomes(
-        year_start, (year_start + interval '1 year')::date, p_marketplace
+        year_start, (year_start + interval '1 year')::date
     ) as o
-    order by o.month, o.currency collate "C", o.measure collate "C", o.reason collate "C",
-        o.selbox_group collate "C";
+    order by o.marketplace_name collate "C", o.month, o.currency collate "C",
+        o.measure collate "C", o.reason collate "C", o.selbox_group collate "C";
 end;
 $$;
 
-create function public.financial_review_months(p_marketplace text, p_year integer)
+create function public.financial_review_months(p_year integer)
 returns setof public.financial_review_measure
 language sql stable security invoker set search_path = '' as $$
-    select * from private.financial_review_months(p_marketplace, p_year);
+    select * from private.financial_review_months(p_year);
 $$;
 
 -- The month drawer lists one marketplace-month of differences or SelBox types. Every

@@ -1,7 +1,7 @@
 import { sumExactDecimals } from "../decimal.ts";
 import { requireCalendarDate } from "./filters.ts";
 import { marketplaceCurrency } from "./marketplace-currencies.ts";
-import { requireMarketplace, isUuid, knownCode } from "./validation.ts";
+import { isMarketplace, requireMarketplace, isUuid, knownCode } from "./validation.ts";
 import { DETAIL_PAGE_SIZE, validatePagination } from "./pagination.ts";
 import type { ApiTransport } from "./transport.ts";
 import type { CanonicalRow } from "./types.ts";
@@ -51,10 +51,11 @@ export interface ReviewScope {
   year: number;
 }
 
-/** One measure of one month, summed across seller accounts. Amounts are exact decimals. */
+/** One measure of one month and marketplace, summed across seller accounts. Amounts are exact decimals. */
 export interface ReviewMonthRow {
   /** YYYY-MM */
   month: string;
+  marketplace: string;
   measure: ReviewMeasure;
   reason: ReviewReason | null;
   selboxGroup: SelboxGroup | null;
@@ -76,6 +77,7 @@ const MONTH_COLUMNS = [
   "amount_count",
   "base_amount",
   "currency",
+  "marketplace_name",
   "measure",
   "month",
   "reason",
@@ -119,11 +121,14 @@ function requireMarketplaceCurrency(row: CanonicalRow, marketplace: string) {
     );
 }
 
-function decodeMonthRow(row: CanonicalRow, { marketplace, year }: ReviewScope): ReviewMonthRow {
+function decodeMonthRow(row: CanonicalRow, year: number): ReviewMonthRow {
   const date = row.month ?? "";
   requireCalendarDate(date);
   if (!date.endsWith("-01") || date.slice(0, 4) !== String(year).padStart(4, "0"))
     throw new Error(`Financial review returned a month outside ${String(year)}`);
+  const marketplace = row.marketplace_name;
+  if (!isMarketplace(marketplace))
+    throw new Error(`Financial review returned an unknown marketplace: ${String(marketplace)}`);
   requireMarketplaceCurrency(row, marketplace);
   const measure = knownCode(REVIEW_MEASURES, row.measure, "review measure");
   const reason =
@@ -140,6 +145,7 @@ function decodeMonthRow(row: CanonicalRow, { marketplace, year }: ReviewScope): 
     throw new Error("Financial review returned an invalid record count");
   return {
     month: date.slice(0, 7),
+    marketplace,
     measure,
     reason,
     selboxGroup,
@@ -180,16 +186,17 @@ function requireOutcomeRow(row: CanonicalRow, filters: OutcomeFilters) {
 
 export function createFinancialReviewApi(transport: ApiTransport) {
   return {
-    /** Every measure of one marketplace-year: Finances, Company, SelBox by group, Difference by reason. */
-    async fetchReviewMonths(token: string, scope: ReviewScope, signal?: AbortSignal) {
-      requireMarketplace(scope.marketplace);
-      if (!Number.isSafeInteger(scope.year) || scope.year < 1 || scope.year > 9999)
+    /**
+     * Every measure of one year in every marketplace: Finances, Company, SelBox by group,
+     * Difference by reason.
+     */
+    async fetchReviewMonths(token: string, { year }: { year: number }, signal?: AbortSignal) {
+      if (!Number.isSafeInteger(year) || year < 1 || year > 9999)
         throw new Error("Choose a calendar year");
       const params = new URLSearchParams({
         // PostgREST emits RPC CSV headers alphabetically; request values in the same order.
         select: MONTH_COLUMNS.join(","),
-        p_marketplace: scope.marketplace,
-        p_year: String(scope.year),
+        p_year: String(year),
       });
       const { rows } = await transport.readCsvPage(
         token,
@@ -199,7 +206,7 @@ export function createFinancialReviewApi(transport: ApiTransport) {
         signal,
         false,
       );
-      return rows.map((row) => decodeMonthRow(row, scope));
+      return rows.map((row) => decodeMonthRow(row, year));
     },
     /** One page of a month's records; the months' amount_count is its exact total. */
     async fetchFinancialOutcomes(

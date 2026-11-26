@@ -161,10 +161,10 @@ access-pending screen until an administrator assigns a company.
   survive tab changes and reloads in this browser tab, scoped to the account. A storage failure
   shows a warning and editing continues in memory.
 - The URL holds the read-only state: `tab`, filters, `search`, `sort`/`order`, `page`/`size`, the
-  open record `row`, and per tab `raw`, `year`, `reason`, `group` and `report*`. Values the account
-  may not see are dropped; a value the data lacks (a page past the end, a removed row) is corrected
-  by replacing the history entry, so Back still leaves the page. Drafts, tokens and amounts never
-  enter the URL. Sign-out clears these parameters.
+  open record `row`, and per tab `raw`, `year`, `reason`, `group`, `in` and `report*`. Values the
+  account may not see are dropped; a value the data lacks (a page past the end, a removed row) is
+  corrected by replacing the history entry, so Back still leaves the page. Drafts, tokens and
+  amounts never enter the URL. Sign-out clears these parameters.
 - Values within one filter are alternatives; different filters intersect. Searches are literal and
   case-insensitive. Changing search or filters returns to page one.
 - Each filter value is a chip in the table's status row (one line, its height kept with no chips),
@@ -400,10 +400,19 @@ order or storage month) from the loaded rows.
 
 ### Financial review
 
-- One marketplace (Amazon.com by default) and one year (2024 to the current UTC year). Each
-  marketplace has one currency. A row in another currency fails the check. A failed refresh shows
-  the error beside the last loaded year for the same scope and keeps the open month.
-- Four cards: Finances, Company amounts, SelBox types, Differences, each with its tax beneath.
+- One year (2024 to the current UTC year), read once for every marketplace, on All marketplaces (the
+  default) or one marketplace's page. Each marketplace has one currency. A row in another currency,
+  or a marketplace month that does not balance, fails the check. A failed refresh shows the error
+  beside the last loaded year and keeps the open month.
+- The Marketplace select lists All marketplaces, then the marketplaces with activity in the year
+  (each with its difference count) and those without.
+- All marketplaces: two cards (marketplaces with differences, difference records) and one row per
+  marketplace with activity, most difference records first, then by name. A month cell shows its
+  difference records: a dash without activity, a muted 0, or a count that opens the month's drawer
+  over the list. The row ends with the year's records, Differences and Finances in the marketplace's
+  currency. A name opens the marketplace's page. Amounts are never added across marketplaces.
+- A marketplace's page has four cards: Finances, Company amounts, SelBox types, Differences, each
+  with its tax beneath.
 - Differences by month: bars stack by reason in fixed colors, with a running-difference line from
   January; the legend lists each reason's year total, largest first. Months without activity are
   gaps.
@@ -420,5 +429,6 @@ order or storage month) from the loaded rows.
   separately in the marketplace's currency. When several charges match, the Amazon charged row
   includes their count. The comparison uses the matching difference on the loaded records page. If
   the row leaves that page, the Finances fields stay open without the comparison.
-- Marketplace, year, open month (`row`), reason and group are in the URL. A Finances record opened
-  from the list closes with its month, reason or group.
+- The URL holds the year, a marketplace page's `marketplace`, and the open month (`row`), reason and
+  group; on All marketplaces `in` names the open month's marketplace. A Finances record opened from
+  the list closes with its month, reason or group.

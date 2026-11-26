@@ -544,6 +544,9 @@ for (const [role, width] of [
 
     if (role === "administrator") {
       await openTab("Financial review");
+      await checkTable(page.getByRole("table", { name: "Marketplaces", exact: true }));
+      await screenshot("financial-review-overview");
+      await page.getByRole("button", { name: "Amazon.com", exact: true }).click();
       const months = page.getByRole("table", { name: "Months", exact: true });
       await checkTable(months);
       await screenshot("financial-review");

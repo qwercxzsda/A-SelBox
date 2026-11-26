@@ -29,6 +29,7 @@ const WORKSPACE_SEARCH_PARAMETERS = {
   source: "multiple",
   fee: "multiple",
   row: "single",
+  in: "single",
   health: "multiple",
   recommendation: "multiple",
   status: "multiple",

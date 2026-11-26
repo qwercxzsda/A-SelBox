@@ -4,8 +4,7 @@ import { REVIEW_REASON_LABELS } from "./categories.ts";
 import { formatRecordMonth } from "./date-display.ts";
 import { formatExactMoney } from "./decimal.ts";
 import { REASON_COLORS, type DifferenceChart } from "./financial-review-chart.ts";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+import { MONTH_ABBREVIATIONS as MONTHS } from "./financial-review-view.ts";
 
 /** Signed monthly bars stacked by reason, with one running difference line. */
 export function FinancialReviewChartPlot({

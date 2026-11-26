@@ -97,8 +97,14 @@ const REVIEW_OUTCOMES = [
 export const reviewDrawer = (page, month) => page.getByRole("dialog", { name: month, exact: true });
 export const monthsTable = (page) => page.getByRole("table", { name: "Months", exact: true });
 
-/** Sign in as an administrator and open Financial review for one year. */
-export async function openFinancialReview(page, { year = "2025", configure } = {}) {
+/**
+ * Sign in as an administrator and open Financial review for one year, on one marketplace's page
+ * or, with `marketplace: null`, on All marketplaces.
+ */
+export async function openFinancialReview(
+  page,
+  { year = "2025", marketplace = "Amazon.com", configure } = {},
+) {
   const fixture = await mockSupabase(page);
   fixture.roles["member-a"] = "administrator";
   fixture.reviewMonths = [...REVIEW_MONTHS];
@@ -107,6 +113,7 @@ export async function openFinancialReview(page, { year = "2025", configure } = {
   await signIn(page);
   await page.getByRole("tab", { name: "Financial review", exact: true }).click();
   await page.getByLabel("Year", { exact: true }).selectOption(year);
+  if (marketplace) await page.getByLabel("Marketplace", { exact: true }).selectOption(marketplace);
   await expect(page.getByText("Updating…", { exact: true })).toHaveCount(0);
   return fixture;
 }

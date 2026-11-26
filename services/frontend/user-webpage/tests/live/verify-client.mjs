@@ -36,7 +36,7 @@ const api = Object.fromEntries(
 );
 const denied = (action) => assert.rejects(action, (error) => error.status === 403);
 const month = "2026-08";
-const REVIEW_SCOPE = { marketplace: "Amazon.com", year: 2026 };
+const REVIEW_YEAR = { year: 2026 };
 const REVIEW_RECORDS = { marketplace: "Amazon.com", month, reason: null, selboxGroup: null };
 const dateFrom = month + "-01";
 const dateTo = month + "-31";
@@ -191,8 +191,8 @@ async function verifyAdminReads(token, rawRows, sku, companyId) {
 
 /** The months' record counts are the exact totals of the matching records pages. */
 async function verifyFinancialReview(token) {
-  const months = (await api.fetchReviewMonths(token, REVIEW_SCOPE)).filter(
-    (row) => row.month === month,
+  const months = (await api.fetchReviewMonths(token, REVIEW_YEAR)).filter(
+    (row) => row.month === month && row.marketplace === REVIEW_RECORDS.marketplace,
   );
   assert.ok(months.some((row) => row.measure === "FINANCES"));
   for (const outcome of ["DIFFERENCE", "SELBOX"]) {
@@ -244,7 +244,7 @@ async function verifyReadWorkspace(actor, isAdmin) {
     await denied(
       api.fetchFinancialOutcomes(token, { ...REVIEW_RECORDS, outcome: "DIFFERENCE" }, 0),
     );
-    await denied(api.fetchReviewMonths(token, REVIEW_SCOPE));
+    await denied(api.fetchReviewMonths(token, REVIEW_YEAR));
     // Members read only their own company's current assignments.
     const own = await api.fetchReferenceAssignments(token, "member");
     assert.ok(own.every((row) => row.companyId === actor.company && row.warning === null));

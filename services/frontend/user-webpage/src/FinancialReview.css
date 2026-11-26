@@ -7,8 +7,9 @@
   outline: none;
 }
 
+/* Wide enough for a marketplace with its difference records, such as on its own page. */
 .financial-review-marketplace-field {
-  width: 200px;
+  width: 18rem;
 }
 
 .financial-review-year-field {
@@ -35,7 +36,20 @@
   margin: 0;
 }
 
+/* The All marketplaces facts take the width of two of a marketplace's four cards. */
+.financial-review-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.financial-review-summary .ui-tile-value {
+  font-variant-numeric: tabular-nums;
+}
+
 /* The previous scope stays in place while the next one loads; it cannot be opened. */
+.financial-review-summary[data-placeholder],
 .financial-review-totals[data-placeholder],
 .financial-review-chart[data-placeholder] .financial-review-chart-body,
 .financial-review-records[data-placeholder] {
@@ -44,6 +58,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .financial-review-summary[data-placeholder],
   .financial-review-totals[data-placeholder],
   .financial-review-chart[data-placeholder] .financial-review-chart-body,
   .financial-review-records[data-placeholder] {
@@ -197,8 +212,81 @@
 }
 
 /* Row headers are shaded like the other lists'. */
-.financial-review-months th[scope="row"] {
+:is(.financial-review-months, .financial-review-marketplaces) th[scope="row"] {
   background: var(--ui-surface-subtle);
+}
+
+/* The marketplace stays in view while the months scroll sideways. */
+.financial-review-marketplaces [data-column="marketplace"] {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  box-shadow: 1px 0 var(--ui-border);
+  white-space: nowrap;
+}
+
+.financial-review-marketplaces thead [data-column="marketplace"] {
+  background: var(--ui-surface-header);
+}
+
+/* The name is the cell's text in the link color, like the other lists' links. */
+.list-table .financial-review-marketplace-action {
+  font: inherit;
+  white-space: nowrap;
+}
+
+/* The full month name, hidden but named, stays inside the scrolling table. */
+.financial-review-marketplaces thead [data-column^="month-"] {
+  position: relative;
+}
+
+/* A month with differences is a warning chip that opens the month. */
+.financial-review-month-action {
+  min-width: 2.75em;
+  /* The tint reaches beyond the line without making the row taller than a row of zeros. */
+  margin-block: -2px;
+  padding: 2px 6px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-status-warning-bg);
+  color: var(--ui-status-warning-text);
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* A dash or a zero ends where a count's digits end, so every month's digits line up. */
+.financial-review-marketplaces [data-column^="month-"] .muted-value {
+  padding-inline-end: 6px;
+}
+
+.financial-review-month-action:hover {
+  background: color-mix(in srgb, var(--ui-status-warning-text) 12%, var(--ui-status-warning-bg));
+}
+
+.financial-review-month-action:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+/* Bold like the result amounts of other lists, when there is a difference. */
+.ui-table.financial-review-marketplaces tbody td[data-column="difference"]:not([data-zero]) {
+  font-weight: 700;
+}
+
+/* The marketplace whose month is open, marked like a row with an open drawer. */
+.financial-review-marketplaces tbody tr[aria-selected="true"] > * {
+  background: var(--ui-accent-soft);
+}
+
+.financial-review-marketplaces tbody tr[aria-selected="true"] > th {
+  box-shadow:
+    inset 3px 0 0 var(--ui-accent),
+    1px 0 var(--ui-border);
+}
+
+.financial-review-inactive-note {
+  margin-top: 8px;
 }
 
 /* One chip line, present with or without a selection, so the records never move. */
@@ -208,6 +296,11 @@
 }
 
 @media (max-width: 720px) {
+  .financial-review-marketplace-field {
+    width: 100%;
+  }
+
+  .financial-review-summary,
   .financial-review-totals {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;

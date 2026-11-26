@@ -7,6 +7,7 @@ import {
   type ReviewScope,
   type SelboxGroup,
 } from "./api/financial-review.ts";
+import { marketplaceCurrency } from "./api/marketplace-currencies.ts";
 import { formatRecordMonth } from "./date-display.ts";
 import { formatExactMoney, sumExactDecimals } from "./decimal.ts";
 
@@ -30,6 +31,8 @@ export interface ReviewMonth {
   totals: ReviewTotals;
   /** The difference since January, including tax. */
   runningDifference: string;
+  /** The month's difference records. */
+  differenceCount: number;
   /** Present reasons and groups only, in their constant order. */
   reasons: ReviewBreakdown<ReviewReason>[];
   groups: ReviewBreakdown<SelboxGroup>[];
@@ -42,6 +45,15 @@ export interface ReviewYear extends ReviewScope {
   totals: ReviewTotals;
   /** Each present reason's year total. */
   reasons: ReviewBreakdown<ReviewReason>[];
+  /** The year's difference records. */
+  differenceCount: number;
+}
+
+/** One year in every marketplace with activity. */
+export interface ReviewYears {
+  year: number;
+  /** Most difference records first; marketplaces without differences follow, by name. */
+  marketplaces: ReviewYear[];
 }
 
 const TOTAL_MEASURES: Record<ReviewTotalKey, ReviewMeasure> = {
@@ -95,7 +107,11 @@ function breakdowns<Code extends string>(
 }
 
 /** Finances equals Company + SelBox + Difference for base and for tax, or the review fails. */
-function requireBalance(month: string, rows: readonly ReviewMonthRow[], currency: string) {
+function requireBalance(
+  month: string,
+  rows: readonly ReviewMonthRow[],
+  { marketplace, currency }: { marketplace: string; currency: string },
+) {
   for (const [part, label] of [
     ["baseAmount", "base"],
     ["taxAmount", "tax"],
@@ -104,7 +120,7 @@ function requireBalance(month: string, rows: readonly ReviewMonthRow[], currency
     const outcomes = sum(rows.filter((row) => row.measure !== "FINANCES").map((row) => row[part]));
     if (finances !== outcomes)
       throw new Error(
-        `${formatRecordMonth(month)} does not add up: Finances ${label} ${formatExactMoney(finances, currency)}, but Company amounts, SelBox types and Differences ${formatExactMoney(outcomes, currency)}.`,
+        `${marketplace}, ${formatRecordMonth(month)} does not add up: Finances ${label} ${formatExactMoney(finances, currency)}, but Company amounts, SelBox types and Differences ${formatExactMoney(outcomes, currency)}.`,
       );
   }
 }
@@ -116,20 +132,26 @@ function requireUniqueMeasures(rows: readonly ReviewMonthRow[]) {
   if (keys.size !== rows.length) throw new Error("Financial review repeated a monthly measure");
 }
 
+function countOf(breakdown: readonly ReviewBreakdown<string>[]): number {
+  return breakdown.reduce((total, { count }) => total + count, 0);
+}
+
 function buildMonth(month: string, rows: readonly ReviewMonthRow[], running: string): ReviewMonth {
   const totals = totalsFrom((key) =>
     addAmounts(
       rows.filter((row) => row.measure === TOTAL_MEASURES[key]).map((row) => entry(row, null)),
     ),
   );
+  const reasons = breakdowns(
+    REVIEW_REASONS,
+    rows.map((row) => entry(row, row.reason)),
+  );
   return {
     month,
     totals,
     runningDifference: sum([running, totals.difference.amount]),
-    reasons: breakdowns(
-      REVIEW_REASONS,
-      rows.map((row) => entry(row, row.reason)),
-    ),
+    differenceCount: countOf(reasons),
+    reasons,
     groups: breakdowns(
       SELBOX_GROUPS,
       rows.map((row) => entry(row, row.selboxGroup)),
@@ -138,24 +160,53 @@ function buildMonth(month: string, rows: readonly ReviewMonthRow[], running: str
 }
 
 /** One marketplace-year in its one currency, checked month by month. */
-export function buildReviewYear(
-  rows: readonly ReviewMonthRow[],
-  scope: ReviewScope & { currency: string },
-): ReviewYear {
+export function buildReviewYear(rows: readonly ReviewMonthRow[], scope: ReviewScope): ReviewYear {
+  const currency = marketplaceCurrency(scope.marketplace);
   requireUniqueMeasures(rows);
   const months: ReviewMonth[] = [];
   for (const month of [...new Set(rows.map((row) => row.month))].sort()) {
     const monthRows = rows.filter((row) => row.month === month);
-    requireBalance(month, monthRows, scope.currency);
+    requireBalance(month, monthRows, { marketplace: scope.marketplace, currency });
     months.push(buildMonth(month, monthRows, months.at(-1)?.runningDifference ?? "0"));
   }
+  const reasons = breakdowns(
+    REVIEW_REASONS,
+    months.flatMap((month) => month.reasons),
+  );
   return {
     ...scope,
+    currency,
     months,
     totals: totalsFrom((key) => addAmounts(months.map((month) => month.totals[key]))),
-    reasons: breakdowns(
-      REVIEW_REASONS,
-      months.flatMap((month) => month.reasons),
+    reasons,
+    differenceCount: countOf(reasons),
+  };
+}
+
+/** Each marketplace with activity in the year, checked month by month in its one currency. */
+export function buildReviewYears(rows: readonly ReviewMonthRow[], year: number): ReviewYears {
+  const byMarketplace = new Map<string, ReviewMonthRow[]>();
+  for (const row of rows) {
+    const marketplaceRows = byMarketplace.get(row.marketplace);
+    if (marketplaceRows) marketplaceRows.push(row);
+    else byMarketplace.set(row.marketplace, [row]);
+  }
+  const marketplaces = [...byMarketplace].map(([marketplace, marketplaceRows]) =>
+    buildReviewYear(marketplaceRows, { marketplace, year }),
+  );
+  return {
+    year,
+    marketplaces: marketplaces.sort(
+      (a, b) =>
+        b.differenceCount - a.differenceCount || a.marketplace.localeCompare(b.marketplace, "en"),
     ),
   };
+}
+
+/** A marketplace's year; one without activity has no months. */
+export function marketplaceYear(years: ReviewYears, marketplace: string): ReviewYear {
+  return (
+    years.marketplaces.find((review) => review.marketplace === marketplace) ??
+    buildReviewYear([], { marketplace, year: years.year })
+  );
 }

@@ -258,7 +258,7 @@ test("workspace controls share hover feedback across every administrator tab", a
   }
 
   await page.getByRole("tab", { name: "Financial review", exact: true }).click();
-  await expect(page.getByRole("table", { name: "Months", exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Marketplaces", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Companies", exact: true }).click();
   const details = companyRow(page, "Workspace Company");
   await hoverChangesShade(page, details);

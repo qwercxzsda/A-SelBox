@@ -1,22 +1,19 @@
-import { useEffect, useId, useRef } from "react";
-import { Title } from "@mantine/core";
+import { useEffect, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "./api/client.ts";
-import type { ReviewReason } from "./api/financial-review.ts";
-import { marketplaceCurrency } from "./api/marketplace-currencies.ts";
 import type { Identity } from "./auth-session.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
-import { buildReviewYear } from "./financial-review-model.ts";
+import { buildReviewYears, marketplaceYear } from "./financial-review-model.ts";
 import {
   CLOSED_REVIEW_MONTH,
   selectionFor,
   type FinancialReviewView,
+  type ReviewSelection,
 } from "./financial-review-view.ts";
-import { FinancialReviewChart } from "./FinancialReviewChart.tsx";
+import { FinancialReviewMarketplace } from "./FinancialReviewMarketplace.tsx";
 import { FinancialReviewMonthDetail } from "./FinancialReviewMonthDetail.tsx";
-import { FinancialReviewMonthTable } from "./FinancialReviewMonthTable.tsx";
+import { FinancialReviewOverview } from "./FinancialReviewOverview.tsx";
 import { FinancialReviewScope } from "./FinancialReviewScope.tsx";
-import { FinancialReviewTotals } from "./FinancialReviewTotals.tsx";
 import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
 import type { useWorkspacePreference } from "./use-workspace-preference.ts";
 import { loadErrorDetail } from "./load-error.ts";
@@ -35,7 +32,17 @@ export function FinancialReview(props: ReviewProps) {
   ) : null;
 }
 
-function ReviewHelp() {
+function OverviewHelp() {
+  return (
+    <>
+      <p>A cell counts the difference records of a marketplace and month.</p>
+      <p>A dash means no activity; 0 means every amount reached a company or a SelBox type.</p>
+      <p>Select a count for that month, or a marketplace for its year.</p>
+    </>
+  );
+}
+
+function MarketplaceHelp() {
   return (
     <>
       <p>
@@ -48,19 +55,18 @@ function ReviewHelp() {
   );
 }
 
-/** One marketplace-year, checked month by month. Another scope's result stays dimmed until replaced. */
-function useReviewYear(identity: Identity, { marketplace, year }: FinancialReviewView) {
+/**
+ * One year in every marketplace, checked month by month: both pages and the month drawer read it.
+ * Another year's result stays dimmed until replaced.
+ */
+function useReviewYears(identity: Identity, year: number) {
   const userId = identity.session.user.id;
   return useQuery({
-    queryKey: ["financial-review", userId, "months", marketplace, year],
+    queryKey: ["financial-review", userId, "months", year],
     queryFn: async ({ signal }) =>
-      buildReviewYear(
-        await apiClient().fetchReviewMonths(
-          identity.session.access_token,
-          { marketplace, year },
-          signal,
-        ),
-        { marketplace, year, currency: marketplaceCurrency(marketplace) },
+      buildReviewYears(
+        await apiClient().fetchReviewMonths(identity.session.access_token, { year }, signal),
+        year,
       ),
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === userId ? previous : undefined,
@@ -69,24 +75,29 @@ function useReviewYear(identity: Identity, { marketplace, year }: FinancialRevie
 
 function AdministratorFinancialReview({ identity, preference, onShowTransactions }: ReviewProps) {
   const scopeRef = useRef<HTMLDivElement>(null);
-  const monthsTitle = useId();
   const [view, setView, correctView] = preference;
-  const query = useReviewYear(identity, view);
-  const review = query.data ?? null;
+  const query = useReviewYears(identity, view.year);
+  const years = query.data ?? null;
   const placeholder = query.isPlaceholderData;
   const busy = placeholder || query.isPending;
-  const loaded = placeholder ? null : review;
+  const loaded = placeholder ? null : years;
+  // The marketplace page's year, or on All marketplaces the year of the open month's marketplace.
+  const review = useMemo(
+    () => years && marketplaceYear(years, view.marketplace),
+    [years, view.marketplace],
+  );
+  const loadedReview = loaded && review;
   const drawerFocus = useDrawerFocusReturn({
-    opened: loaded?.months.some(({ month }) => month === view.month) ?? false,
+    opened: loadedReview?.months.some(({ month }) => month === view.month) ?? false,
     fallbackRef: scopeRef,
   });
 
   // A linked or restored month, reason or group that the loaded year lacks leaves the URL. The
   // correction replaces the history entry: Back from it must not return to the stale link.
   useEffect(() => {
-    if (!loaded) return;
+    if (!loadedReview) return;
     const shown = selectionFor(
-      loaded.months.find(({ month }) => month === view.month),
+      loadedReview.months.find(({ month }) => month === view.month),
       view,
     );
     if (
@@ -95,11 +106,11 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
       shown.selboxGroup !== view.selboxGroup
     )
       correctView((current) => ({ ...current, ...shown }));
-  }, [loaded, view, correctView]);
+  }, [loadedReview, view, correctView]);
 
-  function openMonth(month: string, reason: ReviewReason | null = null) {
+  function openMonth(selection: Partial<FinancialReviewView> & Pick<ReviewSelection, "month">) {
     drawerFocus.rememberOpener();
-    setView((current) => ({ ...current, ...CLOSED_REVIEW_MONTH, month, reason }));
+    setView((current) => ({ ...current, ...CLOSED_REVIEW_MONTH, ...selection }));
   }
 
   return (
@@ -107,12 +118,14 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
       <WorkspaceHeader
         title="Financial review"
         status={query.isPending ? "loading" : query.isFetching ? "updating" : null}
-        help={<ReviewHelp />}
+        help={view.allMarketplaces ? <OverviewHelp /> : <MarketplaceHelp />}
       />
       <FinancialReviewScope
         ref={scopeRef}
+        allMarketplaces={view.allMarketplaces}
         marketplace={view.marketplace}
         year={view.year}
+        years={loaded}
         onChange={(patch) => {
           setView((current) => ({ ...current, ...patch, ...CLOSED_REVIEW_MONTH }));
         }}
@@ -121,7 +134,7 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
         <ErrorAlert
           title="Could not load financial review"
           detail={
-            review
+            years
               ? `Showing the last loaded year. These amounts are not current. ${loadErrorDetail(query.error)}`
               : loadErrorDetail(query.error)
           }
@@ -129,42 +142,42 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
           onRetry={() => void query.refetch()}
         />
       ) : null}
-      <FinancialReviewTotals
-        label={`${String(review?.year ?? view.year)} totals`}
-        totals={review?.totals ?? null}
-        currency={review?.currency ?? marketplaceCurrency(view.marketplace)}
-        isPlaceholderData={placeholder}
-        isBusy={busy}
-      />
-      <FinancialReviewChart
-        review={review}
-        isPlaceholderData={placeholder}
-        isBusy={busy}
-        onSelect={openMonth}
-      />
-      <section className="financial-review-months-section" aria-labelledby={monthsTitle}>
-        <Title
-          order={3}
-          size="h4"
-          className="detail-section-title financial-review-months-title"
-          id={monthsTitle}
-        >
-          Months
-        </Title>
-        <FinancialReviewMonthTable
+      {view.allMarketplaces ? (
+        <FinancialReviewOverview
+          year={view.year}
+          years={years}
+          openMarketplace={view.month ? view.marketplace : null}
+          isPlaceholderData={placeholder}
+          onOpenMarketplace={(marketplace) => {
+            setView((current) => ({
+              ...current,
+              ...CLOSED_REVIEW_MONTH,
+              allMarketplaces: false,
+              marketplace,
+            }));
+          }}
+          onOpenMonth={(marketplace, month) => {
+            openMonth({ marketplace, month });
+          }}
+        />
+      ) : (
+        <FinancialReviewMarketplace
+          marketplace={view.marketplace}
+          year={view.year}
           review={review}
           selectedMonth={view.month}
           isPlaceholderData={placeholder}
-          onSelectMonth={(month) => {
-            openMonth(month);
+          isBusy={busy}
+          onOpenMonth={(month, reason) => {
+            openMonth({ month, reason });
           }}
         />
-      </section>
+      )}
       <FinancialReviewMonthDetail
         onShowTransactions={onShowTransactions}
         identity={identity}
         marketplace={view.marketplace}
-        review={loaded}
+        review={loadedReview}
         selection={view}
         onSelect={(selection) => {
           setView((current) => ({ ...current, ...selection }));

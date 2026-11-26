@@ -80,7 +80,7 @@ begin
     end if;
     if exists (
         select 1 from unnest(array[
-            'public.financial_review_months(text,integer)',
+            'public.financial_review_months(integer)',
             'public.financial_outcome_page(text,date,text,text,text,integer,bigint)',
             'public.source_import_times()',
             'public.financial_document_charges(uuid,uuid)'
@@ -90,7 +90,7 @@ begin
            or has_function_privilege('anon', api.signature, 'EXECUTE')
     ) or exists (
         select 1 from unnest(array[
-            'private.financial_review_months(text,integer)',
+            'private.financial_review_months(integer)',
             'private.financial_outcome_page(text,date,text,text,text,integer,bigint)',
             'private.source_import_times()',
             'private.financial_document_charges(uuid,uuid)'
@@ -98,7 +98,7 @@ begin
         left join pg_proc p on p.oid = to_regprocedure(reader.signature)
         where not coalesce(p.prosecdef, false)
            or pg_get_functiondef(p.oid) not like '%private.require_administrator()%'
-    ) or has_function_privilege('authenticated', 'private.monthly_outcomes(date,date,text)', 'EXECUTE') then
+    ) or has_function_privilege('authenticated', 'private.monthly_outcomes(date,date)', 'EXECUTE') then
         raise exception 'Financial review must be read through its administrator-gated RPCs';
     end if;
     if pg_get_functiondef(

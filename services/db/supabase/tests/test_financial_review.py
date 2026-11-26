@@ -9,18 +9,18 @@ import psycopg
 from services.db.supabase.tests.local_database import DOMAIN_VALUES
 from services.db.supabase.tests.reference_fixture import ReferenceFixture
 
-_MONTHS: LiteralString = "select * from public.financial_review_months(%s,%s)"
+_MONTHS: LiteralString = "select * from public.financial_review_months(%s)"
 _PAGE: LiteralString = "select * from public.financial_outcome_page(%s,%s,%s,%s,%s,%s,%s)"
 _CHARGES: LiteralString = "select public.financial_document_charges(%s,%s)"
 # Outcomes grouped like the months RPC. Reasons belong to differences, groups to SelBox types.
 _GROUPED_OUTCOMES: LiteralString = """
-    select date_trunc('month',posted_date)::date,currency,outcome,
+    select date_trunc('month',posted_date)::date,marketplace_name,currency,outcome,
         case when outcome='DIFFERENCE' then reason end,
         case when outcome='SELBOX' then selbox_group end,
         sum(base_amount),sum(tax_amount),count(*)
     from private.calculate_amounts(null, null)
-    where marketplace_name=%s and extract(year from posted_date)=%s
-    group by 1,2,3,4,5"""
+    where extract(year from posted_date)=%s
+    group by 1,2,3,4,5,6"""
 # The page's record columns, read from every outcome.
 _RECORDS: LiteralString = """
     select source,source_row_id,source_version_id,seller_namespace,amazon_scope,marketplace_name,
@@ -28,25 +28,24 @@ _RECORDS: LiteralString = """
         to_jsonb(skus),fnsku,asin,base_amount,tax_amount,company_id
     from private.calculate_amounts(null, null)"""
 _NATIVE_FINANCES: LiteralString = """
-    select date_trunc('month',posted_date)::date,currency,'FINANCES',null,null,
+    select date_trunc('month',posted_date)::date,marketplace_name,currency,'FINANCES',null,null,
         coalesce(sum(amount) filter (where amount_part<>'TAX'),0),
         coalesce(sum(amount) filter (where amount_part='TAX'),0),count(*)
     from private.finances_amount_details
-    where is_current and is_activity and marketplace_name=%s
-        and extract(year from posted_date)=%s
-    group by 1,2"""
-# Finances minus Company, SelBox and Difference for each month, for base and tax.
+    where is_current and is_activity and extract(year from posted_date)=%s
+    group by 1,2,3"""
+# Finances minus Company, SelBox and Difference for each month and marketplace, for base and tax.
 _IMBALANCES: LiteralString = """
-    select month,currency,
+    select month,marketplace_name,currency,
         sum(case when measure='FINANCES' then base_amount else -base_amount end),
         sum(case when measure='FINANCES' then tax_amount else -tax_amount end)
-    from public.financial_review_months(%s,%s) group by 1,2"""
+    from public.financial_review_months(%s) group by 1,2,3"""
 
 type Key = tuple[object, ...]
 
 
 def _by_key(rows: list[tuple[object, ...]]) -> dict[Key, Key]:
-    return {row[:5]: row[5:] for row in rows}
+    return {row[:6]: row[6:] for row in rows}
 
 
 class FinancialReviewTests(ReferenceFixture):
@@ -149,8 +148,8 @@ class FinancialReviewTests(ReferenceFixture):
     def vocabulary(self, domain: str) -> list[str]:
         return cast(list[str], self.one(DOMAIN_VALUES, (domain,)))
 
-    def months(self, marketplace: str, year: int) -> list[tuple[object, ...]]:
-        return self.as_user(self.administrator_id, _MONTHS, (marketplace, year))
+    def months(self, year: int) -> list[tuple[object, ...]]:
+        return self.as_user(self.administrator_id, _MONTHS, (year,))
 
     def page(
         self,
@@ -169,27 +168,27 @@ class FinancialReviewTests(ReferenceFixture):
 
     def test_months_equal_grouped_outcomes_and_balance_finances(self) -> None:
         self.review_charges()
-        for marketplace, year in (("Amazon.com", 2026), ("Amazon.com", 2025), ("Amazon.ca", 2026)):
-            with self.subTest(marketplace=marketplace, year=year):
-                months = self.months(marketplace, year)
+        for year, marketplaces in ((2026, {"Amazon.com", "Amazon.ca"}), (2025, {"Amazon.com"})):
+            with self.subTest(year=year):
+                months = self.months(year)
                 expected = (
-                    self.connection.execute(_GROUPED_OUTCOMES, (marketplace, year)).fetchall()
-                    + self.connection.execute(_NATIVE_FINANCES, (marketplace, year)).fetchall()
+                    self.connection.execute(_GROUPED_OUTCOMES, (year,)).fetchall()
+                    + self.connection.execute(_NATIVE_FINANCES, (year,)).fetchall()
                 )
                 self.assertEqual(_by_key(months), _by_key(expected))
                 self.assertEqual(len(months), len(expected))
-                # Rows arrive in key order; within one measure reasons or groups are never null.
-                self.assertEqual(
-                    [row[:5] for row in months],
-                    sorted((row[:5] for row in months), key=lambda key: tuple(map(str, key))),
-                )
-                imbalances = self.as_user(self.administrator_id, _IMBALANCES, (marketplace, year))
+                self.assertEqual({row[1] for row in months}, marketplaces)
+                # Rows arrive by marketplace, then in key order; within one measure reasons or
+                # groups are never null.
+                keys = [(row[1], row[0], *row[2:6]) for row in months]
+                self.assertEqual(keys, sorted(keys, key=lambda key: tuple(map(str, key))))
+                imbalances = self.as_user(self.administrator_id, _IMBALANCES, (year,))
                 self.assertTrue(imbalances)
-                self.assertEqual({row[2:] for row in imbalances}, {(0, 0)})
+                self.assertEqual({row[3:] for row in imbalances}, {(0, 0)})
         january = {
-            (row[2], row[3] or row[4]): row[5:]
-            for row in self.months("Amazon.com", 2026)
-            if row[0] == date(2026, 1, 1)
+            (row[3], row[4] or row[5]): row[6:]
+            for row in self.months(2026)
+            if row[:2] == (date(2026, 1, 1), "Amazon.com")
         }
         self.assertEqual(
             january,
@@ -231,8 +230,8 @@ class FinancialReviewTests(ReferenceFixture):
             self.administrator_id,
             """
             with months as (
-                select * from public.financial_review_months('Amazon.com',2026)
-                where measure in ('DIFFERENCE','SELBOX')
+                select * from public.financial_review_months(2026)
+                where marketplace_name='Amazon.com' and measure in ('DIFFERENCE','SELBOX')
             ), scopes as (
                 select month,measure,reason,selbox_group,base_amount,tax_amount,amount_count
                 from months
@@ -357,13 +356,7 @@ class FinancialReviewTests(ReferenceFixture):
 
     def test_review_arguments_are_rejected_before_reading(self) -> None:
         month = date(2026, 1, 1)
-        months: tuple[tuple[object, ...], ...] = (
-            (None, 2026),
-            ("Amazon.nowhere", 2026),
-            ("Amazon.com", None),
-            ("Amazon.com", 0),
-            ("Amazon.com", 10000),
-        )
+        months: tuple[tuple[object, ...], ...] = ((None,), (0,), (10000,))
         pages: tuple[tuple[object, ...], ...] = (
             (None, month, "Amazon.com", None, None, 50, 0),
             ("COMPANY", month, "Amazon.com", None, None, 50, 0),
@@ -398,10 +391,10 @@ class FinancialReviewTests(ReferenceFixture):
     def test_review_rejects_member_and_unassigned_accounts(self) -> None:
         self.review_charges()
         reads: tuple[tuple[LiteralString, tuple[object, ...]], ...] = (
-            (_MONTHS, ("Amazon.com", 2026)),
-            (_MONTHS, (None, None)),
+            (_MONTHS, (2026,)),
+            (_MONTHS, (None,)),
             (_PAGE, ("DIFFERENCE", date(2026, 1, 1), "Amazon.com", None, None, 50, 0)),
-            ("select * from private.monthly_outcomes(null,null,null)", ()),
+            ("select * from private.monthly_outcomes(null,null)", ()),
         )
         for role, user in (
             ("member", self.account("member", self.company)),
