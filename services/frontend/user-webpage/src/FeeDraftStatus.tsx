@@ -1,15 +1,18 @@
+import type { Ref } from "react";
 import { Button, Group, Text } from "@mantine/core";
 
 export function FeeDraftStatus({
   draftCount,
   unfinishedCount,
   reviewDisabled,
+  reviewButtonRef,
   onResume,
   onReview,
 }: {
   draftCount: number;
   unfinishedCount: number;
   reviewDisabled: boolean;
+  reviewButtonRef: Ref<HTMLButtonElement>;
   onResume: () => void;
   onReview: () => void;
 }) {
@@ -45,6 +48,7 @@ export function FeeDraftStatus({
           </Button>
         ) : null}
         <Button
+          ref={reviewButtonRef}
           disabled={draftCount === 0 || reviewDisabled}
           onClick={(event) => {
             event.currentTarget.focus({ preventScroll: true });

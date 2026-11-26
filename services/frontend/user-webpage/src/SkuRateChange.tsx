@@ -1,10 +1,17 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { Alert, Button, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core";
 import type { SkuConfigurationPeriod } from "./api/sku-configuration-types.ts";
-import { planFeeRateChange, type FeeRateChangeDraft } from "./sku-rate-change.ts";
+import {
+  planFeeRateChange,
+  RATE_CHANGE_FIELDS,
+  type FeeRateChangeDraft,
+  type RateChangeField,
+} from "./sku-rate-change.ts";
 import { SkuFeePeriods } from "./SkuFeePeriods.tsx";
 import { RATE_CHANGE_FROM_LABEL } from "./fee-period-labels.ts";
+import { feeRateLabel } from "./fee-rate-summary.ts";
 
+/** Splits one period at a date: the proposed periods show as soon as the date and rate are valid. */
 export function SkuRateChange({
   sku,
   periods,
@@ -26,9 +33,29 @@ export function SkuRateChange({
     dateInput.current?.focus();
   }, []);
   const { errors, plan } = planFeeRateChange(periods, draft);
-  const update = (patch: Partial<FeeRateChangeDraft>) => {
-    onChange({ ...draft, ...patch, previewRequested: false });
+  const period = periods[draft.periodIndex];
+  const errorFor = (field: RateChangeField) =>
+    draft.visited.includes(field) ? errors[field] : undefined;
+  const visit = (field: RateChangeField) => {
+    // A blank field shows its error on submit only, so leaving it never moves the buttons.
+    if (draft[field] !== "" && !draft.visited.includes(field))
+      onChange({ ...draft, visited: [...draft.visited, field] });
   };
+  function apply() {
+    if (plan) {
+      onApply(plan.periods);
+      return;
+    }
+    onChange({ ...draft, visited: [...RATE_CHANGE_FIELDS] });
+    if (errors.effectiveDate) dateInput.current?.focus();
+    else if (errors.feeRatePercent) rateInput.current?.focus();
+  }
+  /** Enter applies the change instead of submitting the whole editor. */
+  function applyOnEnter(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    apply();
+  }
   return (
     <Paper
       withBorder
@@ -38,12 +65,15 @@ export function SkuRateChange({
       aria-label="Change rate from date"
     >
       <Stack gap="sm">
-        <Title order={4} size="h5">
-          Change rate from date
-        </Title>
-        <Text size="sm" c="dimmed">
-          {periods[draft.periodIndex].marketplace_name}
-        </Text>
+        <div>
+          <Title order={4} size="h5">
+            Change rate from date
+          </Title>
+          <Text size="sm" c="dimmed">
+            {period.marketplace_name} · {feeRateLabel(period.fee_rate_percent)} from{" "}
+            {period.valid_from}
+          </Text>
+        </div>
         <div className="sku-rate-change-fields">
           <TextInput
             ref={dateInput}
@@ -52,9 +82,13 @@ export function SkuRateChange({
             type="date"
             value={draft.effectiveDate}
             onChange={(event) => {
-              update({ effectiveDate: event.currentTarget.value });
+              onChange({ ...draft, effectiveDate: event.currentTarget.value });
             }}
-            error={draft.previewRequested ? errors.effectiveDate : undefined}
+            onBlur={() => {
+              visit("effectiveDate");
+            }}
+            onKeyDown={applyOnEnter}
+            error={errorFor("effectiveDate")}
           />
           <TextInput
             ref={rateInput}
@@ -62,50 +96,35 @@ export function SkuRateChange({
             inputMode="decimal"
             value={draft.feeRatePercent}
             onChange={(event) => {
-              update({ feeRatePercent: event.currentTarget.value });
+              onChange({ ...draft, feeRatePercent: event.currentTarget.value });
             }}
-            error={draft.previewRequested ? errors.feeRatePercent : undefined}
+            onBlur={() => {
+              visit("feeRatePercent");
+            }}
+            onKeyDown={applyOnEnter}
+            error={errorFor("feeRatePercent")}
           />
         </div>
-        {draft.previewRequested && errors.period ? (
+        {errors.period ? (
           <Alert color="red" role="alert">
             {errors.period}
           </Alert>
         ) : null}
-        {draft.previewRequested && plan ? (
-          <>
-            <Text fw={600} size="sm">
+        {plan ? (
+          <div role="group" aria-label="Proposed periods">
+            <Text fw={600} size="sm" mb="xs">
               Proposed periods
             </Text>
             <SkuFeePeriods item={{ sku, periods: plan.replacement }} />
-          </>
+          </div>
         ) : null}
-        <Group justify="space-between">
+        <Group justify="flex-end" gap="xs">
           <Button type="button" variant="default" onClick={onCancel}>
             Cancel rate change
           </Button>
-          {draft.previewRequested && plan ? (
-            <Button
-              type="button"
-              onClick={() => {
-                onApply(plan.periods);
-              }}
-            >
-              Use rate change in draft
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="light"
-              onClick={() => {
-                onChange({ ...draft, previewRequested: true });
-                if (errors.effectiveDate) dateInput.current?.focus();
-                else if (errors.feeRatePercent) rateInput.current?.focus();
-              }}
-            >
-              Preview rate change
-            </Button>
-          )}
+          <Button type="button" onClick={apply}>
+            Apply
+          </Button>
         </Group>
       </Stack>
     </Paper>

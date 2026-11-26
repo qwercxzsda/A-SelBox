@@ -99,10 +99,7 @@ for (const width of [1440, 390]) {
       .getByLabel("New rate effective from (inclusive)", { exact: true })
       .fill("2026-09-02");
     await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.123456");
-    await page.keyboard.press("Enter");
-    await expect(editor(page)).toBeVisible();
-    await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
-    // The proposed periods show the boundary: the previous rate ends where the new rate starts.
+    // The proposed periods show the boundary at once: the previous rate ends where the new rate starts.
     await expect(helper.getByRole("table").locator("tbody tr")).toHaveCount(2);
     await expect(
       editor(page).getByRole("button", { name: "Keep draft", exact: true }),
@@ -111,9 +108,7 @@ for (const width of [1440, 390]) {
     await expect(helper.getByLabel("New fee rate (%)", { exact: true })).toHaveValue("6.123456");
     await editor(page).getByRole("button", { name: "Close fee editor" }).click();
     await page.getByRole("button", { name: "Resume unfinished edit", exact: true }).click();
-    await expect(
-      helper.getByRole("button", { name: "Use rate change in draft", exact: true }),
-    ).toBeVisible();
+    await expect(helper.getByRole("group", { name: "Proposed periods" })).toBeVisible();
     await expect
       .poll(() => editor(page).evaluate((el) => el.scrollWidth <= el.clientWidth))
       .toBe(true);
@@ -122,7 +117,11 @@ for (const width of [1440, 390]) {
       animations: "disabled",
     });
     expect(fixture.configurationSaves).toHaveLength(0);
-    await helper.getByRole("button", { name: "Use rate change in draft", exact: true }).click();
+    // Enter in a field applies the change; the next step, Review and save, takes focus.
+    await helper.getByLabel("New fee rate (%)", { exact: true }).press("Enter");
+    await expect(
+      editor(page).getByRole("button", { name: "Review and save", exact: true }),
+    ).toBeFocused();
     await expect(
       editor(page).getByLabel("Effective until 1 (exclusive)", { exact: true }),
     ).toHaveValue("2026-09-02");

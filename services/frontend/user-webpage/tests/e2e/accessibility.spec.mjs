@@ -136,9 +136,8 @@ test("accessibility: fee editor and change review on a phone", async ({
     .getByLabel("New rate effective from (inclusive)", { exact: true })
     .fill("2026-09-02");
   await preview.getByLabel("New fee rate (%)", { exact: true }).fill("6.25");
-  await preview.getByRole("button", { name: "Preview rate change", exact: true }).click();
-  const apply = preview.getByRole("button", { name: "Use rate change in draft", exact: true });
-  await expect(apply).toBeVisible();
+  const apply = preview.getByRole("button", { name: "Apply", exact: true });
+  await expect(preview.getByRole("group", { name: "Proposed periods" })).toBeVisible();
   await preview.scrollIntoViewIfNeeded();
   await expectAccessible("fee-rate-preview-phone");
   await apply.click();

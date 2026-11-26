@@ -12,7 +12,7 @@ import {
   stageRate,
 } from "./sku-configuration-fixtures.mjs";
 
-test("changing company retains a ready rate preview and both edits survive reload", async ({
+test("changing company keeps the proposed periods and both edits survive reload", async ({
   page,
 }) => {
   const fixture = await setup(page);
@@ -25,16 +25,13 @@ test("changing company retains a ready rate preview and both edits survive reloa
     .getByLabel("New rate effective from (inclusive)", { exact: true })
     .fill("2026-09-02");
   await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.123456");
-  await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
   await editor(page).getByLabel("Company", { exact: true }).fill("Beta Company");
   await page.getByRole("option", { name: "Beta Company", exact: true }).click();
-  await expect(
-    helper.getByRole("button", { name: "Use rate change in draft", exact: true }),
-  ).toBeVisible();
+  await expect(helper.getByRole("group", { name: "Proposed periods" })).toBeVisible();
 
   await page.reload();
   await expect(editor(page).getByLabel("Company", { exact: true })).toHaveValue("Beta Company");
-  await helper.getByRole("button", { name: "Use rate change in draft", exact: true }).click();
+  await helper.getByRole("button", { name: "Apply", exact: true }).click();
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
   await openReview(page);
   await review(page).getByRole("button", { name: "Save all changes", exact: true }).click();

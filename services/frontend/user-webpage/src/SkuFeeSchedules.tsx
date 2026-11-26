@@ -8,6 +8,7 @@ import { DetailSection } from "./DetailSection.tsx";
 import { LoadingStatus } from "./LoadingStatus.tsx";
 import { LookupPagination } from "./LookupPagination.tsx";
 import { SkuFeeScheduleCard, type FeeSchedule } from "./SkuFeeScheduleCard.tsx";
+import type { PeriodRateAction } from "./SkuFeePeriods.tsx";
 import { useWorkspacePreference } from "./use-workspace-preference.ts";
 import { decodeDetailPage } from "./detail-view-state.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
@@ -20,6 +21,8 @@ interface FeeSchedulesProps {
   savedItem: SkuConfigurationItem | null;
   companies: Map<string, string>;
   hasDraft: boolean;
+  /** Change rate on the periods of the schedule in effect (administrators). */
+  rateAction?: PeriodRateAction;
 }
 
 function configurationSchedule(
@@ -49,6 +52,7 @@ export function SkuFeeSchedules(props: FeeSchedulesProps) {
         schedule={configurationSchedule(props.item, props.hasDraft ? "draft" : "current")}
         companies={props.companies}
         primary
+        rateAction={props.rateAction}
       />
     </DetailSection>
   );
@@ -60,6 +64,7 @@ function SavedFeeSchedules({
   savedItem,
   companies,
   hasDraft,
+  rateAction,
 }: FeeSchedulesProps & { savedItem: SkuConfigurationItem & { key_id: string } }) {
   const section = useRef<HTMLElement>(null);
   const [pageIndex, setPageIndex] = useWorkspacePreference(
@@ -122,16 +127,21 @@ function SavedFeeSchedules({
         </Text>
       ) : null}
       <Stack gap="md">
-        {schedules.map((schedule) => (
-          <SkuFeeScheduleCard
-            key={schedule.id}
-            sku={item.sku}
-            schedule={schedule}
-            companies={companies}
-            primary={schedule.status === "draft" || (!hasDraft && schedule.status === "current")}
-            loadingVersion={query.isPending && schedule.status === "current"}
-          />
-        ))}
+        {schedules.map((schedule) => {
+          const primary =
+            schedule.status === "draft" || (!hasDraft && schedule.status === "current");
+          return (
+            <SkuFeeScheduleCard
+              key={schedule.id}
+              sku={item.sku}
+              schedule={schedule}
+              companies={companies}
+              primary={primary}
+              loadingVersion={query.isPending && schedule.status === "current"}
+              rateAction={primary ? rateAction : undefined}
+            />
+          );
+        })}
       </Stack>
       {pageIndex > 0 || query.data?.hasNext ? (
         <LookupPagination

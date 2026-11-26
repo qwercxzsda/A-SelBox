@@ -66,10 +66,22 @@ test("desktop fee review makes changed rates, removed periods, and company reass
   await expectReadableAction(
     review(page).getByRole("button", { name: "Discard draft for S1", exact: true }),
   );
+  // Each change is one line; the fee period tables are behind a disclosure.
   const changes = review(page).getByRole("region", { name: "Changes for S1", exact: true });
-  await expect(changes).toContainText("Alpha Company → Beta Company");
-  await expect(changes).toContainText("5% → 6.123456%");
-  const removed = changes
+  await expect(changes.locator("p")).toHaveText([
+    "Company: Alpha Company → Beta Company",
+    "Amazon.com: 5% → 6.123456% from 2026-01-01 until 2026-02-01",
+    "Amazon.com: 5% → No rate from 2026-02-01 until 2026-03-01",
+  ]);
+  const showPeriods = review(page).getByRole("button", {
+    name: "Show fee periods for S1",
+    exact: true,
+  });
+  await expect(
+    review(page).getByRole("table", { name: "Fee period changes for S1", exact: true }),
+  ).toBeHidden();
+  await showPeriods.click();
+  const removed = review(page)
     .getByRole("table", { name: "Fee period changes for S1", exact: true })
     .getByRole("row")
     .filter({ hasText: "Period removed" });
@@ -92,7 +104,7 @@ test("desktop fee review makes changed rates, removed periods, and company reass
       "Effective until (exclusive)",
     ]);
   await expect(review(page)).not.toContainText("SKU change to save");
-  for (const badge of await changes.locator(".mantine-Badge-root").all())
+  for (const badge of await review(page).locator(".mantine-Badge-root").all())
     expect(await badge.evaluate(contrastOnWhite)).toBeGreaterThanOrEqual(4.5);
   const save = review(page).getByRole("button", { name: "Save all changes", exact: true });
   await expect(save).toBeEnabled();
@@ -105,6 +117,7 @@ test("desktop fee review makes changed rates, removed periods, and company reass
   await page.reload();
   await expect(changes).toContainText("5% → 6.123456%");
   await page.setViewportSize({ width: 390, height: 844 });
+  await showPeriods.click();
   for (const name of ["Fee period changes for S1", "Marketplace fees for S1"])
     await expectDrawerTableFit(review(page).getByRole("table", { name, exact: true }));
   await expect(review(page).getByLabel("Reason for changes (optional)")).toHaveValue(

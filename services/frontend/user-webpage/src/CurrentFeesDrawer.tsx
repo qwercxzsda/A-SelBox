@@ -126,6 +126,16 @@ export function CurrentFeesDrawer({
               savedItem={selectedSavedItem}
               companies={companies}
               hasDraft={selectedHasDraft}
+              rateAction={
+                administrator
+                  ? {
+                      disabled: isSaving,
+                      onChangeRate: (period) => {
+                        feeEditor.changeRate(selectedItem.sku, period);
+                      },
+                    }
+                  : undefined
+              }
             />
           }
           hasUnfinishedEdit={viewState.editorDrafts.some((draft) => draft.sku === selectedItem.sku)}

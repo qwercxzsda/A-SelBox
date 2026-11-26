@@ -208,8 +208,14 @@ for (const width of [1440, 390]) {
       item("S3", { company_id: null, periods: [] }),
     ]);
     const table = summaryTable(page);
-    await expect(table.getByRole("columnheader").nth(2)).toHaveText("Fee periods");
-    await expect(table.getByRole("columnheader").nth(3)).toContainText("Marketplace");
+    // Administrators' first column is the multi-SKU checkbox.
+    await expect(
+      table.getByRole("columnheader").nth(0).getByRole("checkbox", {
+        name: "Select all SKUs on this page",
+      }),
+    ).toBeVisible();
+    await expect(table.getByRole("columnheader").nth(3)).toHaveText("Fee periods");
+    await expect(table.getByRole("columnheader").nth(4)).toContainText("Marketplace");
     await expect(table.getByRole("columnheader", { name: "Actions", exact: true })).toHaveCount(0);
     await expect(table.getByRole("columnheader", { name: "Details", exact: true })).toHaveCount(0);
     await expect(summaryRows(page)).toHaveCount(3);

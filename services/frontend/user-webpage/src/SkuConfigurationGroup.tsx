@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Group, Table, Title } from "@mantine/core";
 import { ValueCell } from "./ValueCell.tsx";
 import { StatusBadge } from "./StatusBadge.tsx";
@@ -101,6 +101,7 @@ export function SkuConfigurationGroup({
   administrator,
   selected,
   expanded,
+  checkCell,
   onToggle,
   onSelect,
 }: {
@@ -111,6 +112,8 @@ export function SkuConfigurationGroup({
   administrator: boolean;
   selected: boolean;
   expanded: boolean;
+  /** The administrator's checkbox cell for a multi-SKU change; it spans the group's rows. */
+  checkCell?: (rowSpan: number) => ReactNode;
   onToggle: (sku: string) => void;
   onSelect: (sku: string) => void;
 }) {
@@ -146,6 +149,7 @@ export function SkuConfigurationGroup({
         >
           {index === 0 ? (
             <>
+              {checkCell?.(visiblePeriods.length)}
               <Table.Th
                 scope="rowgroup"
                 data-kind="sku"

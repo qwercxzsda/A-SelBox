@@ -69,3 +69,80 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Change fee rate: marketplaces, date and rate in one row above the rows they change. */
+.sku-rate-batch .editing-drawer-scroll {
+  --ui-drawer-content-header-height: calc(-1 * var(--ui-drawer-padding));
+}
+
+.sku-rate-batch-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+}
+
+.sku-rate-batch-sku {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sku-review-card {
+  padding-block: var(--mantine-spacing-sm);
+}
+
+.sku-review-disclosure {
+  margin-top: 6px;
+  margin-inline-start: -6px;
+}
+
+.sku-review-periods {
+  margin-top: var(--mantine-spacing-xs);
+}
+
+@media (max-width: 720px) {
+  .sku-rate-batch-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sku-rate-batch-fields > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .sku-rate-batch-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Change rate sits beneath its period's marketplace. */
+.fee-period-rate-action {
+  display: block;
+  margin-top: 2px;
+  margin-inline-start: calc(-1 * var(--button-padding-x, 7px));
+}
+
+/* On a phone the editor's four actions take two rows: Add fee period and Discard edits above
+   Keep draft and Review and save. */
+@media (max-width: 480px) {
+  .sku-editor-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mantine-spacing-xs);
+  }
+
+  .sku-editor-primary-actions {
+    display: contents;
+  }
+
+  .sku-editor-actions > .mantine-Button-root:first-child {
+    justify-self: start;
+  }
+
+  .sku-editor-primary-actions > :first-child {
+    justify-self: end;
+  }
+}

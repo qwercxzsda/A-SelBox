@@ -26,12 +26,14 @@ import type { FeeEditorState } from "./workspace-view-state.ts";
 import "./EditingDrawer.css";
 import "./SkuConfigurationDrawer.css";
 import { SkuRateChange } from "./SkuRateChange.tsx";
+import { hasRateChangeInput } from "./sku-rate-change.ts";
 import { useSkuEditorForm } from "./use-sku-editor-form.ts";
 import { SkuConfigurationMetadata } from "./SkuConfigurationMetadata.tsx";
 import { HelpPopover } from "./HelpPopover.tsx";
 import { CompanyField } from "./CompanyField.tsx";
 import { SkuConfigurationIssues } from "./SkuConfigurationIssues.tsx";
 import { FEE_PERIOD_UNTIL } from "./fee-period-labels.ts";
+import { SkuEditorActions } from "./SkuEditorActions.tsx";
 
 export function SkuConfigurationEditor({
   item,
@@ -52,7 +54,8 @@ export function SkuConfigurationEditor({
   companies: Company[];
   knownSkus: string[];
   onDiscard: () => void;
-  onStage: (change: SkuConfigurationChange) => void;
+  /** Stages the draft; `review` also opens Review changes. */
+  onStage: (change: SkuConfigurationChange, review: boolean) => void;
   onEditExisting: (sku: string) => void;
   onAddCompany: () => void;
   onShowTransactions: () => void;
@@ -65,7 +68,7 @@ export function SkuConfigurationEditor({
   const { ask, confirmation } = useDiscardConfirmation();
   const [original, setOriginal] = useState(() => createSkuDraft(item));
   const subject = values.sku || "new SKU";
-  const hasEdits = editing.rateChange !== null || !sameSkuDraft(values, original);
+  const hasEdits = hasRateChangeInput(editing.rateChange) || !sameSkuDraft(values, original);
   const skuInput = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -76,6 +79,8 @@ export function SkuConfigurationEditor({
   }, []);
   const marketplaceInputs = useRef(new Map<number, HTMLSelectElement>());
   const addPeriodButton = useRef<HTMLButtonElement>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const periodCards = useRef(new Map<number, HTMLElement>());
   const pendingPeriodFocus = useRef<number | "add" | null>(null);
   useEffect(() => {
     if (pendingPeriodFocus.current === null) return;
@@ -126,7 +131,7 @@ export function SkuConfigurationEditor({
       showSkuError("This SKU already exists.");
       return;
     }
-    onStage(form.getValues());
+    onStage(form.getValues(), event.nativeEvent.submitter === reviewButton.current);
   }
   function addPeriod() {
     pendingPeriodFocus.current = values.periods.length;
@@ -262,6 +267,10 @@ export function SkuConfigurationEditor({
                   if (element) marketplaceInputs.current.set(index, element);
                   else marketplaceInputs.current.delete(index);
                 }}
+                cardRef={(element) => {
+                  if (element) periodCards.current.set(index, element);
+                  else periodCards.current.delete(index);
+                }}
                 onRemove={() => {
                   handleRemovePeriod(index);
                 }}
@@ -279,7 +288,11 @@ export function SkuConfigurationEditor({
                     const target =
                       editing.rateChange?.effectiveDate === period.valid_from ? index : index + 1;
                     applyRateChange(index, periods);
-                    requestAnimationFrame(() => marketplaceInputs.current.get(target)?.focus());
+                    // The next step is Review and save; the new period scrolls into view above it.
+                    requestAnimationFrame(() => {
+                      periodCards.current.get(target)?.scrollIntoView({ block: "nearest" });
+                      reviewButton.current?.focus({ preventScroll: true });
+                    });
                   }}
                   onCancel={() => {
                     setRateChange(null);
@@ -294,25 +307,18 @@ export function SkuConfigurationEditor({
         {!isNew ? <SkuConfigurationMetadata item={item} /> : null}
       </div>
       {confirmation}
-      <Group justify="space-between" className="editing-drawer-actions">
-        <Button ref={addPeriodButton} variant="light" onClick={addPeriod} disabled={existingSku}>
-          Add fee period
-        </Button>
-        <Group gap="xs">
-          <Button
-            variant="default"
-            onClick={() => {
-              if (hasEdits) ask(`Discard edits for ${subject}?`, "Discard", onDiscard);
-              else onDiscard();
-            }}
-          >
-            Discard edits
-          </Button>
-          <Button type="submit" disabled={existingSku || editing.rateChange !== null}>
-            Keep draft
-          </Button>
-        </Group>
-      </Group>
+      <SkuEditorActions
+        addPeriodRef={addPeriodButton}
+        reviewRef={reviewButton}
+        addDisabled={existingSku}
+        stagingBlocked={existingSku || editing.rateChange !== null}
+        rateChangeOpen={editing.rateChange !== null}
+        onAddPeriod={addPeriod}
+        onDiscard={() => {
+          if (hasEdits) ask(`Discard edits for ${subject}?`, "Discard", onDiscard);
+          else onDiscard();
+        }}
+      />
     </form>
   );
 }

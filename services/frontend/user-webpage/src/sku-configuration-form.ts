@@ -89,21 +89,25 @@ export function sameSkuDraft(
   );
 }
 
-export function sameFeePeriods(
+export function sameFeePeriod(
+  period: SkuConfigurationPeriod,
+  original: SkuConfigurationPeriod,
+): boolean {
+  return (
+    period.marketplace_name === original.marketplace_name &&
+    period.valid_from === original.valid_from &&
+    period.valid_to === original.valid_to &&
+    period.fee_rate_percent === original.fee_rate_percent
+  );
+}
+
+function sameFeePeriods(
   periods: readonly SkuConfigurationPeriod[],
   snapshot: readonly SkuConfigurationPeriod[],
 ): boolean {
   return (
     periods.length === snapshot.length &&
-    periods.every((period, index) => {
-      const original = snapshot[index];
-      return (
-        period.marketplace_name === original.marketplace_name &&
-        period.valid_from === original.valid_from &&
-        period.valid_to === original.valid_to &&
-        period.fee_rate_percent === original.fee_rate_percent
-      );
-    })
+    periods.every((period, index) => sameFeePeriod(period, snapshot[index]))
   );
 }
 

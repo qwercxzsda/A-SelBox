@@ -12,6 +12,7 @@ import { isSavedText, savedPageIndex, savedPageSize, savedText } from "./saved-v
 import { normalizeDatasetFilters } from "./dataset-filters.ts";
 import { FEE_STATUSES } from "./fee-status.ts";
 import { isFormPath } from "./sku-configuration-form.ts";
+import { RATE_CHANGE_FIELDS } from "./sku-rate-change.ts";
 import { decodeFeesSaveError, INTERRUPTED_FEES_SAVE } from "./sku-configuration-changes.ts";
 import {
   createDatasetViewState,
@@ -158,21 +159,37 @@ function decodeFeeEditor(value: unknown): FeeViewState["editing"] {
             periodIndex: rateChange.periodIndex,
             effectiveDate: savedText(rateChange.effectiveDate),
             feeRatePercent: savedText(rateChange.feeRatePercent),
-            previewRequested: rateChange.previewRequested === true,
+            visited: rateChangeFields(rateChange.visited),
           }
         : null,
+  };
+}
+
+const rateChangeFields = (value: unknown) =>
+  RATE_CHANGE_FIELDS.filter((field) => strings(value).includes(field));
+
+function decodeFeeRateBatch(value: unknown): FeeViewState["rateBatch"] {
+  if (!isJsonObject(value)) return null;
+  return {
+    marketplaces: [...new Set(strings(value.marketplaces))],
+    effectiveDate: savedText(value.effectiveDate),
+    feeRatePercent: savedText(value.feeRatePercent),
+    visited: rateChangeFields(value.visited),
   };
 }
 
 export function decodeFeeView(value: unknown): FeeViewState {
   if (!isJsonObject(value)) return createFeeViewState();
   const interrupted = value.savePending === true;
+  const editing = decodeFeeEditor(value.editing);
+  const selectedSku = nullableText(value.selectedSku);
+  const reviewing = value.reviewing === true;
   return {
     search: savedText(value.search),
     skus: [...new Set(strings(value.skus))],
     pageIndex: savedPageIndex(value.pageIndex),
     pageSize: savedPageSize(value.pageSize),
-    selectedSku: nullableText(value.selectedSku),
+    selectedSku,
     expandedSkus: strings(value.expandedSkus),
     drafts: Array.isArray(value.drafts)
       ? value.drafts
@@ -188,14 +205,20 @@ export function decodeFeeView(value: unknown): FeeViewState {
     requiresReload: interrupted || value.requiresReload === true,
     savedNotice: nullableText(value.savedNotice),
     refreshFailed: value.refreshFailed === true,
-    editing: decodeFeeEditor(value.editing),
+    editing,
     editorDrafts: Array.isArray(value.editorDrafts)
       ? value.editorDrafts
           .slice(0, 10000)
           .map(decodeFeeEditor)
           .filter((editor) => editor !== null)
       : [],
-    reviewing: value.reviewing === true,
+    reviewing,
     savePending: false,
+    checkedSkus: [...new Set(strings(value.checkedSkus))],
+    // One drawer at a time: an open record, editor or review closes the rate change.
+    rateBatch:
+      selectedSku === null && editing === null && !reviewing
+        ? decodeFeeRateBatch(value.rateBatch)
+        : null,
   };
 }

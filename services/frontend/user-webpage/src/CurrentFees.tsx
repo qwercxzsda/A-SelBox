@@ -16,6 +16,8 @@ import { SavedSettingsAlert } from "./SavedSettingsAlert.tsx";
 import { CurrentFeesDrawer } from "./CurrentFeesDrawer.tsx";
 import { loadErrorDetail } from "./load-error.ts";
 import { NeedsSetupAlert } from "./NeedsSetupAlert.tsx";
+import { SkuRateBatchDrawer } from "./SkuRateBatchDrawer.tsx";
+import { rateBatchMarketplaces, type RateBatchSource } from "./fee-rate-batch.ts";
 
 const EMPTY_ITEMS: SkuConfigurationItem[] = [];
 
@@ -28,7 +30,7 @@ function CurrentFeesHelp({ administrator }: { administrator: boolean }) {
       </p>
       <p>
         {administrator
-          ? "Edits stay as unsaved drafts until you save them in Review changes. Closing an editor keeps unfinished edits."
+          ? "Edits stay as unsaved drafts until you save them in Review changes. Closing an editor keeps unfinished edits. Select SKUs to change their rate from one date at once."
           : "Companies and fee periods are read-only."}
       </p>
       <p>
@@ -73,6 +75,25 @@ export function CurrentFees({
   );
   const nextIncompleteSku = issuesBySku.keys().next().value;
   const feeEditor = useFeeEditor(savedItems, viewState, onViewStateChange);
+  const batchSource = useMemo((): RateBatchSource => {
+    const checked = new Set(viewState.checkedSkus);
+    return {
+      items: effectiveItems.filter((item) => checked.has(item.sku)),
+      savedItems,
+      drafts,
+      issueSkus: new Set(issuesBySku.keys()),
+      unfinishedSkus: new Set(
+        viewState.editorDrafts.filter((editor) => !editor.isNew).map((editor) => editor.sku),
+      ),
+    };
+  }, [
+    viewState.checkedSkus,
+    viewState.editorDrafts,
+    effectiveItems,
+    savedItems,
+    drafts,
+    issuesBySku,
+  ]);
   const { panelRef, editSku, setReviewing } = feeEditor;
   const loaded = configuration.data !== undefined;
   return (
@@ -164,6 +185,7 @@ export function CurrentFees({
           draftCount={drafts.length}
           unfinishedCount={viewState.editorDrafts.length}
           reviewDisabled={configuration.isError || isSaving}
+          reviewButtonRef={feeEditor.reviewButtonRef}
           onResume={feeEditor.resumeEditor}
           onReview={() => {
             setReviewing(true);
@@ -176,7 +198,11 @@ export function CurrentFees({
         companies={companies}
         issuesBySku={issuesBySku}
         administrator={administrator}
+        checkedCount={batchSource.items.length}
         onSelect={feeEditor.selectSku}
+        onChangeRate={() => {
+          feeEditor.openRateBatch(rateBatchMarketplaces(batchSource.items));
+        }}
         viewState={viewState}
         onViewStateChange={onViewStateChange}
       />
@@ -187,6 +213,16 @@ export function CurrentFees({
         onAddCompany={onAddCompany}
         onShowTransactions={onShowTransactions}
       />
+      {administrator && loaded && viewState.rateBatch && batchSource.items.length > 0 ? (
+        <SkuRateBatchDrawer
+          batch={viewState.rateBatch}
+          source={batchSource}
+          companies={companies}
+          onChange={feeEditor.updateRateBatch}
+          onClose={feeEditor.closeRateBatch}
+          onStage={feeEditor.stageRateBatch}
+        />
+      ) : null}
       {administrator && loaded && reviewing ? (
         <SkuConfigurationReview
           drafts={drafts}

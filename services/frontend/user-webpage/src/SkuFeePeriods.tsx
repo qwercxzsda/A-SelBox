@@ -1,4 +1,4 @@
-import { Table, Text } from "@mantine/core";
+import { Button, Table, Text } from "@mantine/core";
 import type {
   SkuConfigurationItem,
   SkuConfigurationPeriod,
@@ -9,6 +9,7 @@ import { StatusBadge, type StatusTone } from "./StatusBadge.tsx";
 import { FEE_PERIOD_FROM_LABEL, FEE_PERIOD_UNTIL_LABEL, NO_END_DATE } from "./fee-period-labels.ts";
 import { DayValue } from "./column-kinds.tsx";
 import { TableColumnLabel } from "./TableColumnLabel.tsx";
+import { isChangeablePeriod } from "./sku-rate-change.ts";
 import "./SkuConfigurationList.css";
 import "./DetailTable.css";
 
@@ -50,18 +51,27 @@ const CHANGE_LABELS: Record<FeePeriodChange["kind"], { label: string; tone: Stat
   rate: { label: "Rate changed", tone: "info" },
 };
 
+/** "Change rate" on a period row, opening the editor on that period. */
+export interface PeriodRateAction {
+  disabled: boolean;
+  onChangeRate: (period: SkuConfigurationPeriod) => void;
+}
+
 /**
  * One fee period table: saved or planned periods, or with `changes` a review of what a save
- * changes, led by a Change column and showing a changed rate as "old → new".
+ * changes, led by a Change column and showing a changed rate as "old → new". With `rateAction`
+ * each complete period offers Change rate beneath its marketplace, in view on a phone too.
  */
 function FeePeriodTable({
   label,
   rows,
   changes = false,
+  rateAction,
 }: {
   label: string;
   rows: readonly (Pick<FeePeriodChange, "period"> & Partial<FeePeriodChange>)[];
   changes?: boolean;
+  rateAction?: PeriodRateAction;
 }) {
   return (
     <div
@@ -100,6 +110,20 @@ function FeePeriodTable({
               ) : null}
               <Table.Td data-kind="marketplace" data-column="marketplace">
                 {period.marketplace_name || "Not set"}
+                {rateAction && isChangeablePeriod(period) ? (
+                  <Button
+                    className="fee-period-rate-action"
+                    size="compact-xs"
+                    variant="subtle"
+                    disabled={rateAction.disabled}
+                    aria-label={`Change rate: ${period.marketplace_name} from ${period.valid_from}`}
+                    onClick={() => {
+                      rateAction.onChangeRate(period);
+                    }}
+                  >
+                    Change rate
+                  </Button>
+                ) : null}
               </Table.Td>
               <Table.Td data-column="fee-rate" data-kind="percent">
                 {previousRate !== undefined ? `${feeRateLabel(previousRate)} → ` : ""}
@@ -117,12 +141,20 @@ function FeePeriodTable({
 export function SkuFeePeriods({
   item,
   label = `Marketplace fees for ${item.sku}`,
+  rateAction,
 }: {
   item: Pick<SkuConfigurationItem, "sku" | "periods">;
   label?: string;
+  rateAction?: PeriodRateAction;
 }) {
   if (item.periods.length === 0) return <Text c="dimmed">No fee periods</Text>;
-  return <FeePeriodTable label={label} rows={item.periods.map((period) => ({ period }))} />;
+  return (
+    <FeePeriodTable
+      label={label}
+      rows={item.periods.map((period) => ({ period }))}
+      rateAction={rateAction}
+    />
+  );
 }
 
 /** The fee periods a save adds, removes or re-rates for one SKU. */

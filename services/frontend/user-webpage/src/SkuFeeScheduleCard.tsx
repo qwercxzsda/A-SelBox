@@ -1,7 +1,7 @@
 import { Group, Paper, Skeleton, Text, Title } from "@mantine/core";
 import { StatusBadge } from "./StatusBadge.tsx";
 import type { SkuConfigurationPeriod } from "./api/sku-configuration-types.ts";
-import { SkuFeePeriods } from "./SkuFeePeriods.tsx";
+import { SkuFeePeriods, type PeriodRateAction } from "./SkuFeePeriods.tsx";
 import { InlineInstant } from "./column-kinds.tsx";
 import { companyLabel } from "./view-model.ts";
 
@@ -21,12 +21,14 @@ export function SkuFeeScheduleCard({
   companies,
   primary,
   loadingVersion = false,
+  rateAction,
 }: {
   sku: string;
   schedule: FeeSchedule;
   companies: Map<string, string>;
   primary: boolean;
   loadingVersion?: boolean;
+  rateAction?: PeriodRateAction;
 }) {
   const current = schedule.status === "current";
   const version =
@@ -67,7 +69,11 @@ export function SkuFeeScheduleCard({
         </Text>
       ) : null}
       <div className="sku-configuration-proposed-periods">
-        <SkuFeePeriods item={{ sku, periods: schedule.periods }} label={tableLabel} />
+        <SkuFeePeriods
+          item={{ sku, periods: schedule.periods }}
+          label={tableLabel}
+          rateAction={rateAction}
+        />
       </div>
     </Paper>
   );

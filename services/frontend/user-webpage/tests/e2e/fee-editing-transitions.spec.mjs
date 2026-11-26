@@ -87,13 +87,10 @@ test("editing another period keeps the unfinished guided rate change through rel
     .getByLabel("New rate effective from (inclusive)", { exact: true })
     .fill("2026-09-02");
   await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.25");
-  await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
   await editor(page).getByLabel("Fee rate 2 (%)", { exact: true }).fill("8");
   await expect(helper).toBeVisible();
   await expect(helper.getByLabel("New fee rate (%)", { exact: true })).toHaveValue("6.25");
-  await expect(
-    helper.getByRole("button", { name: "Preview rate change", exact: true }),
-  ).toBeVisible();
+  await expect(helper.getByRole("group", { name: "Proposed periods" })).toBeVisible();
   await editor(page).getByRole("button", { name: "Add fee period", exact: true }).click();
   await expect(
     helper.getByLabel("New rate effective from (inclusive)", { exact: true }),
@@ -102,8 +99,7 @@ test("editing another period keeps the unfinished guided rate change through rel
   await page.reload();
   await page.getByRole("button", { name: "Resume unfinished edit", exact: true }).click();
   await expect(helper.getByLabel("New fee rate (%)", { exact: true })).toHaveValue("6.25");
-  await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
-  await helper.getByRole("button", { name: "Use rate change in draft", exact: true }).click();
+  await helper.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(editor(page).getByLabel("Fee rate 2 (%)", { exact: true })).toHaveValue("6.25");
   await expect(editor(page).getByLabel("Fee rate 3 (%)", { exact: true })).toHaveValue("8");
   await expect(editor(page).getByLabel("Fee rate 4 (%)", { exact: true })).toHaveValue("");
@@ -168,8 +164,7 @@ for (const removedPeriod of [1, 3]) {
       .getByRole("button", { name: `Remove period ${removedPeriod}`, exact: true })
       .click();
     await expect(helper.getByLabel("New fee rate (%)", { exact: true })).toHaveValue("6.75");
-    await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
-    await helper.getByRole("button", { name: "Use rate change in draft", exact: true }).click();
+    await helper.getByRole("button", { name: "Apply", exact: true }).click();
     const source = removedPeriod === 1 ? 1 : 2;
     await expect(editor(page).getByLabel(`Fee rate ${source} (%)`, { exact: true })).toHaveValue(
       "7",
@@ -183,7 +178,7 @@ for (const removedPeriod of [1, 3]) {
   });
 }
 
-test("editing the guided change's source invalidates its preview without clearing the new rate", async ({
+test("editing the guided change's source updates its proposed periods without clearing the new rate", async ({
   page,
 }) => {
   await setup(page);
@@ -196,13 +191,11 @@ test("editing the guided change's source invalidates its preview without clearin
     .getByLabel("New rate effective from (inclusive)", { exact: true })
     .fill("2026-09-06");
   await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.75");
-  await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
+  await expect(helper.getByRole("group", { name: "Proposed periods" })).toBeVisible();
   await editor(page).getByLabel("Effective from 1 (inclusive)", { exact: true }).fill("2026-09-07");
   await expect(helper.getByLabel("New fee rate (%)", { exact: true })).toHaveValue("6.75");
-  await expect(
-    helper.getByRole("button", { name: "Use rate change in draft", exact: true }),
-  ).toHaveCount(0);
-  await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
+  await expect(helper.getByRole("group", { name: "Proposed periods" })).toHaveCount(0);
+  await helper.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(
     helper.getByText("Choose a date inside this period.", { exact: true }),
   ).toBeVisible();
@@ -212,8 +205,7 @@ test("editing the guided change's source invalidates its preview without clearin
   await helper
     .getByLabel("New rate effective from (inclusive)", { exact: true })
     .fill("2026-09-08");
-  await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
-  await helper.getByRole("button", { name: "Use rate change in draft", exact: true }).click();
+  await helper.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(
     editor(page).getByLabel("Effective from 2 (inclusive)", { exact: true }),
   ).toHaveValue("2026-09-08");

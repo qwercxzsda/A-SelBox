@@ -13,7 +13,7 @@ const draft = (date, rate = "6.123456", index = 0) => ({
   periodIndex: index,
   effectiveDate: date,
   feeRatePercent: rate,
-  previewRequested: true,
+  visited: [],
 });
 
 test("rate changes preserve exact rates and continuous half-open coverage without mutating input", () => {

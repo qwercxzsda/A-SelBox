@@ -60,11 +60,12 @@ test("administrators stage multiple SKUs and validate each changed SKU before sa
   expect(fixture.configurationSaves).toHaveLength(0);
   await openReview(page);
   await review(page).getByLabel("Reason for changes (optional)").fill("Complete September fees");
+  // Each SKU's change reads as one line; the fee periods are behind a disclosure.
   for (const rate of ["6.123456%", "7.123456%"])
     await expect(
       review(page)
-        .getByRole("table", { name: /^Marketplace fees for / })
-        .getByRole("cell", { name: rate, exact: true }),
+        .getByRole("region", { name: /^Changes for / })
+        .filter({ hasText: rate }),
     ).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({
@@ -354,7 +355,9 @@ test("discarding an accidental new SKU in review preserves other drafts without 
   ).toBeFocused();
   await review(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(review(page).getByText("TYPO-SKU", { exact: true })).toHaveCount(0);
-  await expect(review(page).getByRole("cell", { name: "6.123456%", exact: true })).toBeVisible();
+  await expect(review(page).getByRole("region", { name: /^Changes for / })).toContainText(
+    "6.123456%",
+  );
   await review(page).getByRole("button", { name: "Back to editing", exact: true }).click();
   await expect(feeRow(page, "TYPO-SKU")).toHaveCount(0);
   await expect(page.getByText("Unsaved changes: 1 SKU draft", { exact: true })).toBeVisible();

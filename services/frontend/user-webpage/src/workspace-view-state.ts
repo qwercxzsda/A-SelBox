@@ -7,7 +7,7 @@ import { normalizeDatasetFilters } from "./dataset-filters.ts";
 import type { SkuConfigurationChange } from "./api/sku-configuration-types.ts";
 import type { InventoryPageOptions } from "./inventory-view.ts";
 import type { FeeStatus } from "./fee-status.ts";
-import type { FeeRateChangeDraft } from "./sku-rate-change.ts";
+import type { FeeRateChangeDraft, RateChangeField } from "./sku-rate-change.ts";
 import type { SaveError } from "./save-error.ts";
 
 export type InventoryViewState = InventoryPageOptions & { selectedRowId: string | null };
@@ -30,6 +30,14 @@ export interface FeeEditorState {
   visited: string[];
 }
 
+/** The Change fee rate drawer for the checked SKUs: its fields, kept like any other draft. */
+export interface FeeRateBatchState {
+  marketplaces: string[];
+  effectiveDate: string;
+  feeRatePercent: string;
+  visited: RateChangeField[];
+}
+
 export interface FeeViewState {
   search: string;
   skus: string[];
@@ -50,6 +58,9 @@ export interface FeeViewState {
   editorDrafts: FeeEditorState[];
   reviewing: boolean;
   savePending: boolean;
+  /** SKUs checked for a multi-SKU change; kept across paging, filtering and reloads. */
+  checkedSkus: string[];
+  rateBatch: FeeRateBatchState | null;
 }
 
 /** The unfinished editors with the open one among them, for leaving it without closing it. */
@@ -122,5 +133,7 @@ export function createFeeViewState(): FeeViewState {
     editorDrafts: [],
     reviewing: false,
     savePending: false,
+    checkedSkus: [],
+    rateBatch: null,
   };
 }

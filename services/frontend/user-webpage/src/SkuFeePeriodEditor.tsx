@@ -20,6 +20,7 @@ export function SkuFeePeriodEditor({
   index,
   issues,
   marketplaceRef,
+  cardRef,
   onRemove,
   onChangeRate,
   rateChangeOpen,
@@ -29,6 +30,7 @@ export function SkuFeePeriodEditor({
   index: number;
   issues: SkuFormIssue[];
   marketplaceRef: Ref<HTMLSelectElement>;
+  cardRef: Ref<HTMLDivElement>;
   onRemove: () => void;
   onChangeRate: () => void;
   rateChangeOpen: boolean;
@@ -40,7 +42,7 @@ export function SkuFeePeriodEditor({
   const errorFor = (field: keyof SkuConfigurationPeriod) =>
     issues.find((issue) => issue.periodIndex === index && issue.field === field)?.message;
   return (
-    <Paper withBorder p="sm" className="sku-configuration-card">
+    <Paper ref={cardRef} withBorder p="sm" className="sku-configuration-card">
       <Stack gap="xs">
         <Group justify="space-between">
           <Text fw={600} size="sm">
@@ -57,7 +59,7 @@ export function SkuFeePeriodEditor({
                 !period.valid_from ||
                 !period.fee_rate_percent
               }
-              title={rateChangeOpen ? "Finish or cancel the current rate change first." : undefined}
+              title={rateChangeOpen ? "Apply or cancel the current rate change first." : undefined}
               aria-label={`Change rate from date for period ${number}`}
               onClick={onChangeRate}
             >

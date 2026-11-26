@@ -190,6 +190,7 @@ export function SkuConfigurationReview({
             </Group>
           ) : null}
           <TextInput
+            data-autofocus
             label="Reason for changes (optional)"
             value={memo}
             disabled={isSaving}

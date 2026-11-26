@@ -90,7 +90,7 @@ test("closed unfinished fee editors retain incomplete inputs and a pending rate 
       periodIndex: 0,
       effectiveDate: "2026-03-01",
       feeRatePercent: "0.000001",
-      previewRequested: true,
+      visited: ["effectiveDate"],
     },
     visited: ["company_id", "periods.0.fee_rate_percent"],
   };
@@ -156,7 +156,7 @@ test("fee editor restoration rejects malformed identity without normalizing unfi
     const restored = decodeFeeView({
       editing: {
         ...editor,
-        rateChange: { periodIndex, effectiveDate: "", feeRatePercent: "", previewRequested: true },
+        rateChange: { periodIndex, effectiveDate: "", feeRatePercent: "", visited: [] },
       },
     }).editing;
     assert.deepEqual(restored.form, form);
@@ -424,4 +424,25 @@ test("a stored fee save failure keeps its title and detail; malformed values are
     [],
   ])
     assert.equal(decodeFeeView({ saveProblem }).saveProblem, null);
+});
+
+test("checked SKUs and the Change fee rate drawer survive reloads; another drawer closes it", () => {
+  const rateBatch = {
+    marketplaces: ["Amazon.com"],
+    effectiveDate: "2027-01-01",
+    feeRatePercent: "12.",
+    visited: ["feeRatePercent"],
+  };
+  const view = { ...createFeeViewState(), checkedSkus: [" S1 ", "S2", "S2"], rateBatch };
+  const restored = decodeFeeView(view);
+  assert.deepEqual(restored.checkedSkus, [" S1 ", "S2"]);
+  assert.deepEqual(restored.rateBatch, rateBatch);
+  assert.deepEqual(
+    decodeFeeView({ ...view, rateBatch: { ...rateBatch, visited: ["other", "effectiveDate"] } })
+      .rateBatch.visited,
+    ["effectiveDate"],
+  );
+  for (const open of [{ selectedSku: "S1" }, { reviewing: true }])
+    assert.equal(decodeFeeView({ ...view, ...open }).rateBatch, null);
+  assert.equal(decodeFeeView({ ...view, rateBatch: "open" }).rateBatch, null);
 });

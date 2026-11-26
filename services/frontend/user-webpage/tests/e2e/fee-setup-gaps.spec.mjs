@@ -69,8 +69,9 @@ for (const viewport of [
       "Fee rate",
       ...PERIOD_DATE_HEADERS,
     ]);
+    // An administrator's schedule offers Change rate beneath each complete period's marketplace.
     await expect(schedule.getByRole("row").nth(1).getByRole("cell")).toHaveText([
-      "Amazon.com",
+      "Amazon.comChange rate",
       "5%",
       "2026-09-01",
       "No end date",

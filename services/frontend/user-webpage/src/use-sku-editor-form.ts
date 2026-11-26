@@ -2,7 +2,8 @@ import type { Dispatch, SetStateAction } from "react";
 import { useForm } from "@mantine/form";
 import type { SkuConfigurationChange } from "./api/sku-configuration-types.ts";
 import type { FeeEditorState } from "./workspace-view-state.ts";
-import { movePeriodPaths, sameFeePeriods } from "./sku-configuration-form.ts";
+import { movePeriodPaths } from "./sku-configuration-form.ts";
+import { newFeeRateChange } from "./sku-rate-change.ts";
 
 export function useSkuEditorForm(
   editing: FeeEditorState,
@@ -18,12 +19,6 @@ export function useSkuEditorForm(
         ...current,
         form: values,
         submitError: values.sku === previous.sku ? current.submitError : null,
-        // Mantine clones nested values, including for unrelated field changes.
-        // Only changed periods invalidate an existing rate-change preview.
-        rateChange:
-          current.rateChange && !sameFeePeriods(values.periods, previous.periods)
-            ? { ...current.rateChange, previewRequested: false }
-            : current.rateChange,
       }));
     },
   });
@@ -63,15 +58,7 @@ export function useSkuEditorForm(
   function startRateChange(periodIndex: number) {
     onEditingChange((current) => {
       if (current.rateChange) return current;
-      return {
-        ...current,
-        rateChange: {
-          periodIndex,
-          effectiveDate: "",
-          feeRatePercent: "",
-          previewRequested: false,
-        },
-      };
+      return { ...current, rateChange: newFeeRateChange(periodIndex) };
     });
   }
 

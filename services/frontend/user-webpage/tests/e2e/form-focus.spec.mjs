@@ -89,20 +89,21 @@ test("rate-change validation focuses the first invalid field and preserves enter
   const helper = rateChange(page);
   const date = helper.getByLabel("New rate effective from (inclusive)", { exact: true });
   const rate = helper.getByLabel("New fee rate (%)", { exact: true });
-  await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
+  // Blank fields show no error until left or until Apply.
+  await expect(date).not.toHaveAttribute("aria-invalid", "true");
+  await helper.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(date).toBeFocused();
   await expect(date).toHaveAttribute("aria-invalid", "true");
   await date.fill("2026-09-02");
   await rate.fill("101");
-  await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
+  await helper.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(rate).toBeFocused();
   await expect(rate).toHaveAttribute("aria-invalid", "true");
   await expect(date).toHaveValue("2026-09-02");
+  await expect(helper.getByRole("group", { name: "Proposed periods" })).toHaveCount(0);
   await rate.fill("6");
-  await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
-  await expect(
-    helper.getByRole("button", { name: "Use rate change in draft", exact: true }),
-  ).toBeVisible();
+  // A valid date and rate show the proposed periods at once.
+  await expect(helper.getByRole("group", { name: "Proposed periods" })).toBeVisible();
   expect(fixture.configurationSaves).toHaveLength(0);
 });
 
@@ -161,7 +162,6 @@ for (const width of [320, 390]) {
       .getByLabel("New rate effective from (inclusive)", { exact: true })
       .fill("2026-09-02");
     await helper.getByLabel("New fee rate (%)", { exact: true }).fill("99.123456");
-    await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
     const percentage = helper.getByRole("cell", { name: "99.123456%", exact: true });
     await percentage.scrollIntoViewIfNeeded();
     const layout = await percentage.evaluate((cell) => {

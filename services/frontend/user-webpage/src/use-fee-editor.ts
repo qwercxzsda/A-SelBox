@@ -1,14 +1,34 @@
-import { useRef, type SetStateAction } from "react";
+import { useMemo, useRef, type SetStateAction } from "react";
 import type {
   SkuConfigurationChange,
   SkuConfigurationItem,
+  SkuConfigurationPeriod,
 } from "./api/sku-configuration-types.ts";
-import { createSkuDraft, formPaths, newSkuItem, sameSkuDraft } from "./sku-configuration-form.ts";
+import {
+  createSkuDraft,
+  formPaths,
+  newSkuItem,
+  sameFeePeriod,
+  sameSkuDraft,
+} from "./sku-configuration-form.ts";
+import { hasRateChangeInput, newFeeRateChange } from "./sku-rate-change.ts";
 import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
-import type { FeeEditorState, FeeViewState, ViewStateProps } from "./workspace-view-state.ts";
+import type {
+  FeeEditorState,
+  FeeRateBatchState,
+  FeeViewState,
+  ViewStateProps,
+} from "./workspace-view-state.ts";
 
 function editorKey(editor: Pick<FeeEditorState, "sku" | "isNew">): string {
   return editor.isNew ? "new" : `sku:${editor.sku}`;
+}
+
+/** The editor opened on the rate change of `period`, unless it has one open already. */
+function withRateChange(editor: FeeEditorState, period: SkuConfigurationPeriod): FeeEditorState {
+  if (editor.rateChange) return editor;
+  const index = editor.form.periods.findIndex((entry) => sameFeePeriod(entry, period));
+  return index < 0 ? editor : { ...editor, rateChange: newFeeRateChange(index) };
 }
 
 function baselineDraft(
@@ -28,9 +48,24 @@ export function useFeeEditor(
   change: ViewStateProps<FeeViewState>["onViewStateChange"],
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const reviewButtonRef = useRef<HTMLButtonElement>(null);
+  // A staged multi-SKU change clears the checked SKUs and with them its opener; focus then
+  // returns to Review changes.
+  const fallbackRef = useMemo(
+    () => ({
+      get current(): HTMLElement | null {
+        return reviewButtonRef.current ?? panelRef.current;
+      },
+    }),
+    [],
+  );
   const { rememberOpener } = useDrawerFocusReturn({
-    opened: view.selectedSku !== null || view.editing !== null || view.reviewing,
-    fallbackRef: panelRef,
+    opened:
+      view.selectedSku !== null ||
+      view.editing !== null ||
+      view.reviewing ||
+      view.rateBatch !== null,
+    fallbackRef,
     restoreOnClose: true,
   });
   function selectSku(selectedSku: string) {
@@ -40,7 +75,7 @@ export function useFeeEditor(
   function closeDetails() {
     change((current) => ({ ...current, selectedSku: null }));
   }
-  function openEditor(sku: string, isNew: boolean) {
+  function openEditor(sku: string, isNew: boolean, ratePeriod?: SkuConfigurationPeriod) {
     rememberOpener();
     change((current) => {
       const editorDrafts = checkpoint(current);
@@ -50,20 +85,22 @@ export function useFeeEditor(
         isNew ? createSkuDraft(newSkuItem()) : baselineDraft(sku, savedItems, current.drafts),
       );
       const kept = !isNew && current.drafts.some((draft) => draft.sku === sku);
+      const editing = paused ?? {
+        sku,
+        isNew,
+        form,
+        submitError: null,
+        rateChange: null,
+        // A kept draft was already worked on: its blank fields show their errors at once.
+        visited: kept ? formPaths(form) : [],
+      };
       return {
         ...current,
         editorDrafts,
         selectedSku: isNew ? null : sku,
         reviewing: false,
-        editing: paused ?? {
-          sku,
-          isNew,
-          form,
-          submitError: null,
-          rateChange: null,
-          // A kept draft was already worked on: its blank fields show their errors at once.
-          visited: kept ? formPaths(form) : [],
-        },
+        rateBatch: null,
+        editing: ratePeriod ? withRateChange(editing, ratePeriod) : editing,
       };
     });
   }
@@ -85,7 +122,7 @@ export function useFeeEditor(
     if (!editor) return current.editorDrafts;
     const baseline = baselineDraft(editor.sku, savedItems, current.drafts);
     const drafts = current.editorDrafts.filter((entry) => editorKey(entry) !== editorKey(editor));
-    if (!discard && (editor.rateChange !== null || !sameSkuDraft(editor.form, baseline)))
+    if (!discard && (hasRateChangeInput(editor.rateChange) || !sameSkuDraft(editor.form, baseline)))
       drafts.push(structuredClone(editor));
     return drafts;
   }
@@ -102,7 +139,7 @@ export function useFeeEditor(
       };
     });
   }
-  function stage(draft: SkuConfigurationChange) {
+  function stage(draft: SkuConfigurationChange, review: boolean) {
     change((current) => ({
       ...current,
       drafts: [...current.drafts.filter((entry) => entry.sku !== draft.sku), draft],
@@ -112,6 +149,38 @@ export function useFeeEditor(
       selectedSku: null,
       editing: null,
       savedNotice: null,
+      reviewing: review,
+    }));
+  }
+  function openRateBatch(marketplaces: string[]) {
+    rememberOpener();
+    change((current) => ({
+      ...current,
+      selectedSku: null,
+      reviewing: false,
+      rateBatch: current.rateBatch ?? {
+        marketplaces,
+        effectiveDate: "",
+        feeRatePercent: "",
+        visited: [],
+      },
+    }));
+  }
+  function updateRateBatch(patch: Partial<FeeRateBatchState>) {
+    change((current) =>
+      current.rateBatch ? { ...current, rateBatch: { ...current.rateBatch, ...patch } } : current,
+    );
+  }
+  /** Stages one draft per changed SKU, clears the checked SKUs and opens Review changes. */
+  function stageRateBatch(changes: readonly SkuConfigurationChange[]) {
+    const skus = new Set(changes.map((entry) => entry.sku));
+    change((current) => ({
+      ...current,
+      drafts: [...current.drafts.filter((entry) => !skus.has(entry.sku)), ...changes],
+      checkedSkus: [],
+      rateBatch: null,
+      savedNotice: null,
+      reviewing: true,
     }));
   }
   function discardDraft(sku: string) {
@@ -147,6 +216,7 @@ export function useFeeEditor(
   }
   return {
     panelRef,
+    reviewButtonRef,
     selectSku,
     closeDetails,
     backToDetails: () => {
@@ -154,6 +224,10 @@ export function useFeeEditor(
     },
     editSku: (sku: string) => {
       openEditor(sku, false);
+    },
+    /** Opens the editor with Change rate from date open on `period`. */
+    changeRate: (sku: string, period: SkuConfigurationPeriod) => {
+      openEditor(sku, false, period);
     },
     addSku: () => {
       openEditor("", true);
@@ -170,5 +244,11 @@ export function useFeeEditor(
     showSetupIssues,
     stage,
     setReviewing,
+    openRateBatch,
+    updateRateBatch,
+    closeRateBatch: () => {
+      change((current) => ({ ...current, rateBatch: null }));
+    },
+    stageRateBatch,
   };
 }

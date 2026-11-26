@@ -64,7 +64,9 @@ test("F5 restores fee details, unfinished editor and review reason", async ({ pa
   await expect(review(page).getByLabel("Reason for changes (optional)")).toHaveValue(
     "Preserve my explanation",
   );
-  await expect(review(page).getByRole("cell", { name: "6.123456%", exact: true })).toBeVisible();
+  await expect(review(page).getByRole("region", { name: /^Changes for / })).toContainText(
+    "6.123456%",
+  );
   expect(fixture.configurationSaves).toHaveLength(0);
 });
 
@@ -152,6 +154,8 @@ test("failed browser persistence warns above the editor and keeps unfinished edi
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("6.123456");
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
   await openReview(page);
-  await expect(review(page).getByRole("cell", { name: "6.123456%", exact: true })).toBeVisible();
+  await expect(review(page).getByRole("region", { name: /^Changes for / })).toContainText(
+    "6.123456%",
+  );
   expect(fixture.configurationSaves).toHaveLength(0);
 });

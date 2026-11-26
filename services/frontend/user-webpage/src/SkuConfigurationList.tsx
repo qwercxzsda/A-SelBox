@@ -3,7 +3,8 @@ import type { SkuConfigurationItem } from "./api/sku-configuration-types.ts";
 import { SkuConfigurationGroup } from "./SkuConfigurationGroup.tsx";
 import { ListToolbar } from "./ListToolbar.tsx";
 import { AppliedFeeFilters, FeeFilterHeader } from "./FeeListFilters.tsx";
-import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
+import { RecordTable } from "./RecordTable.tsx";
+import { feeListColumns, type FeeFilterField } from "./fee-list-columns.tsx";
 import { CLEARED_FEE_FILTERS, feeMarketplaces, filterFeeList } from "./fee-filters.ts";
 import { paginateLocalList } from "./local-list.ts";
 import type { SkuFormIssue } from "./sku-configuration-form.ts";
@@ -12,9 +13,8 @@ import { ListPageNavigation } from "./ListPageNavigation.tsx";
 import { revealSection } from "./reveal-section.ts";
 import { showsBottomPager } from "./pagination.ts";
 import { EmptyState } from "./EmptyState.tsx";
-import { TableColumnLabel } from "./TableColumnLabel.tsx";
-import { FEE_PERIOD_FROM_LABEL, FEE_PERIOD_UNTIL_LABEL } from "./fee-period-labels.ts";
 import type { FeeViewState, ViewStateProps } from "./workspace-view-state.ts";
+import { CheckedSkuActions, PageCheckbox, SkuCheckCell } from "./FeeSkuSelection.tsx";
 import "./SkuConfigurationList.css";
 
 export function SkuConfigurationList({
@@ -23,7 +23,9 @@ export function SkuConfigurationList({
   companies,
   issuesBySku,
   administrator,
+  checkedCount,
   onSelect,
+  onChangeRate,
   viewState,
   onViewStateChange,
 }: {
@@ -33,7 +35,10 @@ export function SkuConfigurationList({
   companies: Map<string, string>;
   issuesBySku: Map<string, SkuFormIssue[]>;
   administrator: boolean;
+  /** Checked SKUs that still exist, on any page. */
+  checkedCount: number;
   onSelect: (sku: string) => void;
+  onChangeRate: () => void;
 } & ViewStateProps<FeeViewState>) {
   const searchInput = useRef<HTMLInputElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -47,7 +52,14 @@ export function SkuConfigurationList({
   const canPrevious = loaded && pagination.pageIndex > 0;
   const canNext = loaded && pagination.pageIndex < pagination.pageCount - 1;
   const skuOptions = items.map((item) => item.sku);
-  const header = (field: "skus" | "companyIds" | "marketplaces" | "statuses") => (
+  const checkedSkus = new Set(viewState.checkedSkus);
+  function check(skus: readonly string[], checked: boolean) {
+    onViewStateChange((current) => {
+      const kept = current.checkedSkus.filter((sku) => !skus.includes(sku));
+      return { ...current, checkedSkus: checked ? [...kept, ...skus] : kept };
+    });
+  }
+  const header = (field: FeeFilterField) => (
     <FeeFilterHeader
       field={field}
       filters={filters}
@@ -57,42 +69,15 @@ export function SkuConfigurationList({
       onChange={changeFilters}
     />
   );
-  const columns: RecordColumn[] = [
-    { key: "sku", kind: "sku", label: "SKU", header: header("skus") },
-    ...(administrator
-      ? [
-          {
-            key: "company",
-            kind: "company" as const,
-            label: "Company",
-            header: header("companyIds"),
-          },
-        ]
-      : []),
-    { key: "periods", kind: "text", label: "Fee periods" },
-    {
-      key: "marketplaces",
-      kind: "marketplace",
-      label: "Marketplace",
-      header: header("marketplaces"),
-    },
-    { key: "rate", kind: "percent", label: "Fee rate" },
-    {
-      key: "from",
-      kind: "day",
-      label: FEE_PERIOD_FROM_LABEL,
-      header: <TableColumnLabel label={FEE_PERIOD_FROM_LABEL} />,
-    },
-    {
-      key: "until",
-      kind: "day",
-      label: FEE_PERIOD_UNTIL_LABEL,
-      header: <TableColumnLabel label={FEE_PERIOD_UNTIL_LABEL} />,
-    },
-    ...(administrator
-      ? [{ key: "status", kind: "status" as const, label: "Status", header: header("statuses") }]
-      : []),
-  ];
+  const columns = feeListColumns(
+    administrator,
+    header,
+    <PageCheckbox
+      skus={pagination.visibleItems.map((item) => item.sku)}
+      checkedSkus={checkedSkus}
+      onChange={check}
+    />,
+  );
   function change(patch: Partial<FeeViewState>) {
     onViewStateChange((current) => ({ ...current, ...patch }));
   }
@@ -133,6 +118,18 @@ export function SkuConfigurationList({
         totalCount={pagination.totalCount}
         items="SKUs"
         message={loaded ? undefined : ""}
+        extraControls={
+          administrator && checkedCount > 0 ? (
+            <CheckedSkuActions
+              count={checkedCount}
+              onChangeRate={onChangeRate}
+              onClear={() => {
+                change({ checkedSkus: [] });
+                searchInput.current?.focus();
+              }}
+            />
+          ) : undefined
+        }
       />
       <RecordTable
         label="Current fee configurations"
@@ -182,6 +179,18 @@ export function SkuConfigurationList({
             administrator={administrator}
             selected={selectedSku === item.sku}
             expanded={expandedSkus.includes(item.sku)}
+            checkCell={
+              administrator
+                ? (rowSpan) => (
+                    <SkuCheckCell
+                      sku={item.sku}
+                      checked={checkedSkus.has(item.sku)}
+                      rowSpan={rowSpan}
+                      onChange={check}
+                    />
+                  )
+                : undefined
+            }
             onToggle={(sku) => {
               onViewStateChange((current) => ({
                 ...current,
