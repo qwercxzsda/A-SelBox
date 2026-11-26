@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 import { selectColumnOptions } from "./table-actions.mjs";
 import {
   feeRow,
-  COMPANY,
   setup,
   item,
   stageRate,
@@ -44,7 +43,8 @@ test("large catalogs preserve global setup diagnostics without blocking unrelate
   await page.getByLabel("Search SKUs", { exact: true }).fill("UNASSIGNED-1204");
   await feeRow(page, "UNASSIGNED-1204").press("Enter");
   await page.getByRole("button", { name: "Edit UNASSIGNED-1204", exact: true }).click();
-  await editor(page).getByLabel("Company", { exact: true }).selectOption(COMPANY);
+  await editor(page).getByLabel("Company", { exact: true }).fill("Alpha Company");
+  await page.getByRole("option", { name: "Alpha Company", exact: true }).click();
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
   await openReview(page);
   await expect(

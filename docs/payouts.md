@@ -18,7 +18,7 @@ If the latest report for the same scope pinned exactly the same source and assig
 
 `public.payout_report_records(p_report_id, p_limit, p_offset, p_amount_types)` returns a page of a report's records, newest first, recalculated from its pins, as `{rows, total_count}`. A record has the keys `source`, `source_row_id`, `source_version_id`, `unit_id`, `key_id`, `assignment_version_id`, `fee_period_id`, `sku`, `marketplace_name`, `posted_date`, `amount_type`, `currency`, `base_amount`, `tax_amount`, `source_amount`, `quantity`, `fee_base`, `fee_rate_percent`, `fee_amount`, `company_amount` and `fee_status`. Each value is text or null. `public.payout_report_totals(p_report_id, p_limit, p_offset)` returns `{rows, has_next}` with `currency`, `amount_type`, `source_amount`, `fee_amount`, `company_amount`, `row_count` and `known_company_count` per amount type.
 
-Members read their company's reports even after an assignment moves elsewhere, because a report belongs to the company on its header. `public.latest_company_payout_reports` shows the newest report per company, month, marketplace and currency.
+Members read their company's reports even after an assignment moves elsewhere, because a report belongs to the company on its header. `public.latest_company_payout_reports` shows the newest report per company, month, marketplace and currency. Its `has_earlier_version` column checks the next older ID in scope-index order, so the list offers Show versions only for scopes with history.
 
 ## Refresh worker
 

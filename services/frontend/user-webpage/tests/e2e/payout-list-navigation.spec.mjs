@@ -28,7 +28,7 @@ for (const width of [390, 1280]) {
     populateReports(fixture);
     await signIn(page);
     await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
-    const table = page.getByRole("table", { name: "Financial records", exact: true });
+    const table = page.getByRole("table", { name: "Payout reports", exact: true });
     const rows = table.locator("tbody tr[tabindex='0']");
     await expect(rows).toHaveCount(25);
     await rows.last().scrollIntoViewIfNeeded();

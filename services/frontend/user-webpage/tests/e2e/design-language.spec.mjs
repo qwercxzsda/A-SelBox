@@ -18,7 +18,7 @@ import { openWorkspaceTab } from "./raw-data-fixtures.mjs";
 
 const REVIEW_JANUARY = `${String(new Date().getUTCFullYear())}-01`;
 const financialTable = (page) =>
-  page.getByRole("table", { name: "Financial records", exact: true });
+  page.getByRole("table", { name: /^(Transactions|Finances|Payout reports)$/, exact: true });
 
 async function checkTable(table) {
   await expect(table).toBeVisible();
@@ -239,6 +239,11 @@ async function checkDisclosure(button, opened) {
 async function setupDesignWorkspace(page, role) {
   const fixture = await mockSupabase(page);
   setupAdministratorWorkspace(fixture);
+  fixture.payoutRows.push({
+    ...fixture.payoutRows[0],
+    id: "0198b50b-701a-7000-8000-000000000025",
+    created_at: "2026-09-21T00:00:00Z",
+  });
   fixture.roles["member-a"] = role;
   fixture.liveRows = [
     {
@@ -360,13 +365,13 @@ for (const [role, width] of [
         await openTab(name);
         await checkTable(
           name === "User access"
-            ? page.getByRole("table", { name: "User accounts", exact: true })
+            ? page.getByRole("table", { name: "User access", exact: true })
             : financialTable(page),
         );
         await screenshot(name.toLowerCase().replaceAll(" ", "-"));
         const table =
           name === "User access"
-            ? page.getByRole("table", { name: "User accounts", exact: true })
+            ? page.getByRole("table", { name: "User access", exact: true })
             : financialTable(page);
         await table.locator("tbody tr.inspectable-row").first().press("Enter");
         const title = name === "User access" ? "User access details" : `${name} record details`;

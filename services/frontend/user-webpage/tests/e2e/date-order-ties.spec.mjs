@@ -47,7 +47,7 @@ for (const [dataset, tab] of [
           ]
         : records;
     const skuCells = page
-      .getByRole("table", { name: "Financial records", exact: true })
+      .getByRole("table", { name: tab, exact: true })
       .locator('tbody [data-column="sku"]');
     await signIn(page);
     if (dataset !== "live") await openWorkspaceTab(page, tab);

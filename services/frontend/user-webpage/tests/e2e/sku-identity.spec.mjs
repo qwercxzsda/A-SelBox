@@ -31,7 +31,7 @@ for (const [role, dataset, tab] of SCOPES) {
     fixture[dataset === "live" ? "liveRows" : "financesRows"] = rows;
     await signIn(page);
     if (dataset !== "live") await openWorkspaceTab(page, tab);
-    const table = page.getByRole("table", { name: "Financial records", exact: true });
+    const table = page.getByRole("table", { name: tab, exact: true });
     await expect(table.getByRole("row")).toHaveCount(4);
     const menu = await openColumn(page, "SKU");
     await expect(menu.getByRole("checkbox", { name: "S1", exact: true })).toHaveCount(1);

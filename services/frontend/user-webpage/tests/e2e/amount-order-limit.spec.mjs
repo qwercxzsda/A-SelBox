@@ -21,7 +21,7 @@ async function prepare(page, dataset, tab) {
       await signIn(page);
       if (dataset !== "live") await openWorkspaceTab(page, tab);
       await expect(
-        page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
+        page.getByRole("table", { name: tab, exact: true }).getByRole("row"),
       ).toHaveCount(26, { timeout: 30_000 });
     },
   };
@@ -79,7 +79,7 @@ for (const [dataset, tab, items] of [
       await alert.getByRole("button", { name: "Order by date", exact: true }).click();
       await expect(alert).toHaveCount(0);
       await expect(
-        page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
+        page.getByRole("table", { name: tab, exact: true }).getByRole("row"),
       ).toHaveCount(26);
       await expect(columnHeader(page, "Date (UTC)")).toHaveAttribute("aria-sort", "descending");
     } finally {

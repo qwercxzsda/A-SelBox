@@ -4,7 +4,7 @@ export function normalizeSelections(values: readonly string[] = []): string[] {
   return [...new Set(values)].sort();
 }
 
-export function normalizeDatasetFilters(filters?: DatasetFilters): DatasetFilters {
+export function normalizeDatasetFilters(filters?: Partial<DatasetFilters>): DatasetFilters {
   return {
     companyIds: normalizeSelections(filters?.companyIds),
     dateFrom: filters?.dateFrom ?? "",

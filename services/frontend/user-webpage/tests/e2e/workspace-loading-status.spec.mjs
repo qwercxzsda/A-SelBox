@@ -24,7 +24,9 @@ const toolbar = (page) => page.locator(".table-toolbar");
 const rows = (page, dataset) =>
   page
     .getByRole("table", {
-      name: dataset === "accounts" ? "User accounts" : "Financial records",
+      name:
+        CASES.find((item) => item.dataset === dataset).source ??
+        CASES.find((item) => item.dataset === dataset).tab,
       exact: true,
     })
     .locator("tbody tr");

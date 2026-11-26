@@ -1,6 +1,15 @@
 -- Schema checks complement the publication, RLS and archive integration tests.
 do $$
 begin
+    if not exists (
+        select 1 from pg_proc where oid = to_regprocedure('public.source_import_times()')
+        and proargnames = array['source', 'amazon_scope', 'downloaded_at', 'asked_until']
+        and proallargtypes = array['text'::regtype, 'text'::regtype,
+            'timestamptz'::regtype, 'timestamptz'::regtype]::oid[] and proretset
+    ) then raise exception 'Invalid import times row contract'; end if;
+    if not exists (select 1 from information_schema.columns where table_schema = 'public'
+        and table_name = 'latest_company_payout_reports' and column_name = 'has_earlier_version'
+        and data_type = 'boolean') then raise exception 'Missing payout history flag'; end if;
     if (select array_agg(name[1] order by name[1]) from pg_constraint c
         cross join lateral regexp_matches(pg_get_constraintdef(c.oid), '''([a-z]+)''', 'g') name
         where c.contypid = 'public.access_role'::regtype
@@ -73,6 +82,7 @@ begin
         select 1 from unnest(array[
             'public.financial_review_months(text,integer)',
             'public.financial_outcome_page(text,date,text,text,text,integer,bigint)',
+            'public.source_import_times()',
             'public.financial_document_charges(uuid,uuid)'
         ]) as api(signature)
         where to_regprocedure(api.signature) is null
@@ -82,6 +92,7 @@ begin
         select 1 from unnest(array[
             'private.financial_review_months(text,integer)',
             'private.financial_outcome_page(text,date,text,text,text,integer,bigint)',
+            'private.source_import_times()',
             'private.financial_document_charges(uuid,uuid)'
         ]) as reader(signature)
         left join pg_proc p on p.oid = to_regprocedure(reader.signature)

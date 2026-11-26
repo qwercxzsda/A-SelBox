@@ -133,7 +133,12 @@ using (
 create view public.latest_company_payout_reports with (security_invoker = true) as
 select distinct on (
     r.company_id, r.month, r.marketplace_name, r.currency
-) r.*
+)
+    r.*,
+    lead(r.id) over (
+        partition by r.company_id, r.month, r.marketplace_name, r.currency
+        order by r.created_at desc, r.id desc
+    ) is not null as has_earlier_version
 from public.company_payout_reports as r
 where
     r.currency is not null or not exists (

@@ -1,3 +1,4 @@
+import { ImportTimes } from "./ImportTimes.tsx";
 import "./RawData.css";
 import { Tabs } from "@mantine/core";
 import { useRef, useState, type SetStateAction } from "react";
@@ -43,7 +44,17 @@ export function RawData({
   const holdPanelHeight = useHeightHold(panel);
   return (
     <>
-      <WorkspaceHeader title="Raw data" status={status} help={<DatasetHelp dataset={raw} />} />
+      <WorkspaceHeader
+        title="Raw data"
+        status={status}
+        actions={<ImportTimes identity={identity} />}
+        help={
+          <>
+            <DatasetHelp dataset={raw} />
+            <p>Last import shows the latest download and coverage for each source and region.</p>
+          </>
+        }
+      />
       <Tabs
         value={raw}
         onChange={(value) => {

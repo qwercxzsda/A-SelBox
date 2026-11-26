@@ -132,7 +132,7 @@ test("daily and previous-month totals stay exact across transaction-list pages a
   expect(fixture.aggregateRequests).toHaveLength(summaryRequestCount);
   await page.getByLabel("Search", { exact: true }).fill("SALE");
   await expect(
-    page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
+    page.getByRole("table", { name: "Transactions", exact: true }).getByRole("row"),
   ).toHaveCount(2);
 
   await expect(amount(day, "Reported amount")).toHaveText("100.00 USD");

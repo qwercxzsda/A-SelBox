@@ -29,6 +29,7 @@ export function Companies({
   identity,
   returnTo,
   onReturn,
+  onGrantAccess,
   onShowMembers,
   onShowTransactions,
   updating,
@@ -36,6 +37,7 @@ export function Companies({
   identity: Identity;
   returnTo: CompanyReturnTab | null;
   onReturn: () => void;
+  onGrantAccess: (companyId: string) => void;
   onShowMembers: (companyId: string) => void;
   onShowTransactions: (sku: string) => void;
   updating: boolean;
@@ -225,15 +227,26 @@ export function Companies({
         width="record"
         headerActions={
           selected ? (
-            <Button
-              size="xs"
-              onClick={() => {
-                change({ selected: null });
-                onShowMembers(selected.id);
-              }}
-            >
-              View members
-            </Button>
+            <>
+              <Button
+                size="xs"
+                variant="light"
+                onClick={() => {
+                  onGrantAccess(selected.id);
+                }}
+              >
+                Grant access
+              </Button>
+              <Button
+                size="xs"
+                onClick={() => {
+                  change({ selected: null });
+                  onShowMembers(selected.id);
+                }}
+              >
+                View members
+              </Button>
+            </>
           ) : undefined
         }
         returnFocus={false}

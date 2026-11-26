@@ -3,7 +3,6 @@ import { deferred } from "./fixtures.mjs";
 import {
   feeRow,
   feeDetails,
-  COMPANY,
   OTHER_COMPANY,
   version,
   period,
@@ -42,7 +41,8 @@ test("administrators stage multiple SKUs and validate each changed SKU before sa
   await expect(
     editor(page).getByLabel("Effective from 2 (inclusive)", { exact: true }),
   ).toHaveValue("2026-09-02");
-  await editor(page).getByLabel("Company", { exact: true }).selectOption(COMPANY);
+  await editor(page).getByLabel("Company", { exact: true }).fill("Alpha Company");
+  await page.getByRole("option", { name: "Alpha Company", exact: true }).click();
   await editor(page).getByLabel("Fee rate 2 (%)", { exact: true }).fill("7.123456");
   await page.screenshot({
     path: testInfo.outputPath("desktop-editor.png"),
@@ -292,7 +292,8 @@ test("administrators can prepare a new exact SKU with company ownership before i
   const fixture = await setup(page);
   await page.getByRole("button", { name: "Add SKU", exact: true }).click();
   await editor(page).getByLabel("SKU", { exact: true }).fill(" New SKU ");
-  await editor(page).getByLabel("Company", { exact: true }).selectOption(COMPANY);
+  await editor(page).getByLabel("Company", { exact: true }).fill("Alpha Company");
+  await page.getByRole("option", { name: "Alpha Company", exact: true }).click();
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
   expect(fixture.configurationSaves).toHaveLength(0);
   await openReview(page);
@@ -341,7 +342,8 @@ test("discarding an accidental new SKU in review preserves other drafts without 
   await stageRate(page, "6.123456");
   await page.getByRole("button", { name: "Add SKU", exact: true }).click();
   await editor(page).getByLabel("SKU", { exact: true }).fill("TYPO-SKU");
-  await editor(page).getByLabel("Company", { exact: true }).selectOption(COMPANY);
+  await editor(page).getByLabel("Company", { exact: true }).fill("Alpha Company");
+  await page.getByRole("option", { name: "Alpha Company", exact: true }).click();
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
   await openReview(page);
   await review(page)

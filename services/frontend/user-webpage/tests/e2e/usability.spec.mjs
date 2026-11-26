@@ -153,9 +153,7 @@ test("an unsuccessful search explains the empty result and offers a clear recove
   await signIn(page);
   await expect(rowWithSku(page, "ALPHA-001")).toBeVisible();
   await page.getByLabel("Search", { exact: true }).fill("DOES-NOT-EXIST");
-  await expect(page.getByRole("table", { name: "Financial records" }).getByRole("row")).toHaveCount(
-    1,
-  );
+  await expect(page.getByRole("table", { name: "Transactions" }).getByRole("row")).toHaveCount(1);
   await expect(page.getByText("No matching transactions", { exact: true })).toBeVisible();
   await expect(page.getByText(/No .*available for your company\./)).toHaveCount(0);
   await page.getByRole("button", { name: "Clear search", exact: true }).first().click();
@@ -178,8 +176,8 @@ test("a hundred-row table expands fully and its last row is reached by document 
   const lastRow = rowWithSku(page, "ALPHA-100");
   await expect(lastRow).toBeVisible();
   await expect(lastRow).not.toBeInViewport();
-  const table = page.getByRole("table", { name: "Financial records" });
-  const region = page.getByRole("region", { name: "Financial table", exact: true });
+  const table = page.getByRole("table", { name: "Transactions" });
+  const region = page.getByRole("region", { name: "Transactions", exact: true });
   await expect(region).toHaveAttribute("tabindex", "0");
   await expect(table.getByRole("row")).toHaveCount(101);
   const tableBounds = await table.boundingBox();
@@ -269,17 +267,13 @@ test("Transactions retains zero Monthly storage report rows in pagination and co
   ];
   await signIn(page);
   await expect(rowWithSku(page, "REFERENCE-ZERO-001")).toBeVisible();
-  await expect(page.getByRole("table", { name: "Financial records" }).getByRole("row")).toHaveCount(
-    26,
-  );
+  await expect(page.getByRole("table", { name: "Transactions" }).getByRole("row")).toHaveCount(26);
   await expect(page.getByRole("form", { name: "Page 1 of 2", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(rowWithSku(page, "REFERENCE-NONZERO-001")).toBeVisible();
   await expect(rowWithSku(page, "FINANCES-ZERO-001")).toBeVisible();
-  await expect(page.getByRole("table", { name: "Financial records" }).getByRole("row")).toHaveCount(
-    6,
-  );
+  await expect(page.getByRole("table", { name: "Transactions" }).getByRole("row")).toHaveCount(6);
   expect(fixture.requests.at(-1).params.get("and")).toBeNull();
 });
 
@@ -324,9 +318,7 @@ for (const role of ["member", "administrator"]) {
     expect(identityBounds.y + identityBounds.height).toBeLessThanOrEqual(emailBounds.y);
     if (role === "member") {
       await expect(
-        page
-          .getByRole("table", { name: "Financial records" })
-          .getByText(companyName, { exact: true }),
+        page.getByRole("table", { name: "Transactions" }).getByText(companyName, { exact: true }),
       ).toHaveCount(0);
     }
 

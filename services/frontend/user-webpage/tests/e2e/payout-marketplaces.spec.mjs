@@ -50,7 +50,7 @@ for (const [role, width] of [
   }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     const fixture = await setup(page, role);
-    const table = page.getByRole("table", { name: "Financial records", exact: true });
+    const table = page.getByRole("table", { name: "Payout reports", exact: true });
     await expect(table.getByRole("cell", { name: "100.00 EUR", exact: true })).toHaveCount(2);
     await expect(table.getByRole("cell", { name: "200.00 EUR", exact: true })).toHaveCount(2);
     await expect(table.getByRole("cell", { name: "50.00 USD", exact: true })).toHaveCount(2);

@@ -65,7 +65,7 @@ export function PayoutReportsTable({
   const histories = usePayoutReportHistories(identity, rows, history, onHistoryPageChange);
   return (
     <TableFrame
-      label="Financial table"
+      label={DATASET_PRESENTATION.payouts.label}
       isBusy={isBusy}
       isPlaceholderData={isPlaceholderData}
       appliedFilters={appliedFilters}
@@ -73,7 +73,7 @@ export function PayoutReportsTable({
     >
       <ListTable
         className="payout-reports-table grouped-table"
-        aria-label="Financial records"
+        aria-label={DATASET_PRESENTATION.payouts.label}
         highlightOnHover
       >
         <Table.Thead>

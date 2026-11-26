@@ -85,7 +85,7 @@ for (const width of [1440, 390]) {
       { ...liveRow("TYPE", 3), amount_type: "EXPERIMENTAL_TAX_FEE" },
     ];
     await signIn(page);
-    const table = page.getByRole("table", { name: "Financial records", exact: true });
+    const table = page.getByRole("table", { name: "Transactions", exact: true });
     await expect(table.locator("tbody tr")).toHaveCount(3);
     await table.scrollIntoViewIfNeeded();
     for (const [sku, label, group] of [

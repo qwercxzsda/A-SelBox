@@ -104,7 +104,7 @@ export function CompanyMembership({ row, onSaved, ...props }: MembershipProps) {
             onFeedbackChange={(feedback: MembershipFeedback | null) => {
               if (feedback?.kind === "success") {
                 savedRowRef.current = document.querySelector<HTMLElement>(
-                  '[aria-label="User accounts"] .inspectable-row[aria-selected="true"]',
+                  '[aria-label="User access"] .inspectable-row[aria-selected="true"]',
                 );
                 updateProblem(userId);
                 onSaved(`${feedback.message}: ${row.email ?? row.user_id ?? ""}`);
@@ -193,7 +193,7 @@ function MembershipEditor({
                 value={unavailableCompany ? null : companyId}
                 onChange={setCompanyId}
                 disabled={isSaving || confirmRevocation}
-                nothingFoundMessage="No matching companies"
+                nothingFoundMessage="Nothing found"
                 error={
                   unavailableCompany
                     ? "This company is no longer available. Choose another company."

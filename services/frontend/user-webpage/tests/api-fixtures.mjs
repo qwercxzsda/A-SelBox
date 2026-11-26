@@ -49,7 +49,7 @@ export function datasetRecord(dataset, overrides = {}) {
         }
       : {},
     dataset === "live" ? { route: "SKU", reference_id: null, amazon_scope: "NA" } : {},
-    dataset === "payouts" ? { marketplace_name: "Amazon.com" } : {},
+    dataset === "payouts" ? { marketplace_name: "Amazon.com", has_earlier_version: "f" } : {},
     // A SelBox group is one of SelBox's codes or null; a SKU-routed record has none.
     ["live", "finances"].includes(dataset)
       ? { posted_at: "2026-11-06T07:59:59.999999Z", selbox_group: null }

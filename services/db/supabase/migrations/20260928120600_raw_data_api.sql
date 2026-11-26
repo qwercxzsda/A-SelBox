@@ -308,3 +308,25 @@ begin
     return source_record;
 end;
 $$;
+
+-- The latest download and the latest requested end of each source in each Amazon region.
+-- A source asked by ID has no requested end, and neither has an inventory snapshot.
+create function private.source_import_times()
+returns table (source text, amazon_scope text, downloaded_at timestamptz, asked_until timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+    perform private.require_administrator();
+    return query
+        select a.source::text, a.amazon_scope::text, max(a.downloaded_at), max(a.asked_until)
+        from private.source_acquisitions as a group by a.source, a.amazon_scope
+        union all
+        select 'INVENTORY', i.amazon_scope::text, max(i.downloaded_at), null::timestamptz
+        from private.inventory_acquisitions as i group by i.amazon_scope;
+end;
+$$;
+
+create function public.source_import_times()
+returns table (source text, amazon_scope text, downloaded_at timestamptz, asked_until timestamptz)
+language sql stable security invoker set search_path = '' as $$
+    select * from private.source_import_times();
+$$;

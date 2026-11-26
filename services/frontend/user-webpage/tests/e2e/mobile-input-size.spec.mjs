@@ -46,7 +46,7 @@ async function checkWorkspaceControls(page, mobile) {
   await expect(rows).toHaveValue("50");
   await checkControl(page.getByRole("textbox", { name: "Page number", exact: true }), mobile);
   await expect(
-    page.getByRole("table", { name: "Financial records", exact: true }).locator("tbody td").first(),
+    page.getByRole("table", { name: "Transactions", exact: true }).locator("tbody td").first(),
   ).toHaveCSS("font-size", "13px");
 
   const typeMenu = await openColumn(page, "Type");

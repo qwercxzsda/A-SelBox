@@ -1,4 +1,5 @@
-import { useState, type RefObject } from "react";
+import { CompanyGrant } from "./company-grant-context.ts";
+import { use, useEffect, useState, type RefObject } from "react";
 import { useMutation, useQueryClient, type Query } from "@tanstack/react-query";
 import type { AppAccount, Company, PageResult } from "./api/types.ts";
 import { apiClient } from "./api/client.ts";
@@ -46,6 +47,13 @@ export function useCompanyMembership({
     () => account.company_id,
     (value) => (value === null || isUuid(value) ? value : account.company_id),
   );
+  const grant = use(CompanyGrant);
+  useEffect(() => {
+    if (grant?.companyId && account.access_role !== "administrator") {
+      setCompanyId(grant.companyId);
+      grant.clear();
+    }
+  }, [grant, account.access_role, setCompanyId]);
   const [confirmRevocation, setConfirmRevocation] = useState(false);
   const mutation = useMutation({
     mutationKey,

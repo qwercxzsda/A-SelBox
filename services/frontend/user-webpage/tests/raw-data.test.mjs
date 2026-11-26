@@ -501,3 +501,38 @@ test("a report page with a row outside the observed rules fails instead of showi
   );
   await assert.rejects(client.fetchDatasetPage(pageRequest("storage")), /neither base 1 plus tax/);
 });
+
+test("Finances page and count send the same exact reference selection", async () => {
+  const client = createApiClient(SETTINGS, async (url, init) => {
+    assert.deepEqual(JSON.parse(init.body).p_filter, { reference_ids: ["ORDER-1"] });
+    return Response.json(new URL(url).pathname.endsWith("_count") ? "0" : { rows: [] });
+  });
+  const request = pageRequest("finances", {
+    filters: datasetFilters({ referenceIds: ["ORDER-1"] }),
+  });
+  await client.fetchDatasetPage(request);
+  await client.fetchDatasetCount(request);
+});
+
+test("import times require a region, a download instant and nullable coverage", async () => {
+  const row = {
+    source: "INVENTORY",
+    amazon_scope: "NA",
+    downloaded_at: "2026-11-24T12:44:00Z",
+    asked_until: null,
+  };
+  const read = (payload) =>
+    createApiClient(SETTINGS, async (url, init) => {
+      assert.equal(new URL(url).pathname, "/rest/v1/rpc/source_import_times");
+      assert.deepEqual(JSON.parse(init.body), {});
+      return Response.json(payload);
+    }).fetchSourceImportTimes("access");
+  assert.deepEqual(await read([row]), [row]);
+  for (const invalid of [
+    {},
+    [{ ...row, amazon_scope: null }],
+    [{ ...row, downloaded_at: "yesterday" }],
+    [{ ...row, asked_until: 42 }],
+  ])
+    await assert.rejects(read(invalid), /Invalid import/);
+});

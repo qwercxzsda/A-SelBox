@@ -45,6 +45,7 @@ const FAMILY_AREAS = new Map<unknown, readonly WorkspaceArea[]>([
   ["transaction-trends", FINANCIAL_AREAS],
   ["company-type-totals", FINANCIAL_AREAS],
   ["company-summary-records", FINANCIAL_AREAS],
+  ["source-import-times", ["finances", "references", "inventory"]],
   ["financial-source-record", ["finances"]],
   ["payout-history", ["payouts"]],
   ["payout-readiness", ["payouts", "fees"]],

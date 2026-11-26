@@ -55,7 +55,10 @@ export function decodeDatasetView(value: unknown, dataset: TableDatasetKey): Dat
       dateFrom: savedText(filters.dateFrom),
       dateTo: savedText(filters.dateTo),
       skus: strings(filters.skus),
-      referenceIds: dataset === "live" ? strings(filters.referenceIds).filter(Boolean) : [],
+      referenceIds:
+        dataset === "live" || dataset === "finances"
+          ? strings(filters.referenceIds).filter(Boolean)
+          : [],
       marketplaces: strings(filters.marketplaces),
       sources: strings(filters.sources),
       amountTypes: strings(filters.amountTypes),

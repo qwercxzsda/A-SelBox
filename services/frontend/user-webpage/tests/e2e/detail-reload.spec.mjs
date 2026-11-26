@@ -42,9 +42,10 @@ test("F5 restores the selected payout, marketplace, type, and record page", asyn
   await signIn(page);
   await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
   await page
-    .getByRole("table", { name: "Financial records", exact: true })
+    .getByRole("table", { name: "Payout reports", exact: true })
     .locator("tbody tr[tabindex='0']")
     .first()
+    .locator('[data-column="created_at"]')
     .click();
   let drawer = page.getByRole("dialog", { name: "Payout report details", exact: true });
   await drawer.getByRole("button", { name: "Sales & refunds details", exact: true }).click();

@@ -1,28 +1,17 @@
 import { createContext } from "react";
-import type { CanonicalRow } from "./api/types.ts";
+import type { CanonicalRow, DatasetFilters, RawDatasetKey } from "./api/types.ts";
 
-export type RecordDestination = "live" | "assignments" | "fees" | "ad_invoices" | "removal_orders";
+export type RecordDestination = "live" | "assignments" | "fees" | RawDatasetKey;
+/** Opens a list on its search, or on `filters` alone when they are given. */
 export const RecordNavigation = createContext<
-  ((destination: RecordDestination, search: string) => void) | null
+  | ((destination: RecordDestination, search: string, filters?: Partial<DatasetFilters>) => void)
+  | null
 >(null);
 
 export function assignmentDestination(row: CanonicalRow) {
   if (row.reason !== "NO_ASSIGNMENT") return null;
   if (row.reference_id) return { dataset: "assignments", search: row.reference_id } as const;
   if (row.sku) return { dataset: "fees", search: row.sku } as const;
-  return null;
-}
-
-export function reportDestination(row: CanonicalRow) {
-  if (!row.reference_id) return null;
-  if (row.route === "AD_INVOICE")
-    return { dataset: "ad_invoices", search: row.reference_id, label: "Open invoice" } as const;
-  if (row.route === "REMOVAL_ORDER")
-    return {
-      dataset: "removal_orders",
-      search: row.reference_id,
-      label: "Open removal order",
-    } as const;
   return null;
 }
 

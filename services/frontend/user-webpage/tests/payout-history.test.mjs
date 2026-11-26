@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createApiClient } from "../src/api/client.ts";
-import { DATASET_CONFIG } from "../src/api/config.ts";
+import { PAYOUT_COLUMNS } from "../src/api/config.ts";
 import { DETAIL_PAGE_SIZE } from "../src/api/pagination.ts";
 import {
   SETTINGS,
@@ -29,7 +29,7 @@ test("payout history uses one exact company, period and currency scope with stab
     const parsed = new URL(url);
     assert.equal(parsed.pathname, "/rest/v1/company_payout_reports");
     assert.deepEqual(Object.fromEntries(parsed.searchParams), {
-      select: DATASET_CONFIG.payouts.selectColumns.join(","),
+      select: PAYOUT_COLUMNS.join(","),
       company_id: `eq.${COMPANY_ID}`,
       month: "eq.2026-07-01",
       currency: "eq.USD",
@@ -121,7 +121,7 @@ test("selected payout versions load directly by ID within their original scope w
     assert.equal(new URL(url).pathname, "/rest/v1/company_payout_reports");
     const params = new URL(url).searchParams;
     assert.deepEqual(Object.fromEntries(params), {
-      select: DATASET_CONFIG.payouts.selectColumns.join(","),
+      select: PAYOUT_COLUMNS.join(","),
       company_id: `eq.${COMPANY_ID}`,
       month: "eq.2026-07-01",
       currency: "is.null",

@@ -100,7 +100,7 @@ for (const role of ["administrator", "member"]) {
     await expect(payoutLatestRow(page, scope)).toContainText("91.00 USD");
     await expect(
       page
-        .getByRole("table", { name: "Financial records", exact: true })
+        .getByRole("table", { name: "Payout reports", exact: true })
         .getByRole("cell", { name: "91.00 USD", exact: true }),
     ).toHaveCount(1);
   });

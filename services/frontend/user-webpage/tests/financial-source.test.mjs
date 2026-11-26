@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createApiClient } from "../src/api/client.ts";
+import { documentLinks } from "../src/document-links.ts";
 import {
   assignmentDestination,
-  reportDestination,
   transactionDestinations,
   transactionReference,
 } from "../src/record-navigation.ts";
@@ -63,14 +63,23 @@ test("record links use the assignment ID before the SKU and require the matching
   });
   assert.equal(assignmentDestination({ ...row, reason: "TOTALS_DIFFER" }), null);
   assert.equal(assignmentDestination({ ...row, reference_id: null, sku: null }), null);
-  for (const [route, dataset, label] of [
-    ["AD_INVOICE", "ad_invoices", "Open invoice"],
-    ["REMOVAL_ORDER", "removal_orders", "Open removal order"],
+  const filters = { referenceIds: ["ABC"] };
+  const charges = { dataset: "finances", label: "Charges", filters };
+  for (const [route, links] of [
+    ["AD_INVOICE", [charges, { dataset: "ad_invoices", label: "Open invoice", search: "ABC" }]],
+    [
+      "REMOVAL_ORDER",
+      [
+        { dataset: "live", label: "Transactions", filters },
+        charges,
+        { dataset: "removal_orders", label: "Report rows", search: "ABC" },
+      ],
+    ],
   ]) {
-    assert.deepEqual(reportDestination({ ...row, route }), { dataset, label, search: "ABC" });
-    assert.equal(reportDestination({ ...row, route, reference_id: null }), null);
+    assert.deepEqual(documentLinks("finances", { ...row, route }), links);
+    assert.deepEqual(documentLinks("finances", { ...row, route, reference_id: null }), []);
   }
-  assert.equal(reportDestination({ ...row, route: "SKU" }), null);
+  assert.deepEqual(documentLinks("finances", { ...row, route: "SKU" }), []);
   const transaction = {
     source: "FINANCES",
     source_row_id: COMPANY_ID,

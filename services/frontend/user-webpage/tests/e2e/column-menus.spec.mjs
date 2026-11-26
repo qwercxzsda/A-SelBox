@@ -64,7 +64,7 @@ test("column filters combine with search and inclusive dates, reset the page, an
   await dates.getByLabel("From date", { exact: true }).fill("2026-09-02");
   await dates.getByLabel("To date", { exact: true }).fill("2026-09-03");
   await dates.getByRole("button", { name: "Apply dates", exact: true }).click();
-  const table = page.getByRole("table", { name: "Financial records", exact: true });
+  const table = page.getByRole("table", { name: "Transactions", exact: true });
   await expect(table.getByRole("row")).toHaveCount(4);
   await expect(table.getByRole("columnheader", { name: /^Date \(UTC\)/ })).toBeVisible();
   await expect(table.locator("time").filter({ hasText: "2026-09-02 12:00:00" })).toHaveCount(2);
@@ -208,7 +208,7 @@ test("one date or numeric ordering applies at a time while source and date filte
     await menu.getByRole("button", { name: ordering, exact: true }).click();
     await expect(menu).toBeHidden();
     const firstRow = page
-      .getByRole("table", { name: "Financial records", exact: true })
+      .getByRole("table", { name: "Transactions", exact: true })
       .getByRole("row")
       .nth(1);
     await expect(firstRow.getByRole("cell", { name: firstSku, exact: true })).toBeVisible();
@@ -251,7 +251,7 @@ for (const width of [320, 390]) {
     await menu.getByRole("checkbox", { name: "Amazon.co.uk", exact: true }).check();
     await expect(menu).toBeVisible();
     await expect(
-      page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
+      page.getByRole("table", { name: "Transactions", exact: true }).getByRole("row"),
     ).toHaveCount(2);
     expect(fixture.requests.at(-1).params.get("order")).toBe(order);
     await page.keyboard.press("Escape");

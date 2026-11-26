@@ -13,8 +13,7 @@ import {
 import { applyDates, openColumn, sortBy } from "./table-actions.mjs";
 
 const SKU = 'SKU (A), "blue" / 50%';
-const transactionTable = (page) =>
-  page.getByRole("table", { name: "Financial records", exact: true });
+const transactionTable = (page) => page.getByRole("table", { name: "Transactions", exact: true });
 
 for (const role of ["administrator", "member"]) {
   test(`${role} opens all exact-SKU transactions from fees and retains the selection after F5`, async ({

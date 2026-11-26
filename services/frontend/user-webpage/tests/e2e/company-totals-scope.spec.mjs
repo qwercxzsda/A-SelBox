@@ -120,7 +120,7 @@ for (const width of [1440, 390]) {
       summaryAmount(summaryPeriods(page, "Amazon.ca").month, "Reported amount", "CAD"),
     ).toHaveText("60.00 CAD");
 
-    const main = page.getByRole("table", { name: "Financial records", exact: true });
+    const main = page.getByRole("table", { name: "Transactions", exact: true });
     await expect(main.locator("tbody tr")).toHaveCount(6);
     await expect(main).toContainText("ACCOUNT-DEBT-003");
     await expect(main).toContainText("ACCOUNT-SUBSCRIPTION-004");

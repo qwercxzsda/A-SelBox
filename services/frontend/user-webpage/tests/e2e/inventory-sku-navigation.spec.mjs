@@ -62,7 +62,7 @@ for (const role of ["administrator", "member"]) {
     }
 
     await expect(details).toHaveCount(0);
-    const transactions = page.getByRole("table", { name: "Financial records", exact: true });
+    const transactions = page.getByRole("table", { name: "Transactions", exact: true });
     await expect(page.getByRole("tab", { name: "Transactions", exact: true })).toHaveAttribute(
       "aria-selected",
       "true",

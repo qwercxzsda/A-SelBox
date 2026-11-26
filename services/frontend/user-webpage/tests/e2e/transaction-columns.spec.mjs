@@ -4,7 +4,7 @@ import { mockSupabase, rowWithSku, signIn } from "./fixtures.mjs";
 import { summaryAmount, summaryBucket, summaryPeriods } from "./summary-fixtures.mjs";
 import { applyDates, openColumn, sortBy } from "./table-actions.mjs";
 
-const tableFor = (page) => page.getByRole("table", { name: "Financial records", exact: true });
+const tableFor = (page) => page.getByRole("table", { name: "Transactions", exact: true });
 
 function feeStatusRows() {
   return [

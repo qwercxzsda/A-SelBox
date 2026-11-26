@@ -1,10 +1,11 @@
+import { CompanyGrant } from "./company-grant-context.ts";
 import { useQuery } from "@tanstack/react-query";
 import { assignmentsQuery } from "./assignments-query.ts";
 import { AppliedTableFilters } from "./AppliedTableFilters.tsx";
 import { filterOptions, transactionTypeValues } from "./filter-options.ts";
 import { transactionTypeSelectionLabels } from "./transaction-type-groups.ts";
 import "./FinanceDataset.css";
-import { Button } from "@mantine/core";
+import { Alert, Button, Group, Text } from "@mantine/core";
 import type { TableDatasetKey } from "./api/types.ts";
 import { DATASET_CONFIG } from "./api/config.ts";
 import { DatasetAlerts } from "./DatasetAlerts.tsx";
@@ -19,7 +20,7 @@ import { PayoutReports } from "./PayoutReports.tsx";
 import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
 import { DatasetHelp } from "./DatasetHelp.tsx";
 import { TransactionSummaries } from "./TransactionSummaries.tsx";
-import { useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { ListPageNavigation } from "./ListPageNavigation.tsx";
 import { ListToolbar } from "./ListToolbar.tsx";
 import { revealSection } from "./reveal-section.ts";
@@ -69,6 +70,7 @@ function StandardFinanceDataset({
     onViewStateChange,
     onViewStateCorrect,
   });
+  const grant = use(CompanyGrant);
   const assignments = useQuery({
     ...assignmentsQuery(identity),
     enabled: dataset === "live" && list.filters.referenceIds.length > 0,
@@ -119,6 +121,7 @@ function StandardFinanceDataset({
               appliedFilters={
                 <AppliedTableFilters
                   assignments={assignments.data}
+                  rows={query.data?.rows}
                   label="Applied summary filters"
                   dataset={dataset}
                   filters={list.filters}
@@ -149,6 +152,18 @@ function StandardFinanceDataset({
         </>
       ) : null}
       <div className="finance-dataset-list" {...listHold}>
+        {dataset === "accounts" && grant?.companyId ? (
+          <Alert color="cyan" role="status" mb="md">
+            <Group justify="space-between" gap="xs">
+              <Text size="sm">
+                Select an account to grant access to {list.companies.get(grant.companyId)}.
+              </Text>
+              <Button variant="subtle" size="compact-sm" onClick={grant.clear}>
+                Cancel
+              </Button>
+            </Group>
+          </Alert>
+        ) : null}
         <DatasetAlerts
           savedNotice={savedNotice}
           loadSubject={presentation.loadSubject}

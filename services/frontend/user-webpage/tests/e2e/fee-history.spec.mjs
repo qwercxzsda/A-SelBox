@@ -151,7 +151,7 @@ for (const width of [1440, 390]) {
     await feeDetails(page).getByRole("button", { name: "Edit S1", exact: true }).click();
     await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("5");
     await expect(editor(page).getByRole("combobox", { name: "Company", exact: true })).toHaveValue(
-      COMPANY,
+      "Alpha Company",
     );
     expect(fixture.configurationSaves).toHaveLength(0);
   });
@@ -184,9 +184,8 @@ test("staged changes remain distinct from every published fee version", async ({
   const { fixture } = await historyFixture(page);
   await openEditor(page);
   await editor(page).getByLabel("Fee rate 1 (%)", { exact: true }).fill("6.5");
-  await editor(page)
-    .getByRole("combobox", { name: "Company", exact: true })
-    .selectOption(OTHER_COMPANY);
+  await editor(page).getByRole("combobox", { name: "Company", exact: true }).fill("Beta Company");
+  await page.getByRole("option", { name: "Beta Company", exact: true }).click();
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
   await feeRow(page, "S1").press("Enter");
   await expect(

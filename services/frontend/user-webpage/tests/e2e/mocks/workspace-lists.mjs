@@ -32,16 +32,13 @@ export function respondWithWorkspaceLists(fixture, { request, url, user, reply, 
       source,
       new URLSearchParams({ order: "created_at.desc,id.desc" }),
     );
-    source = [
-      ...new Map(
-        sorted
-          .map((row) => [
-            JSON.stringify([row.company_id, row.month, row.marketplace_name, row.currency]),
-            row,
-          ])
-          .reverse(),
-      ).values(),
-    ];
+    const latest = new Map();
+    for (const row of sorted) {
+      const key = JSON.stringify([row.company_id, row.month, row.marketplace_name, row.currency]);
+      if (latest.has(key)) latest.get(key).has_earlier_version = "t";
+      else latest.set(key, { ...row, has_earlier_version: "f" });
+    }
+    source = [...latest.values()];
   }
   if (dataset === "payouts") {
     if (url.searchParams.get("marketplace_name") === "is.null")

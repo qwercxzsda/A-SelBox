@@ -203,7 +203,7 @@ test("the needs-setup alert opens the next ID in the editor and a save names it"
   );
   const company = editor.getByRole("combobox", { name: "Company" });
   await expect(company).toBeFocused();
-  await expect(company).toHaveValue(PRODUCT_COMPANY);
+  await expect(company).toHaveValue("Product company");
   await expect(editor.getByText("Suggested: all products belong to this company.")).toBeVisible();
   const ownership = editor.getByRole("table", { name: "Product ownership", exact: true });
   await expect(
@@ -268,7 +268,8 @@ test("administrators review products and history, then change, conflict and clea
   await expect(editor.getByRole("combobox", { name: "Company" })).toBeFocused();
   const save = editor.getByRole("button", { name: "Save", exact: true });
   await expect(save).toBeDisabled();
-  await editor.getByRole("combobox", { name: "Company" }).selectOption("Other company");
+  await editor.getByRole("combobox", { name: "Company" }).fill("Other company");
+  await page.getByRole("option", { name: "Other company", exact: true }).click();
   await expect(editor.getByText("Unsaved change.", { exact: true })).toBeVisible();
   // A failed save is titled like a failed read, with the cause beneath it.
   fixture.assignmentSaveStatus = 500;
@@ -296,14 +297,19 @@ test("administrators review products and history, then change, conflict and clea
   await expect(changed).toHaveCount(0);
   const company = editor.getByRole("combobox", { name: "Company" });
   await expect(company).toBeFocused();
-  await company.selectOption("Other company");
+  await company.fill("no such company");
+  await expect(page.getByText("Nothing found", { exact: true })).toBeVisible();
+  await company.fill("Other");
+  await company.press("ArrowDown");
+  await company.press("Enter");
   await save.click();
   await expect(notice(page)).toHaveText("Assignment saved: Fall launch · Other company");
   expect(fixture.assignmentSaves.at(-1).p_expected_version_id).toBe(NEWER_VERSION);
 
   await assignmentRow(page, "campaign-42").click();
   await drawer.getByRole("button", { name: "Edit Fall launch", exact: true }).click();
-  await editor.getByRole("combobox", { name: "Company" }).selectOption("Unassigned");
+  await editor.getByRole("combobox", { name: "Company" }).fill("Unassigned");
+  await page.getByRole("option", { name: "Unassigned", exact: true }).click();
   await editor.getByLabel("Reason (optional)").fill("Release campaign");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(notice(page)).toHaveText("Assignment saved: Fall launch · Unassigned");
@@ -349,7 +355,8 @@ test("Cancel returns to the details and the pager waits for the list", async ({ 
   const drawer = assignmentDrawer(page);
   await drawer.getByRole("button", { name: "Edit campaign-5", exact: true }).click();
   const editor = assignmentEditor(page);
-  await editor.getByRole("combobox", { name: "Company" }).selectOption("Other company");
+  await editor.getByRole("combobox", { name: "Company" }).fill("Other company");
+  await page.getByRole("option", { name: "Other company", exact: true }).click();
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(editor.getByRole("button", { name: "Keep editing", exact: true })).toBeFocused();
   await editor.getByRole("button", { name: "Discard", exact: true }).click();
@@ -425,7 +432,8 @@ test("a version saved elsewhere while editing blocks Save until the editor loads
   const editor = assignmentEditor(page);
   const company = editor.getByRole("combobox", { name: "Company" });
   const save = editor.getByRole("button", { name: "Save", exact: true });
-  await company.selectOption("Other company");
+  await company.fill("Other company");
+  await page.getByRole("option", { name: "Other company", exact: true }).click();
   // Another administrator clears the assignment; the revision poll refetches the open list.
   const reads = fixture.referenceAssignmentRequests.length;
   Object.assign(fixture.referenceAssignments[0], {
@@ -448,7 +456,8 @@ test("a version saved elsewhere while editing blocks Save until the editor loads
   await changed.getByRole("button", { name: "Load latest", exact: true }).click();
   await expect(editor.getByRole("button", { name: "Keep editing", exact: true })).toBeFocused();
   await editor.getByRole("button", { name: "Replace", exact: true }).click();
-  await company.selectOption("Other company");
+  await company.fill("Other company");
+  await page.getByRole("option", { name: "Other company", exact: true }).click();
   await save.click();
   await expect(notice(page)).toHaveText("Assignment saved: campaign-42 · Other company");
   expect(fixture.assignmentSaves.map((args) => args.p_expected_version_id)).toEqual([

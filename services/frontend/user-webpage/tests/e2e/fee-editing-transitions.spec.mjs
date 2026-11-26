@@ -9,7 +9,6 @@ import {
   openReview,
   feeDetails,
   COMPANY,
-  OTHER_COMPANY,
 } from "./sku-configuration-fixtures.mjs";
 
 const rateChange = (page) =>
@@ -22,9 +21,8 @@ test("returning to details keeps unfinished edits and metadata in the same drawe
   await openEditor(page);
   const drawer = await editor(page).elementHandle();
   await editor(page).getByLabel("Fee rate 1 (%)", { exact: true }).fill("6.123456");
-  await editor(page)
-    .getByRole("combobox", { name: "Company", exact: true })
-    .selectOption(OTHER_COMPANY);
+  await editor(page).getByRole("combobox", { name: "Company", exact: true }).fill("Beta Company");
+  await page.getByRole("option", { name: "Beta Company", exact: true }).click();
   await editor(page).getByRole("button", { name: "Additional details", exact: true }).click();
   const metadata = editor(page).getByRole("table", { name: "Additional fee details", exact: true });
   await expect(metadata.getByRole("row").filter({ hasText: "Company ID" })).toContainText(COMPANY);
@@ -44,7 +42,7 @@ test("returning to details keeps unfinished edits and metadata in the same drawe
   await feeDetails(page).getByRole("button", { name: "Edit S1", exact: true }).click();
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("6.123456");
   await expect(editor(page).getByRole("combobox", { name: "Company", exact: true })).toHaveValue(
-    OTHER_COMPANY,
+    "Beta Company",
   );
   expect(fixture.configurationSaves).toHaveLength(0);
 });

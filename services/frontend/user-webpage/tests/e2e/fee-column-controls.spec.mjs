@@ -141,9 +141,8 @@ test("the SKU menu includes staged new SKUs and removing its chip keeps the draf
   const fixture = await setup(page);
   await page.getByRole("button", { name: "Add SKU", exact: true }).click();
   await editor(page).getByRole("combobox", { name: "SKU", exact: true }).fill(" DRAFT.NEW ");
-  await editor(page)
-    .getByRole("combobox", { name: "Company", exact: true })
-    .selectOption(OTHER_COMPANY);
+  await editor(page).getByRole("combobox", { name: "Company", exact: true }).fill("Beta Company");
+  await page.getByRole("option", { name: "Beta Company", exact: true }).click();
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
   await selectColumnOptions(page, "SKU", ["DRAFT.NEW"]);
   await expect(summaryRows(page)).toHaveCount(1);

@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import {
-  COMPANY,
   editor,
   item,
   openEditor,
@@ -59,7 +58,8 @@ test("new SKU spelling and whitespace stay exact through autocomplete, reload, a
   const sku = editor(page).getByRole("combobox", { name: "SKU", exact: true });
   await sku.fill(" Brand NEW ");
   await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(0);
-  await editor(page).getByLabel("Company", { exact: true }).selectOption(COMPANY);
+  await editor(page).getByLabel("Company", { exact: true }).fill("Alpha Company");
+  await page.getByRole("option", { name: "Alpha Company", exact: true }).click();
   await page.reload();
   await expect(editor(page).getByRole("combobox", { name: "SKU", exact: true })).toHaveValue(
     " Brand NEW ",

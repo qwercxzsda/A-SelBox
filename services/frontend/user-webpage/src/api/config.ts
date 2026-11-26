@@ -111,7 +111,7 @@ const FINANCES_COLUMNS = [
   "created_at",
 ] as const;
 
-const PAYOUT_COLUMNS = [
+export const PAYOUT_COLUMNS = [
   "id",
   "company_id",
   "marketplace_name",
@@ -162,7 +162,7 @@ export const DATASET_CONFIG = {
   payouts: {
     label: "Payout reports",
     endpoint: "latest_company_payout_reports",
-    selectColumns: PAYOUT_COLUMNS,
+    selectColumns: [...PAYOUT_COLUMNS, "has_earlier_version"],
     searchColumns: ["marketplace_name", "currency"],
     sortColumns: ["month"],
     defaultSort: { column: "month", direction: "desc" },

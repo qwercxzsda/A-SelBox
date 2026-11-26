@@ -197,6 +197,34 @@ class RawSourceViewTests(ReferenceFixture):
         )
         self.administrator_id = self.account("administrator")
 
+    def test_import_times(self) -> None:
+        # An older download can cover a later period. A second region has its own scope.
+        self.connection.execute(
+            "insert into private.source_acquisitions(source,seller_namespace,amazon_scope,"
+            "asked_from,asked_until,result,capture_started_at,downloaded_at,"
+            "api_metadata,documents) select 'STORAGE','test-seller',region,"
+            "'2026-01-01','2026-03-01','EMPTY',%s,%s,"
+            "'{}','[{}]' from unnest(array['NA','EU']) as region",
+            (self.observed_at, self.observed_at),
+        )
+        query: LiteralString = (
+            "select source,amazon_scope,downloaded_at,asked_until::date "
+            "from public.source_import_times() order by 1,2"
+        )
+        later = self.observed_at + timedelta(days=1)
+        self.assertEqual(
+            self.as_user(self.administrator_id, query),
+            [
+                ("AD_INVOICE", "NA", later, None),
+                ("AGED_STORAGE", "NA", self.observed_at, date(2026, 2, 1)),
+                ("REMOVAL_ORDER", "NA", self.observed_at, date(2026, 2, 1)),
+                ("STORAGE", "EU", self.observed_at, date(2026, 3, 1)),
+                ("STORAGE", "NA", later, date(2026, 3, 1)),
+            ],
+        )
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            self.as_user(self.account("member", self.company), query)
+
     def test_administrator_reads_only_current_versions(self) -> None:
         read, admin = self.as_user, self.administrator_id
         # The superseded storage month and invoice keep their rows.

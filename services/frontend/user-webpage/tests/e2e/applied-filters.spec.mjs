@@ -67,7 +67,7 @@ for (const width of [1440, 390]) {
     }));
     await signIn(page);
     await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
-    const table = page.getByRole("table", { name: "Financial records", exact: true });
+    const table = page.getByRole("table", { name: "Payout reports", exact: true });
     await expect(table.locator("tbody tr").first()).toBeVisible();
     // Keep every control used below on screen, so no click needs to scroll the page.
     await table.evaluate((element) => {

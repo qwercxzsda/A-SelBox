@@ -133,7 +133,7 @@ for (const role of ["administrator", "member"]) {
       await seed(page, role);
       const seen = new Map();
       const widths = await measure(page, seen);
-      const transactions = page.getByRole("table", { name: "Financial records", exact: true });
+      const transactions = page.getByRole("table", { name: "Transactions", exact: true });
       await expect(
         transactions.getByRole("columnheader", { name: "Outcome", exact: true }),
       ).toHaveCount(0);

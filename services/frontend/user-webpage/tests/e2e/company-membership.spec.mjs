@@ -105,7 +105,7 @@ test("User access names each email like a company and shows whether it is confir
   const fixture = await setupAdministrator(page, "member");
   fixture.accountConfirmed[targetUser] = false;
   await page.reload();
-  const accounts = page.getByRole("table", { name: "User accounts", exact: true });
+  const accounts = page.getByRole("table", { name: "User access", exact: true });
   await expect(accounts.getByRole("columnheader")).toHaveText([
     /^Email/,
     /^Email confirmed/,
@@ -176,7 +176,7 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await setupAdministrator(page, "member");
     for (const [tab, table] of [
-      ["User access", "User accounts"],
+      ["User access", "User access"],
       ["Companies", "Companies"],
     ]) {
       await page.getByRole("tab", { name: tab, exact: true }).click();
@@ -446,7 +446,7 @@ test("revoking membership removes the visible financial workspace and reassignme
   await page.clock.fastForward(60_000);
   await expect(page.getByText("Awaiting company access", { exact: true })).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(0);
-  await expect(page.getByRole("table", { name: "Financial records", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Transactions", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Current totals", exact: true })).toHaveCount(0);
   const reads = financialReads(fixture);
   await checkUnchangedAccess(page, fixture);

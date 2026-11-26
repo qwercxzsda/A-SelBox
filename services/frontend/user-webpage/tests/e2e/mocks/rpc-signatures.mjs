@@ -6,6 +6,7 @@
 const PAGE = ["p_limit", "p_offset"];
 const FILTER_PAGE = { optional: ["p_filter", ...PAGE, "p_order_by", "p_direction"] };
 const SIGNATURES = {
+  source_import_times: {},
   transaction_page: FILTER_PAGE,
   source_transaction_page: FILTER_PAGE,
   transaction_count: { optional: ["p_filter"] },

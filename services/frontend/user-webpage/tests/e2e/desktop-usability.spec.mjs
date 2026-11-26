@@ -45,7 +45,7 @@ for (const width of [1440, 1920, 834, 390]) {
       dayTotals.getByRole("row", { name: "Amazon.com EUR totals", exact: true }),
     ).toContainText("90.00");
     await expect(page.getByRole("tabpanel", { name: "Transactions", exact: true })).toBeVisible();
-    const table = page.getByRole("table", { name: "Financial records", exact: true });
+    const table = page.getByRole("table", { name: "Transactions", exact: true });
     await expect(table.locator("tbody tr")).toHaveCount(25);
     const navBounds = await tabs.boundingBox();
     await expect(summaries).toHaveAttribute("aria-busy", "false");

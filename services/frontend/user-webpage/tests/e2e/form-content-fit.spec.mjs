@@ -220,7 +220,8 @@ test("fee details and review wrap company names without hiding actions on a phon
     animations: "disabled",
   });
   await openEditor(page);
-  await editor(page).getByLabel("Company", { exact: true }).selectOption(OTHER_COMPANY);
+  await editor(page).getByLabel("Company", { exact: true }).fill(next);
+  await page.getByRole("option", { name: next, exact: true }).click();
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
   await openReview(page);
   const card = review(page).locator(".sku-configuration-card");

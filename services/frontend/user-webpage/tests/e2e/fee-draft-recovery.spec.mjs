@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 import {
   feeDetails,
   feeRow,
-  COMPANY,
   setup,
   item,
   period,
@@ -72,14 +71,15 @@ test("an unnamed new SKU keeps incomplete company and period inputs through clos
 }) => {
   const fixture = await setup(page);
   await page.getByRole("button", { name: "Add SKU", exact: true }).click();
-  await editor(page).getByLabel("Company", { exact: true }).selectOption(COMPANY);
+  await editor(page).getByLabel("Company", { exact: true }).fill("Alpha Company");
+  await page.getByRole("option", { name: "Alpha Company", exact: true }).click();
   await editor(page).getByRole("button", { name: "Add fee period", exact: true }).click();
   await editor(page).getByLabel("Fee rate 1 (%)", { exact: true }).fill("5.123456");
   await editor(page).getByRole("button", { name: "Close fee editor" }).click();
   await page.reload();
   await page.getByRole("button", { name: "Add SKU", exact: true }).click();
   await expect(editor(page).getByRole("combobox", { name: "SKU", exact: true })).toHaveValue("");
-  await expect(editor(page).getByLabel("Company", { exact: true })).toHaveValue(COMPANY);
+  await expect(editor(page).getByLabel("Company", { exact: true })).toHaveValue("Alpha Company");
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("5.123456");
   expect(fixture.configurationSaves).toHaveLength(0);
 });

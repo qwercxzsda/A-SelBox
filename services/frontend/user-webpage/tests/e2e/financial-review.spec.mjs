@@ -3,6 +3,7 @@ import { referenceAssignment } from "./assignment-fixtures.mjs";
 import { expect, test } from "./accessibility-fixture.mjs";
 import { deferred } from "./fixtures.mjs";
 import marketplaces from "../../src/generated/marketplaces.json" with { type: "json" };
+import { removalOrderRow, adInvoiceRow, storageRow, agedStorageRow } from "./raw-data-fixtures.mjs";
 import { sourceDetail, sourceRoutes } from "./financial-source-fixtures.mjs";
 import {
   monthsTable,
@@ -809,10 +810,14 @@ for (const reference of ["CAMPAIGN-123", null]) {
 
 for (const [route, label, raw] of [
   ["AD_INVOICE", "Open invoice", "ad_invoices"],
-  ["REMOVAL_ORDER", "Open removal order", "removal_orders"],
+  ["REMOVAL_ORDER", "Report rows", "removal_orders"],
 ]) {
   test(`${label} carries the reference from Finances and preserves the month`, async ({ page }) => {
-    await openFinancialReview(page);
+    const fixture = await openFinancialReview(page);
+    fixture.rawRows = {
+      ad_invoices: [adInvoiceRow(1, { invoice_id: "DOC-17" })],
+      removal_orders: [removalOrderRow(1, { removal_order_id: "DOC-17" })],
+    };
     const source = await sourceRoutes(page);
     Object.assign(source.rows[0], { id: reviewRowId(1), route, reference_id: "DOC-17" });
     await page.goto(reviewLink("row=2025-01"));
@@ -830,5 +835,39 @@ for (const [route, label, raw] of [
     await page.getByRole("tab", { name: "Financial review", exact: true }).click();
     await expect(drawer).toBeVisible();
     await expect(detail).toHaveCount(0);
+  });
+}
+
+for (const [route, raw, reportRow] of [
+  ["STORAGE", "storage", storageRow],
+  ["AGED_STORAGE", "aged_storage", agedStorageRow],
+]) {
+  test(`Financial review opens ${route} rows for the charge month and marketplace`, async ({
+    page,
+  }) => {
+    const fixture = await openFinancialReview(page);
+    fixture.rawRows = { [raw]: [reportRow(1, { marketplace_name: "Amazon.com" })] };
+    const source = await sourceRoutes(page);
+    Object.assign(source.rows[0], {
+      id: reviewRowId(1),
+      route,
+      reference_id: null,
+      covered_month: "2026-07-01",
+    });
+    await page.goto(reviewLink("row=2025-01"));
+    const month = reviewDrawer(page, "January 2025");
+    await differenceRecords(month)
+      .getByRole("row", { name: /SKU-01/ })
+      .press("Enter");
+    const detail = sourceDetail(page);
+    await expect(detail.getByRole("button", { name: "Charges", exact: true })).toHaveCount(0);
+    await detail.getByRole("button", { name: "Report rows", exact: true }).press("Enter");
+    await expect(page).toHaveURL(new RegExp(`raw=${raw}`));
+    const params = new URL(page.url()).searchParams;
+    expect([params.get("from"), params.get("to"), params.get("marketplace")]).toEqual([
+      "2026-07-01",
+      "2026-07-01",
+      "Amazon.com",
+    ]);
   });
 }

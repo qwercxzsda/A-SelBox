@@ -79,6 +79,7 @@ export function RowDetailContent({
       ),
   }));
   const shown = new Set([...TABLE_COLUMNS[dataset], ...columns].map((column) => column.key));
+  if (dataset === "payouts") shown.add("has_earlier_version");
   if (dataset === "live") shown.add("fee_rate_percent");
   if (reference) {
     fields.unshift({
@@ -88,7 +89,7 @@ export function RowDetailContent({
         <TransactionLink
           value={reference.nativeId}
           label={[reference.name, reference.nativeId].filter(Boolean).join(" · ")}
-          onShowTransactions={(id) => navigate?.("live", id)}
+          onShowTransactions={(id) => navigate?.("live", "", { referenceIds: [id] })}
         />
       ),
     });

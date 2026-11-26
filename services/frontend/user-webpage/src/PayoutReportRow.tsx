@@ -75,7 +75,7 @@ export function PayoutReportRow({
             ) : column.key === "marketplace_name" ? (
               <div className="payout-report-scope">
                 <span>{payoutMarketplaceLabel(row)}</span>
-                {history ? (
+                {history && row.has_earlier_version === "t" ? (
                   <Group gap="xs">
                     <TableDisclosure
                       disabled={history.disabled}

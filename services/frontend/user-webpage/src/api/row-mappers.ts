@@ -37,7 +37,10 @@ export function mapDatasetRows(dataset: TableDatasetKey, records: unknown[]): Ca
         throw new Error("Data response has an invalid breakdown_path");
       row.breakdown_path = path.join(" › ");
     }
-    if (dataset === "payouts") payoutMarketplace(row);
+    if (dataset === "payouts") {
+      payoutMarketplace(row);
+      parseCsvBoolean(row.has_earlier_version, "has_earlier_version");
+    }
     if (dataset === "accounts") validateAccountDirectoryRow(row);
     if (isRawReport(dataset)) checkRawReportRow(dataset, row);
     if (isTransactionDataset(dataset) && (!row.posted_at || !parseRecordTimestamp(row.posted_at)))

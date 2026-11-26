@@ -127,12 +127,15 @@ class PayoutMarketplaceScopeTests(SourceModelFixture):
         self.assertEqual(len(replacement), 2)
         self.assertEqual(
             self.connection.execute(
-                "select marketplace_name,currency,company_amount,record_count "
+                "select marketplace_name,currency,company_amount,record_count,has_earlier_version "
                 "from public.latest_company_payout_reports "
                 "where company_id=%s order by marketplace_name",
                 (inputs.company,),
             ).fetchall(),
-            [("Amazon.ca", "USD", Decimal(0), 1), ("Amazon.com", "USD", Decimal(95), 1)],
+            [
+                ("Amazon.ca", "USD", Decimal(0), 1, True),
+                ("Amazon.com", "USD", Decimal(95), 1, False),
+            ],
         )
         self.assertEqual(payout_snapshot(self, old), before)
         self.connection.execute("set constraints all immediate")

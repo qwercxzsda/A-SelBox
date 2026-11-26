@@ -1,7 +1,8 @@
 import { expectDrawerTableFit } from "./drawer-table-layout.mjs";
 import { expect, test } from "@playwright/test";
 import { test as accessibleTest } from "./accessibility-fixture.mjs";
-import { financesRow } from "./api-fixtures.mjs";
+import { financesRow, liveRow } from "./api-fixtures.mjs";
+import { referenceAssignment, unassignedReference } from "./assignment-fixtures.mjs";
 import { mockSupabase, rowWithSku, signIn } from "./fixtures.mjs";
 import {
   adInvoiceLines,
@@ -38,7 +39,11 @@ async function administrator(page, prepare = () => {}) {
   return fixture;
 }
 
-const table = (page) => page.getByRole("table", { name: "Financial records", exact: true });
+const table = (page) =>
+  page.getByRole("table", {
+    name: /^(Finances|Advertising invoice|Monthly storage report|Aged storage report|Removal order report)$/,
+    exact: true,
+  });
 const headers = (page) => table(page).getByRole("columnheader");
 const lastRequest = (fixture, dataset) =>
   fixture.requests.findLast((entry) => entry.dataset === dataset);
@@ -621,9 +626,7 @@ test("Finances searches exact IDs across retained versions in the list", async (
   }));
   await openRawData(page);
   const search = page.getByPlaceholder("SKU, type, marketplace, transaction ID or order ID");
-  const rows = page
-    .getByRole("table", { name: "Financial records", exact: true })
-    .locator("tbody tr");
+  const rows = page.getByRole("table", { name: "Finances", exact: true }).locator("tbody tr");
   await search.fill("  " + order + "  ");
   await expect(rows).toHaveCount(3);
   await expect(rows.filter({ hasText: "Earlier version" })).toHaveCount(1);
@@ -631,4 +634,173 @@ test("Finances searches exact IDs across retained versions in the list", async (
   await expect(rows).toHaveCount(2);
   await search.fill("tx-mixed");
   await expect(page.getByText("No matching Finances breakdowns", { exact: true })).toBeVisible();
+});
+
+test("import times open by keyboard on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await administrator(page);
+  await openRawData(page, "Finances");
+  await page.getByRole("button", { name: "Last import: 2026-11-24 12:44 UTC" }).press("Enter");
+  const imports = page.getByRole("table", { name: "Imports", exact: true });
+  await expect(imports.getByRole("columnheader")).toHaveText([
+    "Source",
+    "Region",
+    "Downloaded (UTC)",
+    "Covers until (UTC)",
+  ]);
+  await expect(imports.getByRole("row").last()).toContainText("North America");
+  await page.keyboard.press("Escape");
+  await expect(imports).toHaveCount(0);
+});
+
+for (const [source, action, reference, chip] of [
+  ["Removal order report", "Charges", "REMOVAL-1", "Removal order: REMOVAL-1"],
+  ["Removal order report", "Transactions", "REMOVAL-1", "Removal order: REMOVAL-1"],
+  ["Advertising invoice", "Charges", "INVOICE-1", "Invoice: INVOICE-1"],
+  [
+    "Advertising invoice",
+    "Show transactions for CAMPAIGN-1",
+    "CAMPAIGN-1",
+    "Campaign: Fixture campaign",
+  ],
+  ["Monthly storage report", "Transactions", "2026-07", "Storage month: July 2026"],
+  ["Aged storage report", "Transactions", "2026-07", "Storage month: July 2026"],
+]) {
+  test(`${source} opens ${action} for ${reference}`, async ({ page }) => {
+    const storage = source.includes("storage");
+    const aged = source === "Aged storage report";
+    const invoice = source === "Advertising invoice";
+    await administrator(page, (fixture) => {
+      fixture.financesRows = [
+        {
+          ...financesRow(1),
+          reference_id: reference,
+          route: invoice ? "AD_INVOICE" : "REMOVAL_ORDER",
+        },
+      ];
+      // A report's transactions carry the report as their source; an invoice line's route is its campaign.
+      fixture.liveRows = [
+        {
+          ...liveRow("LINK", 1),
+          reference_id: reference,
+          source: storage
+            ? aged
+              ? "AGED_STORAGE"
+              : "STORAGE"
+            : invoice
+              ? "AD_INVOICE"
+              : "REMOVAL_ORDER",
+          route: invoice ? "CAMPAIGN" : "FNSKU",
+          marketplace_name: aged ? "Amazon.com.au" : "Amazon.com",
+        },
+      ];
+      fixture.referenceAssignments = [
+        referenceAssignment("CAMPAIGN-1", {
+          name: "Fixture campaign",
+          seller_namespace: "synthetic-seller",
+        }),
+      ];
+    });
+    await openRawData(page, source);
+    const rows = page.getByRole("table", { name: source, exact: true }).locator("tbody tr");
+    const reportRow = invoice
+      ? rows.filter({ hasText: "INVOICE-1" })
+      : storage && !aged
+        ? rows.filter({ hasText: "Amazon.com" })
+        : rows.first();
+    await reportRow.press("Enter");
+    const drawer = page.getByRole("dialog");
+    if (storage)
+      await expect(drawer.getByRole("button", { name: "Charges", exact: true })).toHaveCount(0);
+    await drawer.getByRole("button", { name: action, exact: true }).press("Enter");
+    await expect(page).toHaveURL(new RegExp(`reference=${reference}`));
+    if (storage) {
+      await expect(page).toHaveURL(new RegExp(`source=${aged ? "AGED_STORAGE" : "STORAGE"}`));
+      await expect(page).toHaveURL(new RegExp(`marketplace=Amazon.com${aged ? ".au" : ""}`));
+    }
+    const applied = page.getByRole("group", { name: "Applied table filters", exact: true });
+    await applied
+      .getByRole("button", { name: chip + ". Clear filter.", exact: true })
+      .press("Enter");
+    await expect(page).not.toHaveURL(/reference=/);
+  });
+}
+
+test("a report row links only to the lists that hold its records", async ({ page }) => {
+  await administrator(page, (fixture) => {
+    fixture.liveRows = [];
+    fixture.financesRows = [{ ...financesRow(1), reference_id: "REMOVAL-1" }];
+    fixture.referenceAssignments = [
+      unassignedReference("CAMPAIGN-1", { seller_namespace: "synthetic-seller" }),
+    ];
+  });
+  await openRawData(page, "Removal order report");
+  await page
+    .getByRole("table", { name: "Removal order report", exact: true })
+    .locator("tbody tr")
+    .first()
+    .press("Enter");
+  const order = page.getByRole("dialog", { name: "Removal order details", exact: true });
+  await expect(order.getByRole("button", { name: "Charges", exact: true })).toBeVisible();
+  await expect(order.getByRole("button", { name: "Transactions", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // A campaign without a company has differences in Financial review, not transactions.
+  await page.getByRole("tab", { name: "Advertising invoice", exact: true }).click();
+  await page
+    .getByRole("table", { name: "Advertising invoice", exact: true })
+    .locator("tbody tr")
+    .filter({ hasText: "INVOICE-1" })
+    .press("Enter");
+  const lines = page.getByRole("table", { name: "Invoice lines", exact: true });
+  await expect(lines.getByRole("cell", { name: "CAMPAIGN-1", exact: true })).toBeVisible();
+  await expect(lines.getByRole("button")).toHaveCount(0);
+});
+
+test("imports recover from a failed read and show the newest download across regions", async ({
+  page,
+}) => {
+  await administrator(page);
+  let failed = true;
+  await page.route("**/rest/v1/rpc/source_import_times", (route) =>
+    route.fulfill(
+      failed
+        ? { status: 403, json: {} }
+        : {
+            json: [
+              {
+                source: "AD_INVOICE",
+                amazon_scope: "EU",
+                downloaded_at: "2026-11-24T12:44:00Z",
+                asked_until: null,
+              },
+              {
+                source: "INVENTORY",
+                amazon_scope: "NA",
+                downloaded_at: "2026-11-25T05:05:00+09:00",
+                asked_until: null,
+              },
+              {
+                source: "STORAGE",
+                amazon_scope: "NA",
+                downloaded_at: "2026-11-24T09:00:00Z",
+                asked_until: "2026-11-01T00:00:00Z",
+              },
+            ],
+          },
+    ),
+  );
+  await openRawData(page);
+  await page.getByRole("button", { name: "Imports", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Imports", exact: true });
+  await expect(drawer.getByRole("alert")).toContainText("Could not load imports");
+  failed = false;
+  await drawer.getByRole("button", { name: "Retry", exact: true }).click();
+  const rows = drawer.getByRole("table", { name: "Imports", exact: true }).locator("tbody tr");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first().getByRole("cell").last()).toHaveText("—");
+  await expect(rows.last().getByRole("cell").last()).toHaveText("2026-11-01");
+  await drawer.getByRole("button", { name: "Close imports" }).click();
+  await expect(
+    page.getByRole("button", { name: "Last import: 2026-11-24 20:05 UTC" }),
+  ).toBeVisible();
 });

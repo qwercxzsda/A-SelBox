@@ -38,7 +38,7 @@ for (const role of ["administrator", "member"]) {
     await expect(page.getByRole("cell", { name: "95.00 USD", exact: true })).toBeVisible();
     await expect(
       page
-        .getByRole("table", { name: "Financial records", exact: true })
+        .getByRole("table", { name: "Payout reports", exact: true })
         .getByText("Latest", { exact: true }),
     ).toBeVisible();
     expect(fixture.payoutReadinessRequests ?? []).toHaveLength(1);

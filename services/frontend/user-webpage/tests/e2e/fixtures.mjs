@@ -100,6 +100,15 @@ export async function mockSupabase(page) {
       return respondWithWorkspaceLists(fixture, context);
     if (url.pathname === "/rest/v1/rpc/source_transaction_page")
       return respondWithSourceRows(fixture, context);
+    if (url.pathname === "/rest/v1/rpc/source_import_times")
+      return context.reply([
+        {
+          source: "FINANCES",
+          amazon_scope: "NA",
+          downloaded_at: "2026-11-24T12:44:00Z",
+          asked_until: null,
+        },
+      ]);
     if (RAW_DATA_PATHS.has(url.pathname)) return respondWithRawData(fixture, context);
     if (url.pathname !== "/rest/v1/rpc/transaction_page")
       throw new Error(`Unexpected test API request: ${url.pathname}`);

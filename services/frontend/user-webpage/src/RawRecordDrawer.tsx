@@ -1,3 +1,5 @@
+import { documentLinks } from "./document-links.ts";
+import { DocumentActions } from "./DocumentActions.tsx";
 import type { CanonicalRow, RawReportKey } from "./api/types.ts";
 import type { Identity } from "./auth-session.ts";
 import { AdInvoiceLines } from "./AdInvoiceLines.tsx";
@@ -51,6 +53,9 @@ export function RawRecordDrawer({
       id="selected-row-details"
       opened={row !== null}
       onClose={onClose}
+      headerActions={
+        row && <DocumentActions identity={identity} links={documentLinks(dataset, row)} />
+      }
       width="record"
       title={RAW_RECORD_TITLES[dataset]}
       context={row ? rawRecordContext(dataset, row) : ""}

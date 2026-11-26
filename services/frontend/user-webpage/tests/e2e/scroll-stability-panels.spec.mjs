@@ -108,7 +108,10 @@ for (const viewport of VIEWPORTS) {
       const held = await holdRows(page, "ad_invoices", "storage", "aged_storage", "removal_orders");
       await signIn(page);
       await openRawData(page, "Finances");
-      const table = page.getByRole("table", { name: "Financial records", exact: true });
+      const table = page.getByRole("table", {
+        name: /^(Finances|Advertising invoice|Monthly storage report|Aged storage report|Removal order report)$/,
+        exact: true,
+      });
       await page.getByLabel("Rows", { exact: true }).selectOption("100");
       await expect(table.locator("tbody tr")).toHaveCount(100);
       const sources = page.getByRole("tablist", { name: "Raw data sources", exact: true });

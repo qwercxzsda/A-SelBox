@@ -20,6 +20,7 @@ test("datasets use current source, payout, application-account and raw report AP
   ]);
   for (const dataset of ["live", "finances"])
     assert.equal(Object.hasOwn(DATASET_CONFIG[dataset], "endpoint"), false);
+  assert.ok(DATASET_CONFIG.payouts.selectColumns.includes("has_earlier_version"));
   assert.equal(DATASET_CONFIG.payouts.endpoint, "latest_company_payout_reports");
   assert.equal(DATASET_CONFIG.accounts.endpoint, "rpc/account_directory");
   for (const [dataset, endpoint] of [
@@ -163,4 +164,15 @@ test("search quotes filter syntax while preserving literal SKU punctuation and U
   }
   assert.equal(buildSearchFilter([], "SKU"), null);
   assert.equal(buildSearchFilter(["sku"], "   "), null);
+});
+
+test("only latest payout rows carry a required history flag", () => {
+  for (const has_earlier_version of ["t", "f"]) {
+    const report = datasetRecord("payouts", { has_earlier_version });
+    assert.equal(mapDatasetRows("payouts", [report])[0].has_earlier_version, has_earlier_version);
+  }
+  assert.throws(
+    () => mapDatasetRows("payouts", [datasetRecord("payouts", { has_earlier_version: null })]),
+    /has_earlier_version/,
+  );
 });

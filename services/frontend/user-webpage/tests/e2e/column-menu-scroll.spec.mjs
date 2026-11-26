@@ -141,7 +141,7 @@ async function expectTickKeepsPlace(page, menu, column) {
   const choice = menu.getByRole("checkbox").first();
   await expect(choice).toBeInViewport({ ratio: 1 });
   const trigger = page
-    .getByRole("table", { name: "Financial records", exact: true })
+    .getByRole("table", { name: "Transactions", exact: true })
     .getByRole("button", { name: new RegExp(`^${column}( \\d+ selected)?$`) });
   const before = { menu: await menu.boundingBox(), trigger: await trigger.boundingBox() };
   for (const checked of [true, false]) {

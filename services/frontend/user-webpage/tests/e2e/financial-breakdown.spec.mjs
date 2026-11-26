@@ -101,7 +101,7 @@ for (const width of [834, 390]) {
     await page.emulateMedia({ media: "print" });
     await expect(page.getByRole("tablist", { name: "Workspace data" })).toBeHidden();
     await expect(page.locator(".table-toolbar").first()).toBeHidden();
-    await expect(page.getByRole("table", { name: "Financial records" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Transactions" })).toBeVisible();
     await page.emulateMedia({ media: "screen" });
 
     await page

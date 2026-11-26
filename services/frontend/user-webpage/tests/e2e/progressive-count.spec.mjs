@@ -178,7 +178,7 @@ test("an older unfiltered count cannot replace the selected SKU count", async ({
       .toBeTruthy();
     await expect(pagination(page, 1, 1)).toBeVisible();
     await expect(
-      page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
+      page.getByRole("table", { name: "Transactions", exact: true }).getByRole("row"),
     ).toHaveCount(2);
     expect(fixture.countRequests.map(({ count }) => count)).toEqual([60, 1]);
   } finally {
@@ -250,7 +250,7 @@ test("a shrinking publication refreshes rows before its delayed count clamps and
     await expect(pagination(page, 1, 1)).toBeVisible();
     await expect(rowWithSku(page, "UPDATED-001")).toBeVisible();
     await expect(
-      page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
+      page.getByRole("table", { name: "Transactions", exact: true }).getByRole("row"),
     ).toHaveCount(6);
     await expect(page.getByRole("alert")).toHaveCount(0);
     expect(fixture.countRequests).toHaveLength(2);
@@ -308,7 +308,7 @@ for (const width of [320, 1280]) {
     try {
       await signIn(page);
       await started.promise;
-      const table = page.getByRole("table", { name: "Financial records", exact: true });
+      const table = page.getByRole("table", { name: "Transactions", exact: true });
       const nav = page.getByRole("navigation", { name: "Pagination", exact: true });
       await expect(rowWithSku(page, "ALPHA-001")).toBeVisible();
       const beforeTable = await table.boundingBox();
@@ -343,7 +343,7 @@ test("a changed page keeps the previous rows, dimmed and closed, until it loads"
     current.started.resolve();
     await current.release.promise;
   };
-  const table = page.getByRole("table", { name: "Financial records", exact: true });
+  const table = page.getByRole("table", { name: "Transactions", exact: true });
   const card = page.locator(".table-card").filter({ has: table });
   const nav = page.getByRole("navigation", { name: "Pagination", exact: true });
   const details = page.getByRole("dialog", { name: "Transaction details", exact: true });
@@ -401,7 +401,7 @@ test("an empty next page cancels an older pending count before accepting the new
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(pagination(page, 1, 1)).toBeVisible();
     await expect(
-      page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
+      page.getByRole("table", { name: "Transactions", exact: true }).getByRole("row"),
     ).toHaveCount(6);
     release.resolve();
     await expect
@@ -426,7 +426,7 @@ test("a first count smaller than the displayed first page refreshes that page", 
   await signIn(page);
   await expect(pagination(page, 1, 1)).toBeVisible();
   await expect(
-    page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
+    page.getByRole("table", { name: "Transactions", exact: true }).getByRole("row"),
   ).toHaveCount(6);
   const pages = fixture.requests.filter(({ args }) => args?.p_offset === 0);
   await expect.poll(() => pages.filter(({ completed }) => completed).length).toBe(2);
@@ -445,7 +445,7 @@ test("new rows that contradict a cached count trigger a fresh count without a re
   fixture.totalCount = 30;
   await sortBy(page, "Date (UTC)", "Oldest first");
   await expect(
-    page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
+    page.getByRole("table", { name: "Transactions", exact: true }).getByRole("row"),
   ).toHaveCount(26);
   await expect(pagination(page, 1, 2)).toBeVisible();
   expect(fixture.countRequests.map(({ count }) => count)).toEqual([10, 30]);

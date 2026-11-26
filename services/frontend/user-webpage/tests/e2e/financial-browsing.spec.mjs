@@ -43,9 +43,9 @@ for (const role of ["administrator", "member"]) {
     await summary.getByRole("button", { name: "Search & filters" }).click();
     await expect(page.getByLabel("Search", { exact: true })).toBeFocused();
     await expect(filters).toContainText("2 filters applied");
-    await expect(
-      page.getByRole("table", { name: "Financial records" }).locator("tbody tr"),
-    ).toHaveCount(40);
+    await expect(page.getByRole("table", { name: "Transactions" }).locator("tbody tr")).toHaveCount(
+      40,
+    );
     await expect(filters).toContainText("Source: Finances");
     await expect(page.getByLabel("Rows", { exact: true })).toHaveValue("50");
     await page.getByLabel("Search", { exact: true }).fill("NO-MATCH");
@@ -54,9 +54,9 @@ for (const role of ["administrator", "member"]) {
     await expect(page.getByLabel("Search", { exact: true })).toHaveValue("");
     await expect(filters).toHaveCount(0);
     await expect(summaryFilters).toHaveCount(0);
-    await expect(
-      page.getByRole("table", { name: "Financial records" }).locator("tbody tr"),
-    ).toHaveCount(40);
+    await expect(page.getByRole("table", { name: "Transactions" }).locator("tbody tr")).toHaveCount(
+      40,
+    );
     await expect(page.getByLabel("Rows", { exact: true })).toHaveValue("50");
     await expect(columnHeader(page, "Date (UTC)")).toHaveAttribute("aria-sort", "ascending");
   });
@@ -71,7 +71,7 @@ test("wide financial columns remain reachable at the top without reloading rows"
   fixture.liveRows = Array.from({ length: 100 }, (_, index) => liveRow("ALPHA", index + 1));
   await signIn(page);
   await page.getByLabel("Rows", { exact: true }).selectOption("100");
-  const region = page.getByRole("region", { name: "Financial table", exact: true });
+  const region = page.getByRole("region", { name: "Transactions", exact: true });
   await expect(region.locator("tbody tr")).toHaveCount(100);
   const right = page.getByRole("button", { name: "Scroll table right", exact: true });
   const left = page.getByRole("button", { name: "Scroll table left", exact: true });
@@ -116,7 +116,7 @@ for (const width of [1440, 834, 390]) {
     await signIn(page);
     for (const tab of ["Finances"]) {
       await openWorkspaceTab(page, tab);
-      const table = page.getByRole("table", { name: "Financial records", exact: true });
+      const table = page.getByRole("table", { name: tab, exact: true });
       await expect(table.locator("tbody tr")).toHaveCount(1);
       await expect(
         table.getByRole("columnheader", { name: "Processing version", exact: true }),

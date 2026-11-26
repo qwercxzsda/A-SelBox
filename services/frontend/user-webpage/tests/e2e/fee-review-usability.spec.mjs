@@ -8,7 +8,6 @@ import {
   review,
   openEditor,
   openReview,
-  OTHER_COMPANY,
 } from "./sku-configuration-fixtures.mjs";
 
 function contrastOnWhite(element) {
@@ -49,7 +48,8 @@ test("desktop fee review makes changed rates, removed periods, and company reass
   const fixture = await setup(page, "administrator", [item("S1", { periods })]);
   await openEditor(page);
   await editor(page).getByLabel("Fee rate 1 (%)", { exact: true }).fill("6.123456");
-  await editor(page).getByLabel("Company", { exact: true }).selectOption(OTHER_COMPANY);
+  await editor(page).getByLabel("Company", { exact: true }).fill("Beta Company");
+  await page.getByRole("option", { name: "Beta Company", exact: true }).click();
   await expectReadableAction(
     editor(page).getByRole("button", { name: "Remove period 2", exact: true }),
   );

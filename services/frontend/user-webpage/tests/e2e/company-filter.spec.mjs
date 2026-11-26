@@ -277,7 +277,7 @@ test("company selection resets only the page and clearing it preserves other ref
     expect(params.get("or")).toContain("Amazon");
     expect(params.get("source")).toBe('in.("FINANCES")');
   }
-  const table = page.getByRole("table", { name: "Financial records", exact: true });
+  const table = page.getByRole("table", { name: "Transactions", exact: true });
   await expect(table.getByRole("cell", { name: "Company A", exact: true })).toHaveCount(25);
   await expect(table.getByRole("cell", { name: "Company B", exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: "Current fees", exact: true }).click();

@@ -68,7 +68,7 @@ for (const timezoneId of ["Asia/Seoul", "America/Los_Angeles"]) {
       ];
       await signIn(page);
       const rows = page
-        .getByRole("table", { name: "Financial records", exact: true })
+        .getByRole("table", { name: "Transactions", exact: true })
         .locator('tbody [data-column="sku"]');
       await expect(rows).toHaveText([
         "NEXT-UTC-DAY-001",
@@ -77,7 +77,7 @@ for (const timezoneId of ["Asia/Seoul", "America/Los_Angeles"]) {
         "US-REFERENCE-001",
         "US-FINANCE-001",
       ]);
-      const transactionTable = page.getByRole("table", { name: "Financial records", exact: true });
+      const transactionTable = page.getByRole("table", { name: "Transactions", exact: true });
       await expect(
         transactionTable.getByRole("columnheader", { name: /^Date \(UTC\)/ }),
       ).toBeVisible();
@@ -290,7 +290,7 @@ test.describe("source tables share the UTC transaction timeline", () => {
       ],
     ]) {
       await openWorkspaceTab(page, tab);
-      const table = page.getByRole("table", { name: "Financial records", exact: true });
+      const table = page.getByRole("table", { name: tab, exact: true });
       await expect(table.getByRole("columnheader", { name: /^Date \(UTC\)/ })).toBeVisible();
       await sortBy(page, "Date (UTC)", "Oldest first");
       await applyDates(page, "2026-11-06", "2026-11-06");

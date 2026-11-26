@@ -110,6 +110,8 @@ Live transaction rows include the outcome's `route`, `reference_id`, `seller_nam
 - Company amount is reported amount plus service fee for a company outcome and for a SelBox outcome, whose fee is zero. A difference has company amount zero. A missing fee rate leaves the company amount null, so sums hold priced amounts only.
 - Raw Finances rejects both keys. Its `amazon_ids` selection resolves exact transaction or customer order IDs to current and retained versions, then selects their amounts through the existing `(version_id, amount_number)` index. Transactions rejects this key.
 
+The administrator RPC `source_import_times()` groups acquisitions by source and Amazon region. It returns the latest download and latest requested end independently, including inventory downloads with a null requested end. ID requests also have a null end.
+
 The Raw data views and the source record functions are administrator-only; the `current_*` views return nothing to other callers.
 
 ## Indexes

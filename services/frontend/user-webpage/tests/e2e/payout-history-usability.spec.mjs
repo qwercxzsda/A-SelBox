@@ -30,7 +30,7 @@ async function setupHistory(page) {
   await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
   const opener = page.getByRole("button", { name: `Show versions for ${scope}`, exact: true });
   await opener.scrollIntoViewIfNeeded();
-  const table = page.getByRole("region", { name: "Financial table", exact: true });
+  const table = page.getByRole("region", { name: "Payout reports", exact: true });
   const history = payoutHistoryControls(page, scope);
   return { fixture, opener, table, history };
 }

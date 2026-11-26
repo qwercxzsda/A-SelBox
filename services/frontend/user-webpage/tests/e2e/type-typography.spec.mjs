@@ -59,7 +59,7 @@ for (const dataset of DATASETS) {
       }));
       await signIn(page);
       await openWorkspaceTab(page, dataset.label);
-      const table = page.getByRole("table", { name: "Financial records", exact: true });
+      const table = page.getByRole("table", { name: dataset.label, exact: true });
       await expect(table.locator("tbody tr")).toHaveCount(dataset.types.length);
       for (const [index, type] of dataset.types.entries()) {
         const cell = rowWithSku(page, `TYPE-${String(index + 1).padStart(3, "0")}`).locator(

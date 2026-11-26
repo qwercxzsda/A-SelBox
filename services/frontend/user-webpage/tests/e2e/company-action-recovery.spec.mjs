@@ -68,8 +68,8 @@ test("pending company creation cannot dismiss its modal or lose its result feedb
     await close.click();
     await expect(dialog).toBeHidden();
     await expect(companyPanel(page, "Background Company")).toBeVisible();
-    // Like Edit in Fee details, the header's record action is the drawer's first control.
-    await expect(page.getByRole("button", { name: "View members", exact: true })).toBeFocused();
+    // The drawer's first control takes focus: for a new company, the way to give it members.
+    await expect(page.getByRole("button", { name: "Grant access", exact: true })).toBeFocused();
     expect(fixture.companyCreationRequests).toHaveLength(1);
   } finally {
     response.resolve();

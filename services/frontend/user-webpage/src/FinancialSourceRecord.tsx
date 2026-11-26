@@ -1,3 +1,5 @@
+import { documentLinks } from "./document-links.ts";
+import { DocumentActions } from "./DocumentActions.tsx";
 import { ColumnValue } from "./column-kinds.tsx";
 import { companyNames } from "./view-model.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -123,6 +125,16 @@ export function FinancialSourceRecord({
   const feedback = { isPending, isFetching, isError, isSuccess, error, refetch };
   return (
     <RowDetail
+      headerActions={
+        data &&
+        selection && (
+          <DocumentActions
+            onNavigate={onClose}
+            identity={identity}
+            links={documentLinks("finances", data)}
+          />
+        )
+      }
       onShowTransactions={onShowTransactions}
       companies={companyNames(identity.companies)}
       dataset="finances"

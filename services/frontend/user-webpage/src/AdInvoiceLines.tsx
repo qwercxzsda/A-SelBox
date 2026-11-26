@@ -1,14 +1,19 @@
 import { ColumnValue } from "./column-kinds.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "@mantine/core";
+import { use } from "react";
+import { assignmentKey } from "./api/assignment-types.ts";
 import type { CanonicalRow } from "./api/types.ts";
 import { apiClient } from "./api/client.ts";
+import { assignmentsQuery } from "./assignments-query.ts";
 import { adProgramLabel, invoiceLineKindLabel } from "./amazon-codes.ts";
 import type { Identity } from "./auth-session.ts";
 import { sumExactDecimals } from "./decimal.ts";
 import { type DetailColumn, DetailTable } from "./DetailTable.tsx";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { loadErrorDetail } from "./load-error.ts";
+import { RecordNavigation } from "./record-navigation.ts";
+import { TransactionLink } from "./SkuTransactionLink.tsx";
 
 function lineCell(row: CanonicalRow, column: DetailColumn, currency: string) {
   if (column.kind === "money")
@@ -74,6 +79,19 @@ export function AdInvoiceLines({
     // A version's lines never change; a newer invoice version is a different row.
     staleTime: Infinity,
   });
+  const navigate = use(RecordNavigation);
+  // A line is a transaction only when its campaign belongs to a company.
+  const assignments = useQuery(assignmentsQuery(identity));
+  const assigned = new Set(assignments.data?.filter((item) => item.companyId).map(assignmentKey));
+  const hasTransactions = (campaignId: string) =>
+    assigned.has(
+      assignmentKey({
+        kind: "CAMPAIGN",
+        sellerNamespace: invoice.seller_namespace ?? "",
+        amazonScope: invoice.amazon_scope ?? "",
+        nativeId: campaignId,
+      }),
+    );
   if (query.isError)
     return (
       <ErrorAlert
@@ -105,9 +123,18 @@ export function AdInvoiceLines({
       columns={lineColumns(currency)}
       rows={[...query.data, total]}
       rowKey={(row) => row.id ?? "total"}
-      renderCell={(row, column) =>
-        row === total ? totalCell(total, column, currency) : lineCell(row, column, currency)
-      }
+      renderCell={(row, column) => {
+        if (row === total) return totalCell(total, column, currency);
+        if (column.key === "campaign_id" && row.campaign_id && hasTransactions(row.campaign_id))
+          return (
+            <TransactionLink
+              value={row.campaign_id}
+              label={row.campaign_id}
+              onShowTransactions={(id) => navigate?.("live", "", { referenceIds: [id] })}
+            />
+          );
+        return lineCell(row, column, currency);
+      }}
     />
   );
 }

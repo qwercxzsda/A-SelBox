@@ -26,13 +26,14 @@ test("changing company retains a ready rate preview and both edits survive reloa
     .fill("2026-09-02");
   await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.123456");
   await helper.getByRole("button", { name: "Preview rate change", exact: true }).click();
-  await editor(page).getByLabel("Company", { exact: true }).selectOption(OTHER_COMPANY);
+  await editor(page).getByLabel("Company", { exact: true }).fill("Beta Company");
+  await page.getByRole("option", { name: "Beta Company", exact: true }).click();
   await expect(
     helper.getByRole("button", { name: "Use rate change in draft", exact: true }),
   ).toBeVisible();
 
   await page.reload();
-  await expect(editor(page).getByLabel("Company", { exact: true })).toHaveValue(OTHER_COMPANY);
+  await expect(editor(page).getByLabel("Company", { exact: true })).toHaveValue("Beta Company");
   await helper.getByRole("button", { name: "Use rate change in draft", exact: true }).click();
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
   await openReview(page);
@@ -81,7 +82,7 @@ test("loading latest settings replaces every live field and checkpoints the new 
     editor(page).getByRole("button", { name: "Keep editing", exact: true }),
   ).toBeFocused();
   await editor(page).getByRole("button", { name: "Replace", exact: true }).click();
-  await expect(editor(page).getByLabel("Company", { exact: true })).toHaveValue(OTHER_COMPANY);
+  await expect(editor(page).getByLabel("Company", { exact: true })).toHaveValue("Beta Company");
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("8");
   await expect(
     editor(page).getByLabel("Effective until 1 (exclusive)", { exact: true }),

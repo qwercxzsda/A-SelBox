@@ -36,7 +36,7 @@ for (const [dataset, tab, dateColumn, amountColumn] of [
 
     await signIn(page);
     if (dataset !== "live") await openWorkspaceTab(page, tab);
-    const table = page.getByRole("table", { name: "Financial records", exact: true });
+    const table = page.getByRole("table", { name: tab, exact: true });
     const firstRow = table.getByRole("row").nth(1);
     await expect(page.getByRole("form", { name: "Page 1 of 2", exact: true })).toBeVisible();
     expect(fixture.requests.at(-1).args).toMatchObject({ p_order_by: "date", p_direction: "desc" });

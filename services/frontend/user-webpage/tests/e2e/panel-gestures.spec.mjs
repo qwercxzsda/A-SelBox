@@ -9,8 +9,7 @@ import { preventedBrowserGestures, UNPREVENTED_BROWSER_GESTURES } from "./browse
 import { columnTrigger } from "./table-actions.mjs";
 
 const drawer = (page, name) => page.getByRole("dialog", { name, exact: true });
-const financialTable = (page) =>
-  page.getByRole("table", { name: "Financial records", exact: true });
+const financialTable = (page) => page.getByRole("table", { name: "Transactions", exact: true });
 
 async function setup(page) {
   const fixture = await mockSupabase(page);
@@ -65,7 +64,7 @@ test("every drawer preserves zoom/navigation gestures, including nested source d
 
   await page.getByRole("tab", { name: "User access", exact: true }).click();
   await page
-    .getByRole("table", { name: "User accounts", exact: true })
+    .getByRole("table", { name: "User access", exact: true })
     .locator("tbody tr")
     .first()
     .click();
@@ -90,7 +89,11 @@ test("every drawer preserves zoom/navigation gestures, including nested source d
   await closePanel(page, inventory);
 
   await page.getByRole("tab", { name: "Payout reports", exact: true }).click();
-  await financialTable(page).locator("tbody tr.inspectable-row").first().click();
+  await page
+    .getByRole("table", { name: "Payout reports", exact: true })
+    .locator('tbody [data-column="created_at"]')
+    .first()
+    .click();
   const payout = drawer(page, "Payout report details");
   await checkPanelGestures(page, payout);
   await closePanel(page, payout);

@@ -63,7 +63,7 @@ export function datasetFilterValues(dataset: TableDatasetKey, filters?: DatasetF
     selbox ? selected.filter((id) => id !== SELBOX_COMPANY) : selected,
   );
   const referenceIds = textSelectionValues("reference_id", filters?.referenceIds);
-  if (referenceIds.length && dataset !== "live")
+  if (referenceIds.length && dataset !== "live" && dataset !== "finances")
     throw new Error(`This column cannot be filtered in ${config.label}`);
   const feeStatuses = feeStatusValues(filters?.feeStatuses);
   const dateFrom = filters?.dateFrom ?? "";

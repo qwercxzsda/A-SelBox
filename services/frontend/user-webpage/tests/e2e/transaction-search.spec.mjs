@@ -46,7 +46,7 @@ for (const [dataset, tab] of [
 
     await signIn(page);
     if (dataset !== "live") await openWorkspaceTab(page, tab);
-    const table = page.getByRole("table", { name: "Financial records", exact: true });
+    const table = page.getByRole("table", { name: tab, exact: true });
     for (const { term, argument, row } of cases) {
       await page.getByLabel("Search", { exact: true }).fill(` ${term.toLowerCase()} `);
       await expect.poll(() => fixture.requests.at(-1).args?.p_filter[argument]).toContain(term);
@@ -110,7 +110,7 @@ test("search combines SKU and displayed Type matches with OR before applying col
   ];
   await signIn(page);
   await page.getByLabel("Search", { exact: true }).fill(" fee ");
-  const table = page.getByRole("table", { name: "Financial records", exact: true });
+  const table = page.getByRole("table", { name: "Transactions", exact: true });
   await expect(table.getByRole("row")).toHaveCount(3);
   expect(fixture.requests.at(-1).args.p_filter.search_skus).toEqual(["FEE-UNREGISTERED-001"]);
   expect(fixture.requests.at(-1).args.p_filter.search_amount_types).toContain("STORAGE_FEES");

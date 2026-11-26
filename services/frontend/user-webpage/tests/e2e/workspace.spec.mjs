@@ -75,7 +75,7 @@ test("pagination, sorting, and literal search make server requests and reset the
   fixture.liveRows = [{ ...liveRow("SPECIAL", 1), sku: "SKU.(special)" }];
   await page.getByLabel("Search", { exact: true }).fill("SKU.(special)");
   await expect(
-    page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
+    page.getByRole("table", { name: "Transactions", exact: true }).getByRole("row"),
   ).toHaveCount(2);
   expect(fixture.requests.at(-1).args.p_filter.search_skus).toEqual(["SKU.(special)"]);
   expect(fixture.requests.at(-1).params.get("offset")).toBe("0");
@@ -135,7 +135,7 @@ test("automatic refresh clamps a removed last page after its updated count arriv
   await page.clock.fastForward(60_000);
   await expect(rowWithSku(page, "ALPHA-001")).toBeVisible();
   await expect(
-    page.getByRole("table", { name: "Financial records", exact: true }).getByRole("row"),
+    page.getByRole("table", { name: "Transactions", exact: true }).getByRole("row"),
   ).toHaveCount(6);
   await expect(page.getByRole("button", { name: "Previous", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
@@ -170,7 +170,7 @@ test("a delayed earlier search cannot replace newer search results", async ({ pa
   await expect(rowWithSku(page, "FRESH-001")).toBeVisible();
   release.resolve();
   await olderRequestSettled;
-  await page.getByRole("table", { name: "Financial records", exact: true }).evaluate(
+  await page.getByRole("table", { name: "Transactions", exact: true }).evaluate(
     (element) =>
       new Promise((resolve) => {
         element.ownerDocument.defaultView.requestAnimationFrame(() => resolve());

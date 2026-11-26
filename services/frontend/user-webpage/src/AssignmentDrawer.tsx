@@ -74,7 +74,11 @@ export function AssignmentDrawer({
           <>
             {/* An ID without a company has differences in Financial review, not transactions. */}
             {row.companyId ? (
-              <Button size="xs" variant="light" onClick={() => navigate?.("live", row.nativeId)}>
+              <Button
+                size="xs"
+                variant="light"
+                onClick={() => navigate?.("live", "", { referenceIds: [row.nativeId] })}
+              >
                 Transactions
               </Button>
             ) : null}

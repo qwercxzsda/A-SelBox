@@ -1,4 +1,6 @@
 import { useTransactionAssignment } from "./use-transaction-assignment.ts";
+import { documentLinks } from "./document-links.ts";
+import { DocumentActions } from "./DocumentActions.tsx";
 import { useState } from "react";
 import { Button, Drawer } from "@mantine/core";
 import { sourceSelection, type FinancialSourceSelection } from "./api/financial-source.ts";
@@ -78,6 +80,12 @@ export function DatasetRecordDrawer({
           >
             Source record
           </Button>
+        ) : dataset === "finances" && row ? (
+          <DocumentActions
+            identity={identity}
+            links={documentLinks("finances", row)}
+            onNavigate={onClose}
+          />
         ) : null
       }
       companies={companies}

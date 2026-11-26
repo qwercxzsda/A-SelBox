@@ -52,7 +52,7 @@ for (const [role, kind, label] of [
     fixture.beforeReferenceAssignments = () => loading.promise;
     await page.setViewportSize({ width: 390, height: 844 });
     await signIn(page);
-    const row = page.getByRole("table", { name: "Financial records" }).locator("tbody tr").first();
+    const row = page.getByRole("table", { name: "Transactions" }).locator("tbody tr").first();
     await row.waitFor();
     expect(fixture.referenceAssignmentRequests).toHaveLength(0);
     await row.click();
@@ -144,7 +144,7 @@ test("an unmatched transaction reference opens its filtered list and clears from
   fixture.aggregateRows = fixture.liveRows;
   await signIn(page);
   await selectColumnOptions(page, "Source", ["Finances"]);
-  const rows = page.getByRole("table", { name: "Financial records" }).locator("tbody tr");
+  const rows = page.getByRole("table", { name: "Transactions" }).locator("tbody tr");
   await rows.filter({ hasText: "Coupon" }).first().click();
   await details(page).getByRole("button", { name: "Show transactions for UNLISTED" }).click();
   await expect(rows).toHaveCount(1);
@@ -161,7 +161,7 @@ test("an unmatched transaction reference opens its filtered list and clears from
   expect(references()).toEqual([item.native_id]);
   const chip = page
     .getByRole("group", { name: "Applied summary filters" })
-    .getByRole("button", { name: "Reference: UNLISTED. Clear filter." });
+    .getByRole("button", { name: "Promotion: UNLISTED. Clear filter." });
   await chip.click();
   await expect(rows).toHaveCount(2);
   expect(references()).toEqual([]);
@@ -178,7 +178,7 @@ test("member sees only the ID when the same promotion belongs to a different sco
   const response = page.waitForResponse((response) =>
     response.url().endsWith("/rpc/reference_assignments"),
   );
-  await page.getByRole("table", { name: "Financial records" }).locator("tbody tr").first().click();
+  await page.getByRole("table", { name: "Transactions" }).locator("tbody tr").first().click();
   await response;
   const drawer = details(page);
   await expect(detailField(drawer, "Promotion")).toHaveText("PromotionPROMO-123");

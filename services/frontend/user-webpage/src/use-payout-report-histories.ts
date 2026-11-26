@@ -28,7 +28,10 @@ export function usePayoutReportHistories(
   onPageChange: (key: string, page: number) => void,
 ) {
   const expanded = useMemo(
-    () => rows.filter((row) => history.expanded.includes(payoutScopeKey(row))),
+    () =>
+      rows.filter(
+        (row) => row.has_earlier_version === "t" && history.expanded.includes(payoutScopeKey(row)),
+      ),
     [rows, history.expanded],
   );
   const queries = useQueries({

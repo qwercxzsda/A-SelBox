@@ -85,7 +85,7 @@ for (const width of [1440, 390]) {
       ([type]) => typeBucket(type, "20"),
     );
     await signIn(page);
-    const table = page.getByRole("table", { name: "Financial records", exact: true });
+    const table = page.getByRole("table", { name: "Transactions", exact: true });
     await expect(table.locator("tbody tr")).toHaveCount(TYPES.length, { timeout: 15_000 });
     for (const [index, [type, label, group]] of TYPES.entries()) {
       const value = rowWithSku(page, `GROUP-${String(index + 1).padStart(3, "0")}`).locator(

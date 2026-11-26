@@ -1,11 +1,7 @@
 import "./RowDetail.css";
 import type { TransactionReferenceDetail } from "./use-transaction-assignment.ts";
 import { Button } from "@mantine/core";
-import {
-  RecordNavigation,
-  reportDestination,
-  transactionDestinations,
-} from "./record-navigation.ts";
+import { RecordNavigation, transactionDestinations } from "./record-navigation.ts";
 import { use, useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
 import type { CanonicalRow, RawReportKey, TableDatasetKey } from "./api/types.ts";
 import { sourceCodeLabel } from "./categories.ts";
@@ -76,13 +72,10 @@ export function RowDetail({
   requestFeedback?: ReactNode;
 }) {
   const navigate = use(RecordNavigation);
-  const target = dataset === "finances" && row && isAdministrator ? reportDestination(row) : null;
   const targets =
     dataset === "live" && row
       ? transactionDestinations(row, reference?.matched ? reference.nativeId : undefined)
-      : target
-        ? [target]
-        : [];
+      : [];
   const titleRef = useRef<HTMLSpanElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const lastFocused = useRef<HTMLElement | null>(null);
@@ -113,7 +106,7 @@ export function RowDetail({
             {targets.map((target) => (
               <Button
                 key={target.dataset}
-                className={dataset === "live" ? "transaction-detail-action" : undefined}
+                className="transaction-detail-action"
                 variant="light"
                 size="xs"
                 onClick={() => {

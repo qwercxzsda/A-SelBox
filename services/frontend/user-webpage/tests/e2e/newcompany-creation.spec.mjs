@@ -141,12 +141,12 @@ test("creating from the fee editor preserves its unfinished draft across tab swi
   await expect(editor(page)).toBeVisible();
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("6.25");
   const company = editor(page).getByRole("combobox", { name: "Company", exact: true });
-  await expect(company).toHaveValue(COMPANY);
-  const newId = fixture.companyCreationRequests[0].result.id;
-  await company.selectOption(newId);
+  await expect(company).toHaveValue("Alpha Company");
+  await company.fill("Draft Company");
+  await page.getByRole("option", { name: "Draft Company", exact: true }).click();
   await page.reload();
   await expect(editor(page)).toBeVisible();
-  await expect(company).toHaveValue(newId);
+  await expect(company).toHaveValue("Draft Company");
   await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("6.25");
   expect(fixture.companyCreationRequests).toHaveLength(1);
   expect(fixture.configurationSaves).toHaveLength(0);
@@ -411,10 +411,25 @@ test.describe("phone company creation", () => {
       await expect(editor(page)).toBeVisible();
       await expect(
         editor(page).getByRole("combobox", { name: "Company", exact: true }),
-      ).toHaveValue(COMPANY);
+      ).toHaveValue("Alpha Company");
       expect(fixture.companyCreationRequests).toHaveLength(1);
       expect(fixture.configurationSaves).toHaveLength(0);
       expect(fixture.membershipRequests).toHaveLength(0);
     });
   }
+});
+
+test("grant access preselects the company after choosing an account", async ({ page }) => {
+  const fixture = await start(page);
+  await page.getByRole("tab", { name: "Companies", exact: true }).click();
+  await companyRow(page, "Alpha Company").press("Enter");
+  await companyDrawer(page).getByRole("button", { name: "Grant access" }).press("Enter");
+  await accountRow(page, "pending@example.test").press("Enter");
+  await expect(membership(page).getByRole("combobox", { name: "Company" })).toHaveValue(
+    "Alpha Company",
+  );
+  expect(fixture.membershipRequests).toHaveLength(0);
+  await membership(page).getByRole("button", { name: "Save membership" }).click();
+  await expect(membership(page)).toBeHidden();
+  expect(fixture.membershipRequests.at(-1).body.p_company_id).toBe(COMPANY);
 });

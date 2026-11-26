@@ -259,6 +259,7 @@ async function verifyReadWorkspace(actor, isAdmin) {
   }
   await verifyAdminReads(token, pages.finances, owned.sku, version.companyId);
   await verifyInvoiceLines(pages.ad_invoices[0]);
+  await verifyImportTimes();
   verifyStorageFigures(pages.storage[0]);
 }
 
@@ -279,6 +280,14 @@ function verifyStorageFigures(row) {
   assert.equal(row.storage_utilization_ratio, "9.2");
   assert.equal(row.product_size_tier, "Standard-Size");
   assert.equal(row.volume_units, "cubic feet");
+}
+
+/** One import time per source and region for the administrator; members are refused. */
+async function verifyImportTimes() {
+  const times = await api.fetchSourceImportTimes(admin.token);
+  const scopes = times.map((row) => `${row.source} ${row.amazon_scope}`);
+  assert.ok(times.length && new Set(scopes).size === times.length);
+  for (const member of members) await denied(api.fetchSourceImportTimes(member.token));
 }
 
 /** An invoice's lines are read by its version; members get none of them. */
@@ -452,6 +461,7 @@ const endpoints = {
     "transaction_count",
     "source_transaction_page",
     "source_transaction_count",
+    "source_import_times",
     "transaction_totals",
     "payout_report_records",
     "payout_report_totals",

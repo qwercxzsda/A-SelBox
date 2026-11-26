@@ -2,13 +2,29 @@ import type { Assignment } from "./api/assignment-types.ts";
 import { ASSIGNMENT_KIND_LABELS } from "./assignments-view.ts";
 import type { RefObject } from "react";
 import { DATASET_CONFIG, type DatasetConfig } from "./api/config.ts";
-import type { DatasetFilters, TableDatasetKey } from "./api/types.ts";
+import type { CanonicalRow, DatasetFilters, TableDatasetKey } from "./api/types.ts";
 import { humanizeCode, sourceCodeLabel } from "./categories.ts";
 import { activeFilterCount, normalizeDatasetFilters } from "./dataset-filters.ts";
 import { formatRecordMonth } from "./date-display.ts";
 import { companyLabel } from "./view-model.ts";
 import { feeStatusLabels } from "./filter-options.ts";
 import { AppliedFilterChips } from "./AppliedFilterChips.tsx";
+
+const STORAGE_MONTH = "Storage month";
+
+/** What a reference ID names, by the route of a row that carries it or, for a report's rows, by its source. */
+const REFERENCE_LABELS: Readonly<Record<string, string | undefined>> = {
+  ...ASSIGNMENT_KIND_LABELS,
+  AD_INVOICE: "Invoice",
+  REMOVAL_ORDER: "Removal order",
+  STORAGE: STORAGE_MONTH,
+  AGED_STORAGE: STORAGE_MONTH,
+};
+
+function referenceLabel(ids: string[], rows: CanonicalRow[] = []): string {
+  const row = ids.length === 1 ? rows.find((item) => item.reference_id === ids[0]) : undefined;
+  return REFERENCE_LABELS[row?.route ?? ""] ?? REFERENCE_LABELS[row?.source ?? ""] ?? "Reference";
+}
 
 interface AppliedFilter {
   label: string;
@@ -19,6 +35,7 @@ interface AppliedFilter {
 
 export function AppliedTableFilters({
   assignments,
+  rows,
   dataset,
   filters,
   companies,
@@ -28,6 +45,8 @@ export function AppliedTableFilters({
   label = "Applied table filters",
 }: {
   assignments?: Assignment[];
+  /** The loaded page: a row with the filtered reference ID says what the ID names. */
+  rows?: CanonicalRow[];
   dataset: TableDatasetKey;
   filters: DatasetFilters;
   companies: Map<string, string>;
@@ -47,11 +66,12 @@ export function AppliedTableFilters({
           ? `${filters.dateFrom} – ${filters.dateTo}`
           : `From ${filters.dateFrom}`
         : `Through ${filters.dateTo}`;
-  const references = filters.referenceIds.map((id) => {
+  const referenceKind = referenceLabel(filters.referenceIds, rows);
+  const referenceValue = (id: string) => {
+    if (referenceKind === STORAGE_MONTH) return formatRecordMonth(id);
     const matches = assignments?.filter((item) => item.nativeId === id);
-    return matches?.length === 1 ? matches[0] : undefined;
-  });
-  const reference = references.length === 1 ? references[0] : undefined;
+    return (matches?.length === 1 ? matches[0].name : null) ?? id;
+  };
   const applied: AppliedFilter[] = [
     {
       label: "Company",
@@ -64,8 +84,8 @@ export function AppliedTableFilters({
       clear: { dateFrom: "", dateTo: "" },
     },
     {
-      label: reference?.name ? ASSIGNMENT_KIND_LABELS[reference.kind] : "Reference",
-      values: filters.referenceIds.map((id, index) => references[index]?.name ?? id),
+      label: referenceKind,
+      values: filters.referenceIds.map(referenceValue),
       clear: { referenceIds: [] },
     },
     { label: "SKU", values: filters.skus, clear: { skus: [] } },

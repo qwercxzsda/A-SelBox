@@ -20,9 +20,7 @@ for (const [tab, items] of [
       await signIn(page);
       await openWorkspaceTab(page, tab);
       await page.getByLabel("Rows", { exact: true }).selectOption("100");
-      const rows = page
-        .getByRole("table", { name: "Financial records", exact: true })
-        .locator("tbody tr");
+      const rows = page.getByRole("table", { name: tab, exact: true }).locator("tbody tr");
       await expect(rows).toHaveCount(100);
       const bottom = page.getByRole("navigation", {
         name: "Record navigation at bottom",
@@ -50,7 +48,7 @@ test("horizontal column navigation retains focus at both boundaries without repe
   await page.setViewportSize({ width: 390, height: 800 });
   await mockSupabase(page);
   await signIn(page);
-  const region = page.getByRole("region", { name: "Financial table", exact: true });
+  const region = page.getByRole("region", { name: "Transactions", exact: true });
   const right = page.getByRole("button", { name: "Scroll table right", exact: true });
   const left = page.getByRole("button", { name: "Scroll table left", exact: true });
   await expect(right).toBeEnabled();
@@ -91,9 +89,9 @@ test("User access exposes account-specific table and region names", async ({ pag
   fixture.roles["member-a"] = "administrator";
   await signIn(page);
   await page.getByRole("tab", { name: "User access", exact: true }).click();
-  const region = page.getByRole("region", { name: "Account table", exact: true });
-  await expect(region.getByRole("table", { name: "User accounts", exact: true })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Financial records", exact: true })).toHaveCount(0);
+  const region = page.getByRole("region", { name: "User access", exact: true });
+  await expect(region.getByRole("table", { name: "User access", exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Transactions", exact: true })).toHaveCount(0);
 });
 
 for (const tab of ["Transactions", "Payout reports"]) {

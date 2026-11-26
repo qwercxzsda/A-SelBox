@@ -38,6 +38,7 @@ async function setup(page, role) {
     report(1),
     report(2, { created_at: "2026-09-20T12:30:00Z", company_amount: "91" }),
     report(3, { currency: "EUR", company_amount: "80" }),
+    report(6, { currency: "EUR", created_at: "2026-09-19T00:00:00Z", company_amount: "72" }),
     report(4, { company_id: OTHER_COMPANY, company_amount: "999" }),
     report(5, {
       month: "2026-05-01",
@@ -53,7 +54,7 @@ for (const role of ["administrator", "member"]) {
   test(`${role} finds payout months by their browser-formatted labels`, async ({ page }) => {
     const fixture = await setup(page, role);
     const search = page.getByRole("searchbox", { name: "Search", exact: true });
-    const table = page.getByRole("table", { name: "Financial records", exact: true });
+    const table = page.getByRole("table", { name: "Payout reports", exact: true });
     for (const text of ["June", "june 2026"]) {
       await search.fill(text);
       await expect(table.getByRole("heading", { name: "June 2026", exact: true })).toBeVisible();
@@ -87,7 +88,7 @@ for (const [role, width] of [
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const fixture = await setup(page, role);
-    const table = page.getByRole("table", { name: "Financial records", exact: true });
+    const table = page.getByRole("table", { name: "Payout reports", exact: true });
     await expect(table.getByRole("heading", { name: "June 2026", exact: true })).toBeVisible();
     await expect(table.getByRole("heading", { name: "May 2026", exact: true })).toBeVisible();
     await expect(table.getByRole("cell", { name: "91.00 USD", exact: true })).toHaveCount(0);
@@ -198,7 +199,7 @@ test("several expanded scopes share the original headings and month group withou
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await setup(page, "administrator");
-  const table = page.getByRole("table", { name: "Financial records", exact: true });
+  const table = page.getByRole("table", { name: "Payout reports", exact: true });
   const june = table
     .locator("tbody.payout-month-group")
     .filter({ has: page.getByRole("heading", { name: "June 2026", exact: true }) });
@@ -239,14 +240,10 @@ test("several expanded scopes share the original headings and month group withou
     expect(column.width).toBeCloseTo(columns[index].width, 0);
   }
   const otherScope = `${COMPANY_NAME} · June 2026 · Amazon.com · EUR`;
+  await expect(page.getByRole("button", { name: /Show versions for .*May 2026/ })).toHaveCount(0);
   await page.getByRole("button", { name: `Show versions for ${otherScope}`, exact: true }).click();
-  await expect(payoutHistoryControls(page, otherScope)).toContainText("No previous versions");
+  await expect(payoutHistoryRows(page, otherScope)).toHaveCount(1);
   await expect(june.locator(":scope > tr")).toHaveCount(baselineRows + 2);
-  await expect(june.locator(".group-header-cell")).toHaveAttribute(
-    "rowspan",
-    String(baselineRows + 2),
-  );
-  await expect(payoutLatestRow(page, otherScope)).toHaveCount(1);
   for (const expandedScope of [scope, otherScope]) {
     const latest = payoutLatestRow(page, expandedScope);
     for (const column of ["company_id", "marketplace_name"]) {
@@ -256,15 +253,6 @@ test("several expanded scopes share the original headings and month group withou
       await expect(latest.locator(`[data-column="${column}"]`)).toHaveAttribute("rowspan", "2");
     }
   }
-  await expect(june.locator('[data-column="company_id"]')).toHaveCount(3);
-  await expect(june.locator('[data-column="marketplace_name"]')).toHaveCount(3);
-  const controlsCell = payoutHistoryControls(page, otherScope).locator("xpath=ancestor::td");
-  await expect(controlsCell).toHaveAttribute("colspan", "4");
-  const updatedHeading = table.locator('thead [data-column="created_at"]');
-  expect((await controlsCell.boundingBox()).x).toBeCloseTo(
-    (await updatedHeading.boundingBox()).x,
-    0,
-  );
   await expectAccessible("inline-payout-versions");
   await previous.press("Enter");
   await expect(previous).toHaveAttribute("aria-selected", "true");

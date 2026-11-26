@@ -44,13 +44,14 @@ export function DatasetTable({
   const presentation = DATASET_PRESENTATION[dataset];
   return (
     <TableFrame
-      label={dataset === "accounts" ? "Account table" : "Financial table"}
+      label={presentation.label}
       dataset={dataset}
       isBusy={query.isFetching}
       isPlaceholderData={query.isPlaceholderData}
       appliedFilters={
         <AppliedTableFilters
           assignments={assignments}
+          rows={query.data?.rows}
           focusTarget={searchInput}
           dataset={dataset}
           filters={filters}
@@ -73,7 +74,7 @@ export function DatasetTable({
       <ListTable
         alignedColumns={dataset === "finances" || isRawReport(dataset) ? columns : undefined}
         highlightOnHover
-        aria-label={dataset === "accounts" ? "User accounts" : "Financial records"}
+        aria-label={presentation.label}
       >
         <Table.Thead>
           <Table.Tr>

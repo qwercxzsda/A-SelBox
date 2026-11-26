@@ -15,6 +15,14 @@ class InventoryAccessTests(InventoryFixture):
         old = self.acquire(capture_date="2026-09-28", report_created_at="2026-09-28T12:00:00Z")
         self.capture(old, [self.item()])
         latest = self.capture(self.acquire(), [])
+        self.assertEqual(
+            self.as_user(
+                administrator,
+                "select amazon_scope,downloaded_at=timestamp with time zone '2026-09-29 12:10 UTC',"
+                "asked_until from public.source_import_times() where source='INVENTORY'",
+            ),
+            [("NA", True, None)],
+        )
         for user in (member, administrator):
             self.assertEqual(self.as_user(user, "select * from public.latest_inventory_items"), [])
             self.assertEqual(

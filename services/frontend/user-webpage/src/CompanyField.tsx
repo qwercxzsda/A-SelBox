@@ -1,5 +1,8 @@
-import { Button, Group, NativeSelect, Stack, Text } from "@mantine/core";
+import { Button, Group, Select, Stack, Text } from "@mantine/core";
 import type { Company } from "./api/types.ts";
+
+/** Mantine's Select reads "" as nothing selected, so the empty choice has a value of its own. */
+const NO_COMPANY = "none";
 
 /**
  * The company choice in the fee and assignment editors; "Add company" sits beside the label,
@@ -32,16 +35,20 @@ export function CompanyField({
           Add company
         </Button>
       </Group>
-      <NativeSelect
+      <Select
         aria-label="Company"
         data-autofocus={initialFocus || undefined}
-        value={value}
+        searchable
+        openOnFocus={false}
+        nothingFoundMessage="Nothing found"
+        allowDeselect={false}
+        value={value || NO_COMPANY}
         data={[
-          { value: "", label: emptyLabel },
+          { value: NO_COMPANY, label: emptyLabel },
           ...companies.map((company) => ({ value: company.id, label: company.name })),
         ]}
-        onChange={(event) => {
-          onChange(event.currentTarget.value || null);
+        onChange={(id) => {
+          onChange(id === NO_COMPANY ? null : id);
         }}
         error={error}
       />

@@ -16,7 +16,7 @@ const dayTotals = (page) =>
 const summaryRow = (page) =>
   dayTotals(page).getByRole("row", { name: "Amazon.com USD totals", exact: true });
 const summaryDetails = (page) => summaryRow(page).getByRole("button", { name: /by type: / });
-const firstRecord = (page, tableName = "Financial records") =>
+const firstRecord = (page, tableName = "Transactions") =>
   page
     .getByRole("table", { name: tableName, exact: true })
     .locator("tbody tr.inspectable-row")
@@ -222,7 +222,7 @@ test("workspace controls share hover feedback across every administrator tab", a
     const tab = page.getByRole("tab", { name, exact: true });
     await hoverChangesShade(page, tab);
     await tab.click();
-    const row = firstRecord(page, name === "User access" ? "User accounts" : "Financial records");
+    const row = firstRecord(page, name === "Raw data" ? "Finances" : name);
     await hoverChangesShade(page, row);
     if (name === "Transactions")
       await expect

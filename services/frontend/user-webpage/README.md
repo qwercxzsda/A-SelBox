@@ -121,20 +121,20 @@ functions take `p_limit` then `p_offset` and return `{ rows }` with `has_next`
 (`rpc/payout_report_totals`, `rpc/sku_configuration_history`) or `total_count`
 (`rpc/payout_report_records`).
 
-| Area                | Endpoints                                                                                                                                                                                           |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-in and session | `/auth/v1/token`, `/auth/v1/signup`, `/auth/v1/recover`, `/auth/v1/user`, `/auth/v1/logout`                                                                                                         |
-| Workspace           | `rpc/workspace_revisions`, `companies`, `company_skus`, `rpc/sku_filter_options`                                                                                                                    |
-| Transactions        | `rpc/transaction_page`, `rpc/transaction_count`, `rpc/transaction_totals`, `rpc/reference_assignments`, `rpc/financial_source_record`                                                               |
-| Inventory           | `latest_inventory_captures`, `latest_inventory_items`                                                                                                                                               |
-| Payout reports      | `latest_company_payout_reports`, `rpc/payout_search_months`, `company_payout_reports`, `rpc/payout_report_totals`, `rpc/payout_report_records`                                                      |
-| Current fees        | `rpc/sku_configuration`, `rpc/publish_sku_configuration`, `rpc/sku_configuration_history`                                                                                                           |
-| Assignments         | `rpc/reference_assignments`, `assignment_versions`, `rpc/set_reference_assignment`                                                                                                                  |
-| User access         | `rpc/account_directory`, `rpc/set_company_membership`                                                                                                                                               |
-| Companies           | `companies`, `rpc/create_company`, `rpc/delete_company`                                                                                                                                             |
-| Raw data            | `rpc/source_transaction_page`, `rpc/source_transaction_count`, `current_ad_invoices`, `current_ad_invoice_lines`, `current_storage_rows`, `current_aged_storage_rows`, `current_removal_order_rows` |
-| Source record       | `rpc/financial_source_record`                                                                                                                                                                       |
-| Financial review    | `rpc/financial_review_months`, `rpc/financial_outcome_page`, `rpc/financial_source_record`, `rpc/financial_document_charges`, `rpc/payout_readiness`, `rpc/payout_setup_blockers`                   |
+| Area                | Endpoints                                                                                                                                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sign-in and session | `/auth/v1/token`, `/auth/v1/signup`, `/auth/v1/recover`, `/auth/v1/user`, `/auth/v1/logout`                                                                                                                                    |
+| Workspace           | `rpc/workspace_revisions`, `companies`, `company_skus`, `rpc/sku_filter_options`                                                                                                                                               |
+| Transactions        | `rpc/transaction_page`, `rpc/transaction_count`, `rpc/transaction_totals`, `rpc/reference_assignments`, `rpc/financial_source_record`                                                                                          |
+| Inventory           | `latest_inventory_captures`, `latest_inventory_items`                                                                                                                                                                          |
+| Payout reports      | `latest_company_payout_reports`, `rpc/payout_search_months`, `company_payout_reports`, `rpc/payout_report_totals`, `rpc/payout_report_records`                                                                                 |
+| Current fees        | `rpc/sku_configuration`, `rpc/publish_sku_configuration`, `rpc/sku_configuration_history`                                                                                                                                      |
+| Assignments         | `rpc/reference_assignments`, `assignment_versions`, `rpc/set_reference_assignment`                                                                                                                                             |
+| User access         | `rpc/account_directory`, `rpc/set_company_membership`                                                                                                                                                                          |
+| Companies           | `companies`, `rpc/create_company`, `rpc/delete_company`                                                                                                                                                                        |
+| Raw data            | `rpc/source_import_times`, `rpc/source_transaction_page`, `rpc/source_transaction_count`, `current_ad_invoices`, `current_ad_invoice_lines`, `current_storage_rows`, `current_aged_storage_rows`, `current_removal_order_rows` |
+| Source record       | `rpc/financial_source_record`                                                                                                                                                                                                  |
+| Financial review    | `rpc/financial_review_months`, `rpc/financial_outcome_page`, `rpc/financial_source_record`, `rpc/financial_document_charges`, `rpc/payout_readiness`, `rpc/payout_setup_blockers`                                              |
 
 ## Workspace
 
@@ -191,17 +191,17 @@ access-pending screen until an administrator assigns a company.
 - Money keeps exact decimal strings and displays two decimals with the currency (Raw data and
   Financial review pad to the currency's minor units and show every digit). A missing value is a
   muted dash; a known zero stays zero.
-- Lists fill their frame. The browser sizes columns to their contents and wraps at spaces, so a word
-  or an identifier is never broken. In Raw data, dates, marketplaces, statuses, types, quantities
-  and money keep one registry width in every view, so shared columns line up from one view to the
-  next; a narrow window takes width from every column. Identifiers stay on one line in lists, with
-  the full value in the tooltip. Raw data shortens an identifier longer than 20 characters with an
-  ellipsis. The frame’s Left and Right controls scroll columns when content cannot fit. Drawer
-  tables size to content and scroll inside their own containers. Values use 13px text, with
-  medium-weight names and SKUs, right-aligned tabular numbers and bold result amounts. Secondary
-  lines use muted 12px text. UTC timestamps show the day above the time, with "(UTC)" in the
-  heading. Calendar days use YYYY-MM-DD and months use "June 2026". Posting date is the day Amazon
-  posted an amount, in the marketplace's time zone.
+- Dataset tables and their scroll regions use the dataset label. Lists fill their frame. The browser
+  sizes columns to their contents and wraps at spaces, so a word or an identifier is never broken.
+  In Raw data, dates, marketplaces, statuses, types, quantities and money keep one registry width in
+  every view, so shared columns line up from one view to the next; a narrow window takes width from
+  every column. Identifiers stay on one line in lists, with the full value in the tooltip. Raw data
+  shortens an identifier longer than 20 characters with an ellipsis. The frame’s Left and Right
+  controls scroll columns when content cannot fit. Drawer tables size to content and scroll inside
+  their own containers. Values use 13px text, with medium-weight names and SKUs, right-aligned
+  tabular numbers and bold result amounts. Secondary lines use muted 12px text. UTC timestamps show
+  the day above the time, with "(UTC)" in the heading. Calendar days use YYYY-MM-DD and months use
+  "June 2026". Posting date is the day Amazon posted an amount, in the marketplace's time zone.
 - SKU links (in Transactions, Finances, fee, inventory and company details and in the fee editor)
   open Transactions filtered to exactly that SKU, clearing other filters and search.
 - The workspace checks `workspace_revisions` every 60 seconds while visible and online, and on focus
@@ -284,7 +284,8 @@ access-pending screen until an administrator assigns a company.
   administrator sees how many companies are in each status, and Readiness opens a drawer with each
   company's state for a chosen month (`readiness`, `readinessPage` in the URL); a company blocked by
   missing fee rates lists them, each with Fee periods, which opens Current fees at the SKU.
-- One row per latest report, grouped by month; search matches month, marketplace or currency.
+- One row per latest report, grouped by month. Show versions appears when the scope has an earlier
+  report. Search matches month, marketplace or currency.
 - A report's drawer shows its amounts by type and records by posting date, earlier saved versions,
   and the exact report identity in the URL (`report`, `reportCompany`, `reportMonth`,
   `reportCurrency`, `reportMarketplace`).
@@ -322,6 +323,11 @@ access-pending screen until an administrator assigns a company.
 
 ### User access and Companies
 
+Company pickers in the fee, assignment and membership editors support typing to search.
+
+Grant access in Company details opens User access. Select an account to review and save its
+membership with that company preselected.
+
 - User access lists each email, confirmation, role, company and joined time. Saving a membership
   checks the expected role and company; revoking needs confirmation. Administrator accounts are
   read-only here. A failed save after closing the drawer names the account on the list.
@@ -330,6 +336,16 @@ access-pending screen until an administrator assigns a company.
   administrator there. Delete company needs confirmation and lists linked records that block it.
 
 ### Raw data
+
+Last import opens the latest download and coverage of each source and region. A report row's header
+links to the lists that hold its records, each action shown only when its list has any: a removal
+order to Transactions and to Charges (Finances with that reference ID), an advertising invoice to
+Charges, a storage row to Transactions for its month, source and marketplace. On an invoice line,
+the ID of a campaign that belongs to a company opens its transactions. A Finances charge of an
+invoice, removal order or storage report has the same actions, plus Open invoice or Report rows,
+wherever its record opens: Raw data, a transaction's source record and Financial review. The chip of
+a reference filter names what the ID is (campaign, promotion, inbound shipment, invoice, removal
+order or storage month) from the loaded rows.
 
 - Sub-tabs: Finances (default), Advertising invoice, Monthly storage report, Aged storage report,
   Removal order report; the open one is `raw=` and each keeps its own list state.

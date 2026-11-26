@@ -1,4 +1,4 @@
-import { DATASET_CONFIG } from "./config.ts";
+import { PAYOUT_COLUMNS } from "./config.ts";
 import { DETAIL_PAGE_SIZE, validatePagination } from "./pagination.ts";
 import type { ApiTransport } from "./transport.ts";
 import type { CanonicalRow, PageResult } from "./types.ts";
@@ -26,7 +26,7 @@ function payoutScopeParams(scope: PayoutReportScope): URLSearchParams {
   requirePayoutScope(scope);
   const { companyId, month, currency, marketplaceName } = scope;
   return new URLSearchParams({
-    select: DATASET_CONFIG.payouts.selectColumns.join(","),
+    select: PAYOUT_COLUMNS.join(","),
     company_id: `eq.${companyId}`,
     month: `eq.${month}`,
     currency: currency === null ? "is.null" : `eq.${currency}`,

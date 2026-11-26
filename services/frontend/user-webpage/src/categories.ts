@@ -1,6 +1,11 @@
 import type { ReviewReason, SelboxGroup } from "./api/financial-review.ts";
 
 const LABELS: Record<string, string> = {
+  INVENTORY: "Inventory",
+  INVENTORY_LEDGER: "Inventory ledger",
+  CAMPAIGN: "Campaign",
+  PROMOTION: "Promotion",
+  SHIPMENT: "Inbound shipment",
   FINANCES: "Finances",
   COMPANY: "Company",
   AD_INVOICE: "Advertising invoice",

@@ -106,7 +106,7 @@ const TABS = [
   },
   {
     tab: "User access",
-    table: "User accounts",
+    table: "User access",
     dataset: "accounts",
     setup: (fixture) => {
       for (const index of ROWS) {
@@ -280,7 +280,7 @@ async function openTab(page, config, viewport) {
   await signIn(page);
   if (RAW_SOURCES.has(config.tab)) await openRawData(page, config.tab);
   else if (config.tab !== "Transactions") await openWorkspaceTab(page, config.tab);
-  const list = listOf(page, config.table ?? "Financial records");
+  const list = listOf(page, config.table ?? config.tab);
   await list.toolbar.getByLabel("Rows", { exact: true }).selectOption("100");
   await expect(list.rows).toHaveCount(TOTAL);
   return { list, held };

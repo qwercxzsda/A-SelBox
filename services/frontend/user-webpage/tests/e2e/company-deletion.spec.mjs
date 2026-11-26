@@ -6,14 +6,7 @@ import {
   companyPanel,
   companyRow,
 } from "./company-actions.mjs";
-import {
-  COMPANY,
-  OTHER_COMPANY,
-  editor,
-  item,
-  openEditor,
-  setup,
-} from "./sku-configuration-fixtures.mjs";
+import { OTHER_COMPANY, editor, item, openEditor, setup } from "./sku-configuration-fixtures.mjs";
 
 const UNUSED = "0198b50b-701a-7000-8000-000000000800";
 const EXTRA = "0198b50b-701a-7000-8000-000000000801";
@@ -67,7 +60,7 @@ test("administrator explicitly deletes an unused company and all company pickers
     editor(page).getByRole("option", { name: "Unused Company", exact: true }),
   ).toHaveCount(0);
   await expect(editor(page).getByRole("combobox", { name: "Company", exact: true })).toHaveValue(
-    COMPANY,
+    "Alpha Company",
   );
   await button(editor(page), "Close fee editor").click();
   await tab(page, "User access").click();
@@ -239,7 +232,8 @@ test("deleting a company used only by unfinished drafts keeps the drafts but blo
   const fixture = await start(page);
   await tab(page, "Current fees").click();
   await openEditor(page);
-  await editor(page).getByRole("combobox", { name: "Company", exact: true }).selectOption(UNUSED);
+  await editor(page).getByRole("combobox", { name: "Company", exact: true }).fill("Unused Company");
+  await page.getByRole("option", { name: "Unused Company", exact: true }).click();
   await editor(page).getByLabel("Fee rate 1 (%)", { exact: true }).fill("6.25");
   await button(editor(page), "Add company").click();
   await closeCompanyCreation(page);
