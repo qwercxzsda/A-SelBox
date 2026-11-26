@@ -225,7 +225,7 @@ returns table (
         r.company_id, null::uuid, r.source_amount, null::numeric, false
     from private.posting_day_envelope(p_filter) d
     cross join lateral private.indirect_financial_amounts(null, null, d.first_day, d.until_day,
-        d.marketplace, p_filter.amount_types) r
+        d.marketplace, p_filter.amount_types, p_filter.reference_ids, p_filter.sources) r
     where r.outcome in ('COMPANY', 'SELBOX') and private.matches_transaction(
         p_filter, r.posted_at, r.company_id, r.sku, r.marketplace_name, r.source, r.amount_type,
         r.currency, false, null, r.reference_id);
@@ -344,7 +344,8 @@ begin
         with facts as %4$s (
             select c.* from private.posting_day_envelope($1) d
             cross join lateral private.company_outcomes(
-                d.first_day, d.until_day, d.marketplace, ($1).amount_types
+                d.first_day, d.until_day, d.marketplace, ($1).amount_types,
+                ($1).reference_ids, ($1).sources
             ) c
             where private.matches_transaction($1, c.posted_at, c.company_id, c.sku,
                 c.marketplace_name, c.source, c.amount_type, c.currency, c.fee_base is not null,

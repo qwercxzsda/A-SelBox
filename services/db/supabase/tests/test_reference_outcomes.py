@@ -327,6 +327,16 @@ class ReferenceOutcomeTests(ReferenceFixture):
             ),
             83,
         )
+        # The adjustment inherits the invoice ID. Its sibling has its own campaign ID.
+        for reference_id, amount in (("invoice", -1), ("ad", -4)):
+            self.assertEqual(
+                self.one(
+                    "select source_amount from private.company_outcomes(null, null, null, null,"
+                    " array[%s], array['AD_INVOICE'])",
+                    (reference_id,),
+                ),
+                amount,
+            )
         self.assertEqual(self.one("select (public.transaction_count())::int"), 6)
         self.assertEqual(
             self.one("select jsonb_array_length(public.transaction_page()->'rows')"), 6

@@ -255,7 +255,7 @@ $$;
 -- calculated.
 create function private.reference_rows(
     p_source_versions uuid[], p_from date, p_until date, p_marketplace text,
-    p_amount_types text[]
+    p_amount_types text[], p_reference_ids text[], p_sources text[]
 ) returns table (
     source text, source_row_id uuid, source_version_id uuid, unit_id uuid,
     preprocess_version text, seller_namespace text, amazon_scope text, marketplace_name text,
@@ -292,6 +292,21 @@ begin
         from private.finances_amounts a
         join private.selected_finance_headers(p_source_versions) h using (version_id)
         where h.is_activity and a.route not in ('SKU', 'SELBOX')
+            -- A document charge can also produce a Finances variance. Keep the entire
+            -- charge group whenever its key or any line of its document could match.
+            and (p_sources is null or 'FINANCES' = any(p_sources) or a.route = any(p_sources))
+            and (p_reference_ids is null or a.reference_id = any(p_reference_ids)
+                or private.document_unit_key(a.route, a.reference_id, a.covered_month)
+                    collate "default" = any(p_reference_ids)
+                or (a.route, a.reference_id) in (
+                    select u.source, u.unit_key
+                    from private.reference_money m
+                    join private.selected_report_units(p_source_versions) u
+                        on u.version_id = m.version_id
+                    where m.source in ('AD_INVOICE', 'REMOVAL_ORDER')
+                        and m.reference_id = any(p_reference_ids)
+                        and (p_sources is null or m.source = any(p_sources))
+                ))
     ), controls as materialized (
         select distinct on (seller_namespace, amazon_scope, route, ref_key, marketplace_key,
             currency) c.*,
@@ -414,7 +429,9 @@ begin
     where (p_from is null or i.posted_date >= p_from)
         and (p_until is null or i.posted_date < p_until)
         and (p_marketplace is null or i.marketplace_name = p_marketplace)
-        and (p_amount_types is null or i.amount_type = any(p_amount_types));
+        and (p_amount_types is null or i.amount_type = any(p_amount_types))
+        and (p_sources is null or i.source = any(p_sources))
+        and (p_reference_ids is null or i.reference_id = any(p_reference_ids));
 end;
 $$;
 
@@ -423,7 +440,8 @@ $$;
 create function private.indirect_financial_amounts(
     p_source_versions uuid[], p_assignment_versions uuid[],
     p_from date default null, p_until date default null, p_marketplace text default null,
-    p_amount_types text[] default null
+    p_amount_types text[] default null, p_reference_ids text[] default null,
+    p_sources text[] default null
 )
 returns setof private.outcome language sql stable as $$
     with inputs as materialized (
@@ -432,7 +450,8 @@ returns setof private.outcome language sql stable as $$
                 r.ledger_first_month, r.ledger_last_month, key.code
         ) end as lookup_id
         from private.reference_rows(
-            p_source_versions, p_from, p_until, p_marketplace, p_amount_types
+            p_source_versions, p_from, p_until, p_marketplace, p_amount_types,
+            p_reference_ids, p_sources
         ) r
         cross join lateral (select
             r.variance is null and r.route in ('FNSKU', 'ASIN', 'CUSTOMER_ORDER') as needed,
@@ -535,20 +554,24 @@ returns setof private.outcome language sql stable as $$
 $$;
 
 -- Every amount of the selected versions, or only those posted within [p_from, p_until), in
--- one marketplace, of the given amount types. The bounds reach the reference calculation,
--- which otherwise resolves every invoice, storage and removal key; a bounded row is
--- identical to the unbounded one.
+-- one marketplace, of the given amount types, reference IDs and sources. The bounds reach
+-- the reference calculation, which otherwise resolves every invoice, storage and removal
+-- key; a bounded row is identical to the unbounded one.
 create function private.calculate_amounts(
     p_source_versions uuid[], p_assignment_versions uuid[],
     p_from date default null, p_until date default null, p_marketplace text default null,
-    p_amount_types text[] default null
+    p_amount_types text[] default null, p_reference_ids text[] default null,
+    p_sources text[] default null
 )
 returns setof private.outcome language sql stable as $$
     select * from (
+        -- A direct amount names no reference and its source is Finances. The test reads
+        -- the arguments alone: tested per row, it misleads the planner about the union.
         select * from private.direct_financial_amounts(p_source_versions, p_assignment_versions)
+        where p_reference_ids is null and (p_sources is null or 'FINANCES' = any(p_sources))
         union all
         select * from private.indirect_financial_amounts(p_source_versions, p_assignment_versions,
-            p_from, p_until, p_marketplace, p_amount_types)
+            p_from, p_until, p_marketplace, p_amount_types, p_reference_ids, p_sources)
     ) f
     where (p_from is null or f.posted_date >= p_from)
         and (p_until is null or f.posted_date < p_until)
@@ -559,10 +582,11 @@ $$;
 -- The live company and SelBox outcomes, the rows of the Transactions tab, bounded like
 -- calculate_amounts.
 create function private.company_outcomes(
-    p_from date, p_until date, p_marketplace text, p_amount_types text[]
+    p_from date, p_until date, p_marketplace text, p_amount_types text[],
+    p_reference_ids text[] default null, p_sources text[] default null
 ) returns setof private.outcome language sql stable as $$
     select * from private.calculate_amounts(
-        null, null, p_from, p_until, p_marketplace, p_amount_types
+        null, null, p_from, p_until, p_marketplace, p_amount_types, p_reference_ids, p_sources
     )
     where outcome in ('COMPANY', 'SELBOX');
 $$;
