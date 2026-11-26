@@ -133,7 +133,7 @@ functions take `p_limit` then `p_offset` and return `{ rows }` with `has_next`
 | User access         | `rpc/account_directory`, `rpc/set_company_membership`                                                                                                                                                                          |
 | Companies           | `companies`, `rpc/create_company`, `rpc/delete_company`                                                                                                                                                                        |
 | Raw data            | `rpc/source_import_times`, `rpc/source_transaction_page`, `rpc/source_transaction_count`, `current_ad_invoices`, `current_ad_invoice_lines`, `current_storage_rows`, `current_aged_storage_rows`, `current_removal_order_rows` |
-| Source record       | `rpc/financial_source_record`                                                                                                                                                                                                  |
+| Source record       | `rpc/financial_source_record`, `current_ad_invoices`, `current_ad_invoice_lines`, `current_storage_rows`, `current_aged_storage_rows`, `current_removal_order_rows`                                                            |
 | Financial review    | `rpc/financial_review_months`, `rpc/financial_outcome_page`, `rpc/financial_source_record`, `rpc/financial_document_charges`, `rpc/payout_readiness`, `rpc/payout_setup_blockers`                                              |
 
 ## Workspace
@@ -221,7 +221,9 @@ access-pending screen until an administrator assigns a company.
   only its Amazon reference ID selected. A matching entry in Assignments adds Amazon's name when
   available and an Assignment action that opens the ID. Fee periods opens Current fees for the SKU
   for applied and missing rates.
-- Administrators can open the source Finances record from a transaction’s header.
+- Administrators open a transaction's source record from its header: the Finances record, or the
+  report row as Raw data shows it; an advertising invoice line opens its invoice with the line
+  marked.
 - Columns: Date (UTC), Company (administrators only; “SelBox” for a SelBox type), SKU, Marketplace,
   Source, Type (readable type with its group beneath, code on hover), Reported amount, Service fee,
   and Company amount (bold, pinned at 1100px and wider). Known quantities appear beneath Reported
@@ -375,9 +377,11 @@ order to Transactions and to Charges (Finances with that reference ID), an adver
 Charges, a storage row to Transactions for its month, source and marketplace. On an invoice line,
 the ID of a campaign that belongs to a company opens its transactions. A Finances charge of an
 invoice, removal order or storage report has the same actions, plus Open invoice or Report rows,
-wherever its record opens: Raw data, a transaction's source record and Financial review. The chip of
-a reference filter names what the ID is (campaign, promotion, inbound shipment, invoice, removal
-order or storage month) from the loaded rows.
+wherever its record opens: Raw data, a transaction's source record and Financial review. A report
+row opens the same way as the source record of a transaction or a review record, stacked over it; an
+invoice line's record opens the invoice with that line marked and in view. The chip of a reference
+filter names what the ID is (campaign, promotion, inbound shipment, invoice, removal order or
+storage month) from the loaded rows.
 
 - Sub-tabs: Finances (default), Advertising invoice, Monthly storage report, Aged storage report,
   Removal order report; the open one is `raw=` and each keeps its own list state.
@@ -421,6 +425,9 @@ order or storage month) from the loaded rows.
 - The drawer shows the month's totals, Differences by reason and SelBox types by group. A reason or
   group narrows the records (50 per page); a chip clears it. Payout readiness, collapsed, lists each
   company's report state, most urgent first; blocked companies list their missing fee rates.
+- Every Differences and SelBox types record opens its source record over the month: the Finances
+  record, or the report row as Raw data shows it (an invoice line's record opens the invoice with
+  the line marked).
 - Differences records show the assignment name above its reference ID when known. Differences help
   explains each reason. Assign opens Assignments with the reference ID, or Current fees with the SKU
   when the record has no reference ID. Returning restores the month.
@@ -430,5 +437,5 @@ order or storage month) from the loaded rows.
   includes their count. The comparison uses the matching difference on the loaded records page. If
   the row leaves that page, the Finances fields stay open without the comparison.
 - The URL holds the year, a marketplace page's `marketplace`, and the open month (`row`), reason and
-  group; on All marketplaces `in` names the open month's marketplace. A Finances record opened from
-  the list closes with its month, reason or group.
+  group; on All marketplaces `in` names the open month's marketplace. An opened source record
+  survives a reload and closes with its month, reason or group.

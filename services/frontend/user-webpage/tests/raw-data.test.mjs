@@ -195,6 +195,71 @@ test("invoice lines are read by version in Amazon's order and must match the inv
   );
 });
 
+test("a source record reads its report row by ID and version, or its invoice by the line's version", async () => {
+  const ROW_ID = "01900000-0000-7000-8000-000000000101";
+  const reportRow = (dataset, values) =>
+    csvRecord({
+      ...Object.fromEntries(DATASET_CONFIG[dataset].selectColumns.map((column) => [column, null])),
+      version_id: VERSION_ID,
+      ...values,
+    });
+  const removal = reportRow("removal_orders", {
+    id: ROW_ID,
+    amazon_scope: "AUSTRALIA",
+    order_type: "Disposal",
+    disposed_quantity: "2",
+    fee_amount: "1",
+    base_amount: "1",
+    tax_amount: "0.19",
+  });
+  const invoice = reportRow("ad_invoices", {
+    id: "01900000-0000-7000-8000-000000000201",
+    amazon_scope: "JAPAN",
+    invoice_status: "PAID_IN_FULL",
+  });
+  const calls = [];
+  let body = removal;
+  const client = createApiClient(SETTINGS, async (url) => {
+    calls.push(new URL(url));
+    return new Response(body);
+  });
+  const read = (source, rowId = ROW_ID) =>
+    client.fetchReportSourceRecord("token", { source, rowId, versionId: VERSION_ID });
+  assert.equal((await read("REMOVAL_ORDER")).id, ROW_ID);
+  assert.equal(calls[0].pathname, "/rest/v1/current_removal_order_rows");
+  assert.equal(calls[0].searchParams.get("id"), `eq.${ROW_ID}`);
+  assert.equal(calls[0].searchParams.get("version_id"), `eq.${VERSION_ID}`);
+  assert.equal(calls[0].searchParams.get("limit"), "2");
+  assert.equal(
+    calls[0].searchParams.get("select"),
+    DATASET_CONFIG.removal_orders.selectColumns.join(","),
+  );
+  // An invoice line's record opens the invoice: its lines share the invoice's version.
+  body = invoice;
+  assert.equal((await read("AD_INVOICE")).invoice_status, "PAID_IN_FULL");
+  assert.equal(calls[1].pathname, "/rest/v1/current_ad_invoices");
+  assert.equal(calls[1].searchParams.has("id"), false);
+  assert.equal(calls[1].searchParams.get("version_id"), `eq.${VERSION_ID}`);
+  // The views hold current versions only: a replaced version is no longer available.
+  body = "id\n";
+  for (const [source, endpoint] of [
+    ["STORAGE", "/rest/v1/current_storage_rows"],
+    ["AGED_STORAGE", "/rest/v1/current_aged_storage_rows"],
+  ]) {
+    assert.equal(await read(source), null);
+    assert.equal(calls.at(-1).pathname, endpoint);
+  }
+  body = removal;
+  await assert.rejects(read("REMOVAL_ORDER", VERSION_ID), /different row or version/);
+  body = `${removal}\n${removal.split("\n")[1]}`;
+  await assert.rejects(read("REMOVAL_ORDER"), /more than one row/);
+  const requests = calls.length;
+  for (const source of ["FINANCES", "SETTLEMENT"])
+    await assert.rejects(read(source), /Choose a valid report record/);
+  await assert.rejects(read("STORAGE", "not-id"), /Choose a valid report record/);
+  assert.equal(calls.length, requests);
+});
+
 test("report drawers list Amazon's printed fields, then SelBox's calculations, with exact amounts", () => {
   const storage = {
     id: "row-1",

@@ -1,97 +1,78 @@
-import { documentLinks } from "./document-links.ts";
-import { DocumentActions } from "./DocumentActions.tsx";
-import { ColumnValue } from "./column-kinds.tsx";
-import { companyNames } from "./view-model.ts";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "@mantine/core";
+import { useState } from "react";
 import { apiClient } from "./api/client.ts";
-import type { FinancialSourceSelection, ReviewAmounts } from "./api/financial-source.ts";
+import {
+  REPORT_DATASETS,
+  type FinancialSourceSelection,
+  type RecordSource,
+  type ReviewAmounts,
+} from "./api/financial-source.ts";
 import type { Identity } from "./auth-session.ts";
-import { DetailData } from "./DetailData.tsx";
-import { DetailTable } from "./DetailTable.tsx";
-import { RowDetail } from "./RowDetail.tsx";
-import { differenceExact } from "./decimal.ts";
 import { humanizeCode } from "./categories.ts";
-import "./FinancialSourceRecord.css";
+import { DetailData } from "./DetailData.tsx";
+import { DocumentActions } from "./DocumentActions.tsx";
+import { DocumentComparison } from "./DocumentComparison.tsx";
+import { documentLinks } from "./document-links.ts";
+import { RawRecordDrawer } from "./RawRecordDrawer.tsx";
+import { RowDetail } from "./RowDetail.tsx";
+import { companyNames } from "./view-model.ts";
 
-const CHARGED = "Amazon charged";
+const STACK_ID = "financial-review-source-record";
 
-/** Why a document's totals differ: Amazon's charges, the report's rounded subtotal, the rest. */
-function DocumentComparison({
-  identity,
-  selection,
-  difference,
-  report,
-}: {
-  identity: Identity;
-  selection: FinancialSourceSelection;
-  difference: ReviewAmounts;
-  /** The report the charge names; unknown until the record has loaded. */
-  report: string | undefined;
-}) {
-  const query = useQuery({
-    queryKey: ["financial-review", identity.session.user.id, "document-charges", selection],
-    queryFn: ({ signal }) =>
-      apiClient().fetchFinancialDocumentCharges(identity.session.access_token, selection, signal),
+const sourceDataset = (source: RecordSource) =>
+  source === "FINANCES" ? "finances" : REPORT_DATASETS[source];
+
+/** The source row with its loading, failure and "no longer available" feedback. */
+function useSourceRecord(identity: Identity, selection: FinancialSourceSelection | null) {
+  // Subscribe before the drawer's transition mounts its feedback content.
+  const { data, isPending, isFetching, isError, isSuccess, error, refetch } = useQuery({
+    queryKey: [
+      "financial-source-record",
+      identity.session.user.id,
+      selection && sourceDataset(selection.source),
+      selection,
+    ],
+    queryFn: ({ signal }) => {
+      if (!selection) throw new Error("Choose a source record");
+      const { access_token } = identity.session;
+      return selection.source === "FINANCES"
+        ? apiClient().fetchFinancialSourceRecord(access_token, selection, signal)
+        : apiClient().fetchReportSourceRecord(access_token, selection, signal);
+    },
+    enabled: selection !== null && identity.account.access_role === "administrator",
+    staleTime: Infinity,
   });
-  const charges = query.data;
-  return (
-    <div className="document-comparison">
-      <DetailData
-        query={query}
-        label="document charges"
-        rowCount={charges ? 1 : 0}
-        emptyMessage="This charge is no longer current"
-      >
-        {charges && report && (
-          <DetailTable
-            label="Document comparison"
-            columns={[
-              { key: "label", kind: "name", label: "Amount" },
-              { key: "base_amount", label: `Base (${charges.currency})`, kind: "money" },
-              { key: "tax_amount", label: `Tax (${charges.currency})`, kind: "money" },
-            ]}
-            rows={[
-              {
-                label: CHARGED,
-                base_amount: charges.base_amount,
-                tax_amount: charges.tax_amount,
-              },
-              {
-                label: report,
-                base_amount: differenceExact(charges.base_amount, difference.base_amount),
-                tax_amount: differenceExact(charges.tax_amount, difference.tax_amount),
-              },
-              { label: "Totals differ", ...difference },
-            ]}
-            rowKey={(row) => row.label}
-            renderCell={(row, column) => {
-              if (column.key === "base_amount" || column.key === "tax_amount")
-                return (
-                  <ColumnValue
-                    kind="money"
-                    value={row[column.key]}
-                    currency={charges.currency}
-                    exact
-                    showCurrency={false}
-                  />
-                );
-              if (row.label === CHARGED && charges.chargeCount !== "1")
-                return (
-                  <div className="stacked-cell-value">
-                    <span>{row.label}</span>
-                    <span className="stacked-cell-secondary">{charges.chargeCount} charges</span>
-                  </div>
-                );
-              return undefined;
-            }}
-          />
-        )}
+  const feedback = { isPending, isFetching, isError, isSuccess, error, refetch };
+  const row = selection ? (data ?? null) : null;
+  return {
+    row,
+    status: row ? (
+      <DetailData query={feedback} label="source record" rowCount={1} emptyMessage="">
+        {isError ? (
+          <Text size="sm" c="dimmed" mb="sm">
+            Showing the last loaded record.
+          </Text>
+        ) : null}
       </DetailData>
-    </div>
-  );
+    ) : null,
+    fallback:
+      selection && !data ? (
+        <DetailData
+          query={feedback}
+          label="source record"
+          rowCount={0}
+          emptyMessage="This record version is no longer available"
+        />
+      ) : null,
+  };
 }
 
+/**
+ * The record a review record or transaction comes from, stacked over the drawer that opened it: a
+ * Finances record, or the report row (for an advertising invoice line, its invoice) as Raw data
+ * shows it.
+ */
 export function FinancialSourceRecord({
   onShowTransactions,
   identity,
@@ -107,43 +88,46 @@ export function FinancialSourceRecord({
   onClose: () => void;
   onExitTransitionEnd?: () => void;
 }) {
-  // Subscribe before the drawer's transition mounts its feedback content.
-  const { data, isPending, isFetching, isError, isSuccess, error, refetch } = useQuery({
-    queryKey: ["financial-source-record", identity.session.user.id, selection],
-    queryFn: ({ signal }) => {
-      if (!selection) throw new Error("Choose a source record");
-      return apiClient().fetchFinancialSourceRecord(
-        identity.session.access_token,
-        selection,
-        signal,
-      );
-    },
-    enabled: selection !== null && identity.account.access_role === "administrator",
-    staleTime: Infinity,
-  });
+  // A closing record keeps its drawer until the exit transition ends.
+  const [source, setSource] = useState(selection?.source ?? "FINANCES");
+  if (selection && selection.source !== source) setSource(selection.source);
+  const { row, status, fallback } = useSourceRecord(identity, selection);
   if (identity.account.access_role !== "administrator") return null;
-  const feedback = { isPending, isFetching, isError, isSuccess, error, refetch };
+  if (source !== "FINANCES")
+    return (
+      <RawRecordDrawer
+        identity={identity}
+        dataset={REPORT_DATASETS[source]}
+        row={row}
+        markedLineId={source === "AD_INVOICE" ? selection?.rowId : undefined}
+        onClose={onClose}
+        onShowTransactions={onShowTransactions}
+        stackId={STACK_ID}
+        onExitTransitionEnd={onExitTransitionEnd}
+        requestFeedback={status}
+        fallbackContent={fallback}
+      />
+    );
   return (
     <RowDetail
       headerActions={
-        data &&
-        selection && (
+        row && (
           <DocumentActions
             onNavigate={onClose}
             identity={identity}
-            links={documentLinks("finances", data)}
+            links={documentLinks("finances", row)}
           />
         )
       }
       onShowTransactions={onShowTransactions}
       companies={companyNames(identity.companies)}
       dataset="finances"
-      row={selection ? (data ?? null) : null}
+      row={row}
       isAdministrator
       accessToken={identity.session.access_token}
       onClose={onClose}
       onExitTransitionEnd={onExitTransitionEnd}
-      stackId="financial-review-source-record"
+      stackId={STACK_ID}
       requestFeedback={
         <>
           {selection && difference && (
@@ -151,30 +135,13 @@ export function FinancialSourceRecord({
               identity={identity}
               selection={selection}
               difference={difference}
-              report={data?.route ? humanizeCode(data.route) : undefined}
+              report={row?.route ? humanizeCode(row.route) : undefined}
             />
           )}
-          {selection && data ? (
-            <DetailData query={feedback} label="source record" rowCount={1} emptyMessage="">
-              {isError ? (
-                <Text size="sm" c="dimmed" mb="sm">
-                  Showing the last loaded record.
-                </Text>
-              ) : null}
-            </DetailData>
-          ) : null}
+          {status}
         </>
       }
-      fallbackContent={
-        selection && !data ? (
-          <DetailData
-            query={feedback}
-            label="source record"
-            rowCount={0}
-            emptyMessage="This record version is no longer available"
-          />
-        ) : null
-      }
+      fallbackContent={fallback}
     />
   );
 }

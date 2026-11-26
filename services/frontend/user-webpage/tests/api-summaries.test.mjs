@@ -26,6 +26,7 @@ test("one shared UTC anchor uses the latest accessible transaction without any U
     return responseJson({
       rows: [
         datasetRecord("live", {
+          source: "FINANCES",
           posted_date: "2026-11-06",
           posted_at: "2026-11-07T07:59:59.999999Z",
         }),
@@ -55,6 +56,7 @@ test("UTC anchor converts timestamp offsets instead of trusting the source calen
     responseJson({
       rows: [
         datasetRecord("live", {
+          source: "FINANCES",
           posted_date: "2026-11-07",
           posted_at: "2026-11-07T00:15:00+09:00",
         }),

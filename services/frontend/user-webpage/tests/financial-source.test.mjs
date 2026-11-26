@@ -7,7 +7,12 @@ import {
   transactionDestinations,
   transactionReference,
 } from "../src/record-navigation.ts";
-import { decodeFinancialSourceSelection, sourceSelection } from "../src/api/financial-source.ts";
+import {
+  RECORD_SOURCES,
+  REPORT_DATASETS,
+  decodeFinancialSourceSelection,
+  sourceSelection,
+} from "../src/api/financial-source.ts";
 import {
   SETTINGS,
   COMPANY_ID,
@@ -51,7 +56,45 @@ test("source detail fails closed on substituted version or numeric JSON amounts"
   }
   const client = createApiClient(SETTINGS, async () => responseJson(null));
   assert.equal(await client.fetchFinancialSourceRecord("access", selection), null);
-  assert.equal(decodeFinancialSourceSelection({ ...selection, rowId: "not-id" }), null);
+  await assert.rejects(
+    client.fetchFinancialSourceRecord("access", { ...selection, source: "STORAGE" }),
+    /Choose a valid Finances record/,
+  );
+});
+
+test("every record source opens its source record, and saved selections keep the five sources", () => {
+  for (const source of RECORD_SOURCES) {
+    const row = { source, source_row_id: COMPANY_ID, source_version_id: OTHER_COMPANY_ID };
+    const expected = { ...selection, source };
+    assert.deepEqual(sourceSelection(row), expected);
+    assert.deepEqual(decodeFinancialSourceSelection(expected), expected);
+    assert.throws(
+      () => sourceSelection({ ...row, source_version_id: null }),
+      /does not name its source/,
+    );
+    assert.throws(() => sourceSelection({ ...row, source_row_id: "" }), /does not name/);
+  }
+  assert.deepEqual(RECORD_SOURCES, [
+    "FINANCES",
+    "AD_INVOICE",
+    "STORAGE",
+    "AGED_STORAGE",
+    "REMOVAL_ORDER",
+  ]);
+  assert.deepEqual(Object.keys(REPORT_DATASETS), RECORD_SOURCES.slice(1));
+  assert.throws(
+    () => sourceSelection({ ...selection, source: "SELBOX" }),
+    /Unknown record source: SELBOX/,
+  );
+  for (const invalid of [
+    null,
+    "FINANCES",
+    { ...selection, source: "SELBOX" },
+    { ...selection, source: undefined },
+    { ...selection, rowId: "not-id" },
+    { ...selection, versionId: 1 },
+  ])
+    assert.equal(decodeFinancialSourceSelection(invalid), null);
 });
 
 test("record links use the assignment ID before the SKU and require the matching reason or route", () => {
@@ -80,13 +123,6 @@ test("record links use the assignment ID before the SKU and require the matching
     assert.deepEqual(documentLinks("finances", { ...row, route, reference_id: null }), []);
   }
   assert.deepEqual(documentLinks("finances", { ...row, route: "SKU" }), []);
-  const transaction = {
-    source: "FINANCES",
-    source_row_id: COMPANY_ID,
-    source_version_id: OTHER_COMPANY_ID,
-  };
-  assert.deepEqual(sourceSelection(transaction), selection);
-  assert.equal(sourceSelection({ ...transaction, source: "AD_INVOICE" }), null);
 });
 
 test("transaction reference uses the outcome source, route and scoped Amazon ID", () => {

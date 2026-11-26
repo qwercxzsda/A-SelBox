@@ -1,5 +1,6 @@
 import { sourceDetail, sourceRoutes, versionId } from "./financial-source-fixtures.mjs";
 import { liveRow, skuAssignments } from "./api-fixtures.mjs";
+import { adInvoiceLines, adInvoiceRow } from "./raw-data-fixtures.mjs";
 import { expect, test } from "@playwright/test";
 import {
   captureResponsiveReview,
@@ -252,5 +253,37 @@ test("an administrator opens the transaction’s exact Finances version", async 
     p_version_id: versionId,
   });
   await sourceDetail(page).getByRole("button", { name: "Close finances record details" }).click();
+  await expect(action).toBeFocused();
+});
+
+test("an administrator opens a transaction's advertising invoice with its line marked", async ({
+  page,
+}) => {
+  const fixture = await mockSupabase(page);
+  fixture.roles["member-a"] = "administrator";
+  const invoice = adInvoiceRow(1);
+  const [line] = adInvoiceLines(invoice);
+  fixture.rawRows = { ad_invoices: [invoice] };
+  fixture.adInvoiceLines = adInvoiceLines(invoice);
+  fixture.liveRows = [
+    {
+      ...liveRow("ALPHA", 1),
+      source: "AD_INVOICE",
+      source_row_id: line.id,
+      source_version_id: invoice.version_id,
+    },
+  ];
+  await signIn(page);
+  await rowWithSku(page, "ALPHA-001").click();
+  const action = page.getByRole("button", { name: "Source record", exact: true });
+  await action.click();
+  const detail = page.getByRole("dialog", { name: "Advertising invoice details", exact: true });
+  await expect(detail).toContainText(invoice.invoice_id);
+  const marked = detail
+    .getByRole("table", { name: "Invoice lines", exact: true })
+    .locator('tbody tr[aria-selected="true"]');
+  await expect(marked.locator('[data-column="line_number"]')).toHaveText("1");
+  await detail.getByRole("button", { name: "Close advertising invoice details" }).click();
+  await expect(detail).toBeHidden();
   await expect(action).toBeFocused();
 });

@@ -31,7 +31,6 @@ export function DetailTable<Row extends CanonicalRow>({
   opensDialog = true,
   renderCell,
   onSelectRow,
-  canSelectRow = () => true,
 }: {
   label: string;
   columns: DetailColumn[];
@@ -42,8 +41,6 @@ export function DetailTable<Row extends CanonicalRow>({
   selectedRowKey?: string | null;
   renderCell?: (row: Row, column: DetailColumn) => ReactNode;
   onSelectRow?: (row: Row) => void;
-  /** Rows without details to open stay plain. */
-  canSelectRow?: (row: Row) => boolean;
 }) {
   const [containerRef, container] = useResizeObserver<HTMLDivElement>();
   const [tableRef, table] = useResizeObserver<HTMLTableElement>();
@@ -87,7 +84,7 @@ export function DetailTable<Row extends CanonicalRow>({
             return (
               <Table.Tr
                 key={key}
-                {...(onSelectRow && canSelectRow(row)
+                {...(onSelectRow
                   ? inspectableRowProps(
                       selected,
                       () => {

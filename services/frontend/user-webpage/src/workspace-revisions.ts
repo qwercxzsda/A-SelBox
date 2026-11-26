@@ -46,7 +46,6 @@ const FAMILY_AREAS = new Map<unknown, readonly WorkspaceArea[]>([
   ["company-type-totals", FINANCIAL_AREAS],
   ["company-summary-records", FINANCIAL_AREAS],
   ["source-import-times", ["finances", "references", "inventory"]],
-  ["financial-source-record", ["finances"]],
   ["payout-history", ["payouts"]],
   ["payout-readiness", ["payouts", "fees"]],
   ["payout-blockers", [...FINANCIAL_AREAS, "payouts"]],
@@ -58,6 +57,8 @@ const isDatasetFamily = (family: unknown) => family === "dataset" || family === 
 export function queryWorkspaceAreas(key: QueryKey): readonly WorkspaceArea[] {
   const [family] = key;
   if (isDatasetFamily(family)) return datasetDependencies(key[4], key[2] === "administrator");
+  // Only administrators open a source record; the key names the Raw data list it comes from.
+  if (family === "financial-source-record") return datasetDependencies(key[2], true);
   return FAMILY_AREAS.get(family) ?? [];
 }
 

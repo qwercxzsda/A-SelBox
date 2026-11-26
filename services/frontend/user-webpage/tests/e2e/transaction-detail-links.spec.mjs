@@ -68,9 +68,8 @@ for (const [role, kind, label] of [
     );
     const actions = drawer.locator(".detail-drawer-actions button");
     await expect(actions).toHaveText(
-      role === "administrator" && kind === "PROMOTION"
-        ? ["Assignment", "Source record"]
-        : ["Assignment"],
+      // Every source, an advertising invoice line too, opens its record.
+      role === "administrator" ? ["Assignment", "Source record"] : ["Assignment"],
     );
     const tops = await actions.evaluateAll((buttons) =>
       buttons.map((button) => button.getBoundingClientRect().top),

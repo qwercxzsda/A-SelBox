@@ -2,7 +2,13 @@ import { expectDrawerTableFit } from "./drawer-table-layout.mjs";
 import { referenceAssignment } from "./assignment-fixtures.mjs";
 import { expect, test } from "./accessibility-fixture.mjs";
 import { deferred } from "./fixtures.mjs";
-import { removalOrderRow, adInvoiceRow, storageRow, agedStorageRow } from "./raw-data-fixtures.mjs";
+import {
+  adInvoiceLines,
+  adInvoiceRow,
+  agedStorageRow,
+  removalOrderRow,
+  storageRow,
+} from "./raw-data-fixtures.mjs";
 import { sourceDetail, sourceRoutes } from "./financial-source-fixtures.mjs";
 import {
   monthsTable,
@@ -260,7 +266,8 @@ test("the month drawer shows totals, differences, SelBox types and payout readin
     "aria-haspopup",
     "dialog",
   );
-  await expect(records.getByRole("row", { name: /SKU-02/ })).not.toHaveAttribute(
+  // A storage report record opens its report row like a Finances record opens its charge.
+  await expect(records.getByRole("row", { name: /SKU-02/ })).toHaveAttribute(
     "aria-haspopup",
     "dialog",
   );
@@ -859,3 +866,97 @@ for (const [route, raw, reportRow] of [
     ]);
   });
 }
+
+/** Each Amazon report source, the Raw data list and panel of its rows, and how a test opens it. */
+const REPORT_SOURCES = [
+  ["STORAGE", "storage", "Monthly storage fee details", storageRow, "Enter"],
+  ["AGED_STORAGE", "aged_storage", "Aged storage fee details", agedStorageRow, " "],
+  ["REMOVAL_ORDER", "removal_orders", "Removal order details", removalOrderRow, "click"],
+  ["AD_INVOICE", "ad_invoices", "Advertising invoice details", adInvoiceRow, "click"],
+];
+
+for (const [source, dataset, title, reportRow, activation] of REPORT_SOURCES) {
+  test(`a ${source} record opens its report row over the month and closes back to it`, async ({
+    page,
+  }) => {
+    const row = reportRow(1);
+    // An invoice record comes from one line; the panel shows the invoice with that line marked.
+    const lines = source === "AD_INVOICE" ? adInvoiceLines(row) : [];
+    const fixture = await openFinancialReview(page, {
+      configure(state) {
+        state.reviewOutcomes[0] = reviewOutcome(1, {
+          source,
+          source_row_id: lines.at(-1)?.id ?? row.id,
+          source_version_id: row.version_id,
+        });
+        state.rawRows = { [dataset]: [row] };
+        state.adInvoiceLines = lines;
+      },
+    });
+    if (activation === "click") await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(reviewLink("row=2025-01"));
+    const record = differenceRecords(reviewDrawer(page, "January 2025")).getByRole("row", {
+      name: /SKU-01/,
+    });
+    await expect(record).toHaveAttribute("aria-haspopup", "dialog");
+    if (activation === "click") await record.click();
+    else await record.press(activation);
+    const detail = page.getByRole("dialog", { name: title, exact: true });
+    await expect(detail).toContainText(row.fnsku ?? row.invoice_id);
+    await expect(detail.getByText("Calculated by SelBox", { exact: true })).toBeVisible();
+    const read = fixture.requests.findLast((request) => request.dataset === dataset);
+    expect(read.params.get("version_id")).toBe(`eq.${row.version_id}`);
+    expect(read.params.get("id")).toBe(source === "AD_INVOICE" ? null : `eq.${row.id}`);
+    // The month keeps its row selected under the stacked panel.
+    await expect(
+      page.locator('table[aria-label="Difference records"] tbody tr[aria-selected="true"]'),
+    ).toContainText("SKU-01");
+    if (source === "AD_INVOICE") {
+      const marked = detail
+        .getByRole("table", { name: "Invoice lines", exact: true })
+        .locator('tbody tr[aria-selected="true"]');
+      await expect(marked).toHaveCount(1);
+      await expect(marked.locator('[data-column="line_number"]')).toHaveText("2");
+      await expect(marked).toBeInViewport();
+    }
+    await page.keyboard.press("Escape");
+    await expect(detail).toBeHidden();
+    await expect(record).toBeFocused();
+    // The opened record survives a reload.
+    await record.press("Enter");
+    await expect(detail).toBeVisible();
+    await page.reload();
+    await expect(detail).toContainText(row.fnsku ?? row.invoice_id);
+  });
+}
+
+test("a report record that fails to load offers Retry, and a replaced version says so", async ({
+  page,
+}) => {
+  const row = removalOrderRow(1);
+  const fixture = await openFinancialReview(page, {
+    configure(state) {
+      state.reviewOutcomes[0] = reviewOutcome(1, {
+        source: "REMOVAL_ORDER",
+        source_row_id: row.id,
+        source_version_id: row.version_id,
+      });
+      state.rawRows = { removal_orders: [row] };
+    },
+  });
+  fixture.datasetStatusForRequest = ({ dataset }) => (dataset === "removal_orders" ? 503 : 200);
+  await page.goto(reviewLink("row=2025-01"));
+  await differenceRecords(reviewDrawer(page, "January 2025"))
+    .getByRole("row", { name: /SKU-01/ })
+    .click();
+  const detail = page.getByRole("dialog", { name: "Removal order details", exact: true });
+  await expect(detail.getByRole("alert")).toContainText("Could not load source record");
+  fixture.datasetStatusForRequest = null;
+  await detail.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(detail).toContainText(row.removal_order_id);
+  await expect(detail.getByRole("alert")).toHaveCount(0);
+  // The views hold current versions only: a replaced row is no longer available.
+  fixture.rawRows = { removal_orders: [] };
+  await page.reload();
+  await expect(detail.getByText("This record version is no longer available")).toBeVisible();
+});

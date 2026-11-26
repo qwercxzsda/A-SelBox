@@ -100,14 +100,8 @@ export function FinancialReviewOutcomeTable({
       rows={rows}
       rowKey={recordKey}
       selectedRowKey={openedKey}
-      canSelectRow={(row) => sourceSelection(row) !== null}
       onSelectRow={(row) => {
-        const source = sourceSelection(row);
-        if (source)
-          onOpenRecord({
-            key: recordKey(row),
-            source,
-          });
+        onOpenRecord({ key: recordKey(row), source: sourceSelection(row) });
       }}
       renderCell={(row, column) => {
         if (column.key === "reference_id") {

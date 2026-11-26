@@ -60,6 +60,7 @@ export function DatasetRecordDrawer({
     );
   const administrator = identity.account.access_role === "administrator";
   const stack = administrator && dataset === "live";
+  // Every transaction names the record it comes from.
   const source = stack && row ? sourceSelection(row) : null;
   const detail = (
     <RowDetail

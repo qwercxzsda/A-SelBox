@@ -254,6 +254,7 @@ async function verifyReadWorkspace(actor, isAdmin) {
   }
   await verifyAdminReads(token, pages.finances, owned.sku, version.companyId);
   await verifyInvoiceLines(pages.ad_invoices[0]);
+  await verifyReportSourceRecords(pages);
   await verifyImportTimes();
   verifyStorageFigures(pages.storage[0]);
 }
@@ -292,6 +293,34 @@ async function verifyInvoiceLines(invoice) {
   assert.ok(lines.length && lines.every((line) => line.currency === invoice.currency));
   for (const member of members)
     assert.deepEqual(await api.fetchAdInvoiceLines(member.token, { ...request, lineCount: 0 }), []);
+}
+
+/**
+ * A report record opens the Raw data row it comes from; an invoice line opens its invoice.
+ * Members read the same views and get no row.
+ */
+async function verifyReportSourceRecords(pages) {
+  const invoice = pages.ad_invoices[0];
+  const [line] = await api.fetchAdInvoiceLines(admin.token, {
+    versionId: invoice.version_id,
+    lineCount: Number(invoice.line_count),
+  });
+  const selections = [
+    [{ source: "AD_INVOICE", rowId: line.id, versionId: invoice.version_id }, invoice.id],
+    ...[
+      ["STORAGE", "storage"],
+      ["AGED_STORAGE", "aged_storage"],
+      ["REMOVAL_ORDER", "removal_orders"],
+    ].map(([source, dataset]) => {
+      const [row] = pages[dataset];
+      return [{ source, rowId: row.id, versionId: row.version_id }, row.id];
+    }),
+  ];
+  for (const [selection, id] of selections) {
+    assert.equal((await api.fetchReportSourceRecord(admin.token, selection))?.id, id);
+    for (const member of members)
+      assert.equal(await api.fetchReportSourceRecord(member.token, selection), null);
+  }
 }
 
 async function verifyEdits() {

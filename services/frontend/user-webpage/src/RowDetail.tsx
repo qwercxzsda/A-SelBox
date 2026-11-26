@@ -2,13 +2,14 @@ import "./RowDetail.css";
 import type { TransactionReferenceDetail } from "./use-transaction-assignment.ts";
 import { Button } from "@mantine/core";
 import { RecordNavigation, transactionDestinations } from "./record-navigation.ts";
-import { use, useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
+import { use, type ReactElement, type ReactNode } from "react";
 import type { CanonicalRow, RawReportKey, TableDatasetKey } from "./api/types.ts";
 import { sourceCodeLabel } from "./categories.ts";
 import { formatRecordDay, formatRecordMonth } from "./date-display.ts";
 import { DetailDrawer } from "./DetailDrawer.tsx";
 import { RowDetailContent } from "./RowDetailContent.tsx";
 import { payoutMarketplaceLabel } from "./payout-report-scope.ts";
+import { useRecordFocusRecovery } from "./use-record-focus-recovery.ts";
 
 /** Amazon report rows open RawRecordDrawer and user access rows CompanyMembership instead. */
 type RecordDataset = Exclude<TableDatasetKey, RawReportKey | "accounts">;
@@ -76,25 +77,7 @@ export function RowDetail({
     dataset === "live" && row
       ? transactionDestinations(row, reference?.matched ? reference.nativeId : undefined)
       : [];
-  const titleRef = useRef<HTMLSpanElement>(null);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const lastFocused = useRef<HTMLElement | null>(null);
-  const hasFallback = fallbackContent !== null;
-  useLayoutEffect(() => {
-    if (!row && !hasFallback) {
-      lastFocused.current = null;
-      return;
-    }
-    const active = document.activeElement;
-    // Refresh can replace feedback with a record, or a removed record with feedback.
-    // Recover only focus lost with that content, without interrupting another control.
-    if (
-      lastFocused.current &&
-      !lastFocused.current.isConnected &&
-      (active === document.body || active === document.documentElement)
-    )
-      (row ? titleRef.current : closeButtonRef.current)?.focus({ preventScroll: true });
-  }, [row, hasFallback]);
+  const focus = useRecordFocusRecovery(row !== null, fallbackContent !== null);
   return (
     <DetailDrawer
       stackId={stackId}
@@ -128,16 +111,10 @@ export function RowDetail({
       width={dataset === "payouts" ? "full" : "record"}
       title={TITLES[dataset]}
       context={row ? rowContext(dataset, row, companies) : ""}
-      titleRef={titleRef}
-      closeButtonRef={closeButtonRef}
+      titleRef={focus.titleRef}
+      closeButtonRef={focus.closeButtonRef}
     >
-      <div
-        role="group"
-        aria-label="Record details"
-        onFocusCapture={(event) => {
-          lastFocused.current = event.target;
-        }}
-      >
+      <div role="group" aria-label="Record details" onFocusCapture={focus.onFocusCapture}>
         {requestFeedback}
         {row ? (
           <RowDetailContent

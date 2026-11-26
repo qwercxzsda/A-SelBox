@@ -3,6 +3,7 @@ import { requireCalendarDate } from "./filters.ts";
 import { marketplaceCurrency } from "./marketplace-currencies.ts";
 import { isMarketplace, requireMarketplace, isUuid, knownCode } from "./validation.ts";
 import { DETAIL_PAGE_SIZE, validatePagination } from "./pagination.ts";
+import { RECORD_SOURCES } from "./financial-source.ts";
 import type { ApiTransport } from "./transport.ts";
 import type { CanonicalRow } from "./types.ts";
 
@@ -23,17 +24,6 @@ export const SELBOX_GROUPS = ["ACCOUNT_FEE", "BALANCE_MOVEMENT", "TAX_RECLASSIFI
 export type SelboxGroup = (typeof SELBOX_GROUPS)[number];
 const REVIEW_MEASURES = ["FINANCES", "COMPANY", "SELBOX", "DIFFERENCE"] as const;
 export type ReviewMeasure = (typeof REVIEW_MEASURES)[number];
-/**
- * Where an outcome record comes from. A balancing entry (rounding, totals differ, charged in
- * another month) has the source FINANCES: it is computed from the Finances charge its IDs name.
- */
-const OUTCOME_SOURCES = [
-  "FINANCES",
-  "AD_INVOICE",
-  "STORAGE",
-  "AGED_STORAGE",
-  "REMOVAL_ORDER",
-] as const;
 
 export function asReviewReason(value: unknown): ReviewReason | null {
   return REVIEW_REASONS.find((reason) => reason === value) ?? null;
@@ -166,7 +156,7 @@ function requireOutcomeRow(row: CanonicalRow, filters: OutcomeFilters) {
     throw new Error("Financial review returned a record outside the selected month");
   if (!isUuid(row.source_row_id) || !isUuid(row.source_version_id))
     throw new Error("Financial review returned a record without its source");
-  knownCode(OUTCOME_SOURCES, row.source, "record source");
+  knownCode(RECORD_SOURCES, row.source, "record source");
   if (outcome === "DIFFERENCE") {
     const code = knownCode(REVIEW_REASONS, row.reason, "difference reason");
     if (reason && code !== reason) throw new Error("Financial review returned another reason");

@@ -1,7 +1,14 @@
 import { adProgramLabel, invoiceLineKindLabel, regionLabel } from "../amazon-codes.ts";
+import { DATASET_CONFIG } from "./config.ts";
+import {
+  decodeFinancialSourceSelection,
+  REPORT_DATASETS,
+  type FinancialSourceSelection,
+} from "./financial-source.ts";
 import { readAllCsvRows } from "./pagination.ts";
 import { AD_INVOICE_LINE_COLUMNS } from "./raw-columns.ts";
 import type { ApiTransport } from "./transport.ts";
+import { mapDatasetRows } from "./row-mappers.ts";
 import type { CanonicalRow } from "./types.ts";
 import { parseRecordTimestamp } from "../date-display.ts";
 import { isJsonObject, isUuid } from "./validation.ts";
@@ -70,6 +77,43 @@ export function createRawDataApi(transport: ApiTransport) {
           asked_until: row.asked_until,
         };
       });
+    },
+    /**
+     * The Amazon report row a record comes from, as Raw data lists it: a storage, aged storage or
+     * removal order row by ID and version, or the invoice whose version the invoice line shares.
+     * The views hold current versions only, so a replaced version is null.
+     */
+    async fetchReportSourceRecord(
+      accessToken: string,
+      selection: FinancialSourceSelection,
+      signal?: AbortSignal,
+    ): Promise<CanonicalRow | null> {
+      const source = decodeFinancialSourceSelection(selection)?.source;
+      if (!source || source === "FINANCES") throw new Error("Choose a valid report record");
+      const dataset = REPORT_DATASETS[source];
+      const config = DATASET_CONFIG[dataset];
+      const byRow = dataset !== "ad_invoices";
+      const params = new URLSearchParams({
+        select: config.selectColumns.join(","),
+        version_id: `eq.${selection.versionId}`,
+        ...(byRow ? { id: `eq.${selection.rowId}` } : {}),
+        limit: "2",
+      });
+      const { rows } = await transport.readCsvPage(
+        accessToken,
+        config.endpoint,
+        params,
+        "Source record",
+        signal,
+        false,
+      );
+      const found = mapDatasetRows(dataset, rows);
+      if (found.length > 1) throw new Error("Source record returned more than one row");
+      if (found.length === 0) return null;
+      const [row] = found;
+      if (row.version_id !== selection.versionId || (byRow && row.id !== selection.rowId))
+        throw new Error("Source record returned a different row or version");
+      return row;
     },
     async fetchAdInvoiceLines(
       accessToken: string,

@@ -1,7 +1,7 @@
 import { ColumnValue } from "./column-kinds.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "@mantine/core";
-import { use } from "react";
+import { use, useEffect, useRef } from "react";
 import { assignmentKey } from "./api/assignment-types.ts";
 import type { CanonicalRow } from "./api/types.ts";
 import { apiClient } from "./api/client.ts";
@@ -57,13 +57,18 @@ function lineColumns(currency: string): DetailColumn[] {
   ];
 }
 
-/** One invoice's lines in Amazon's order, with exact totals of cost and tax. */
+/**
+ * One invoice's lines in Amazon's order, with exact totals of cost and tax. A marked line (the
+ * one a record comes from) has the selected-row look and is scrolled into view once loaded.
+ */
 export function AdInvoiceLines({
   identity,
   invoice,
+  markedLineId,
 }: {
   identity: Identity;
   invoice: CanonicalRow;
+  markedLineId?: string;
 }) {
   const versionId = invoice.version_id ?? "";
   const lineCount = Number(invoice.line_count);
@@ -79,6 +84,14 @@ export function AdInvoiceLines({
     // A version's lines never change; a newer invoice version is a different row.
     staleTime: Infinity,
   });
+  const linesRef = useRef<HTMLDivElement>(null);
+  const loaded = query.data !== undefined;
+  useEffect(() => {
+    if (markedLineId && loaded)
+      linesRef.current
+        ?.querySelector('tr[aria-selected="true"]')
+        ?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [markedLineId, loaded]);
   const navigate = use(RecordNavigation);
   // A line is a transaction only when its campaign belongs to a company.
   const assignments = useQuery(assignmentsQuery(identity));
@@ -113,28 +126,38 @@ export function AdInvoiceLines({
         No invoice lines
       </Text>
     );
+  if (markedLineId && !query.data.some((line) => line.id === markedLineId))
+    return (
+      <ErrorAlert
+        title="Could not find the source line"
+        detail="This invoice version does not list the line the record comes from."
+      />
+    );
   const total: CanonicalRow = {
     cost_amount: sumExactDecimals(query.data.map((line) => line.cost_amount)) ?? "0",
     tax_amount: sumExactDecimals(query.data.map((line) => line.tax_amount)) ?? "0",
   };
   return (
-    <DetailTable
-      label="Invoice lines"
-      columns={lineColumns(currency)}
-      rows={[...query.data, total]}
-      rowKey={(row) => row.id ?? "total"}
-      renderCell={(row, column) => {
-        if (row === total) return totalCell(total, column, currency);
-        if (column.key === "campaign_id" && row.campaign_id && hasTransactions(row.campaign_id))
-          return (
-            <TransactionLink
-              value={row.campaign_id}
-              label={row.campaign_id}
-              onShowTransactions={(id) => navigate?.("live", "", { referenceIds: [id] })}
-            />
-          );
-        return lineCell(row, column, currency);
-      }}
-    />
+    <div ref={linesRef}>
+      <DetailTable
+        label="Invoice lines"
+        columns={lineColumns(currency)}
+        rows={[...query.data, total]}
+        rowKey={(row) => row.id ?? "total"}
+        selectedRowKey={markedLineId}
+        renderCell={(row, column) => {
+          if (row === total) return totalCell(total, column, currency);
+          if (column.key === "campaign_id" && row.campaign_id && hasTransactions(row.campaign_id))
+            return (
+              <TransactionLink
+                value={row.campaign_id}
+                label={row.campaign_id}
+                onShowTransactions={(id) => navigate?.("live", "", { referenceIds: [id] })}
+              />
+            );
+          return lineCell(row, column, currency);
+        }}
+      />
+    </div>
   );
 }

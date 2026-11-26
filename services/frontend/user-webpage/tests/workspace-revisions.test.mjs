@@ -115,6 +115,14 @@ test("pages, choices, counts, cards and fees carry the correct area dependencies
         "references",
       ]);
   }
+  // A source record refreshes with the area of the Raw data list it comes from.
+  assert.deepEqual(queryWorkspaceAreas(["financial-source-record", "u", "finances", {}]), [
+    "finances",
+  ]);
+  for (const dataset of ["ad_invoices", "storage", "aged_storage", "removal_orders"])
+    assert.deepEqual(queryWorkspaceAreas(["financial-source-record", "u", dataset, {}]), [
+      "references",
+    ]);
   // An invoice version's lines never change; a newer version is a different invoice row.
   assert.deepEqual(queryWorkspaceAreas(["ad-invoice-lines", "u", "version"]), []);
   assert.deepEqual(queryWorkspaceAreas(["dataset-count", "u", "administrator", null, "finances"]), [

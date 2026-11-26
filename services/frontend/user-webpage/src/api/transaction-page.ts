@@ -2,6 +2,7 @@ import { financesSearchId } from "../transaction-search.ts";
 import { isCurrency, isJsonObject } from "./validation.ts";
 import { DATASET_CONFIG, type TransactionDataset } from "./config.ts";
 import { datasetFilterValues, textSelectionValues } from "./filters.ts";
+import { sourceSelection } from "./financial-source.ts";
 import { mapDatasetRows } from "./row-mappers.ts";
 import type {
   FetchDatasetCountOptions,
@@ -113,5 +114,8 @@ export function decodeTransactionPage(dataset: TransactionDataset, value: unknow
   if (!isJsonObject(value) || !Array.isArray(value.rows)) {
     throw new Error("Transaction page returned invalid rows");
   }
-  return { rows: mapDatasetRows(dataset, value.rows), totalCount: null };
+  const rows = mapDatasetRows(dataset, value.rows);
+  // Every transaction names the record it comes from; its source record opens by that.
+  if (dataset === "live") rows.forEach(sourceSelection);
+  return { rows, totalCount: null };
 }
