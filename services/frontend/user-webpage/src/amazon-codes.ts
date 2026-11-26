@@ -38,9 +38,14 @@ const INVOICE_LINE_KINDS: Labels = {
   CAMPAIGN_ADJUSTMENT: "Campaign adjustment",
 };
 
+/** The adjustments and promotions preprocessing accepts on an advertising invoice. */
 const INVOICE_ADJUSTMENT_KINDS: Labels = {
   OVER_DELIVERY_CLICK_CREDITS: "Over delivery click credits",
   ROUNDING: "Rounding",
+  OVERCHARGE_REFUND: "Overcharge refund",
+  CARRIED_FORWARD: "Carried forward",
+  REGULATORY_FEE_REFUND: "Regulatory fee refund",
+  SERVICE_DISRUPTION_CLICK_CREDITS: "Service disruption click credits",
   OVER_DELIVERY_AGAINST_CAMPAIGN: "Over delivery against campaign",
 };
 

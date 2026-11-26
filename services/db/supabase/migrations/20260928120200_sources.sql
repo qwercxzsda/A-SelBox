@@ -234,8 +234,12 @@ create table private.ad_invoice_lines (
     line_kind text not null check (
         line_kind in ('CAMPAIGN', 'CAMPAIGN_ADJUSTMENT', 'ACCOUNT_ADJUSTMENT')
     ),
+    -- The adjustments and promotions observed on Amazon Ads invoices; preprocessing
+    -- rejects others.
     adjustment_kind text check (adjustment_kind in (
-        'OVER_DELIVERY_AGAINST_CAMPAIGN', 'OVER_DELIVERY_CLICK_CREDITS', 'ROUNDING'
+        'OVER_DELIVERY_AGAINST_CAMPAIGN', 'OVER_DELIVERY_CLICK_CREDITS', 'ROUNDING',
+        'OVERCHARGE_REFUND', 'CARRIED_FORWARD', 'REGULATORY_FEE_REFUND',
+        'SERVICE_DISRUPTION_CLICK_CREDITS'
     )),
 
     campaign_id private.nonblank,

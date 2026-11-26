@@ -6,19 +6,19 @@ Every Finances activity amount gets exactly one outcome: a company amount, a Sel
 
 Preprocessing gives each amount a route. The route names the lookup that finds its company.
 
-| Finances amount                                             | Route            | Lookup                                                                                                               |
-| ----------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Sale, refund, fulfillment fee, reimbursement and their tax  | `SKU`            | Current owner of the exact SKU                                                                                       |
-| Liquidation proceeds, fees and tax                          | `FNSKU`          | SKUs of that FNSKU in the account's ledger over the posting month and the six months before                          |
-| Returns processing fee                                      | `ASIN`           | SKUs of that ASIN in the ledger over the period Amazon states                                                        |
-| Inbound placement, transportation, labeling and defect fees | `SHIPMENT`       | Assignment of the inbound shipment                                                                                   |
-| Coupon or deal fee                                          | `PROMOTION`      | Assignment of the promotion or deal                                                                                  |
-| Customer-return disposal                                    | `CUSTOMER_ORDER` | SKUs of the same account's sales and refunds for that customer order                                                 |
-| Advertising                                                 | `AD_INVOICE`     | Invoice lines and named adjustments go to their campaign's assignment; unnamed account adjustments are a SelBox type |
-| Monthly storage                                             | `STORAGE`        | Storage report rows of the same account, marketplace and covered month, each through its FNSKU in the ledger         |
-| Aged storage                                                | `AGED_STORAGE`   | Aged storage report rows of the same account, marketplace and month, each through its FNSKU in the ledger            |
-| Removal or disposal fee                                     | `REMOVAL_ORDER`  | Removal order report rows with that order ID, each through its FNSKU in the ledger                                   |
-| Account-level fees and balance movements                    | `SELBOX`         | None: a SelBox type                                                                                                  |
+| Finances amount                                             | Route            | Lookup                                                                                                                              |
+| ----------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Sale, refund, fulfillment fee, reimbursement and their tax  | `SKU`            | Current owner of the exact SKU                                                                                                      |
+| Liquidation proceeds, fees and tax                          | `FNSKU`          | SKUs of that FNSKU in the account's ledger over the posting month and the six months before                                         |
+| Returns processing fee                                      | `ASIN`           | SKUs of that ASIN in the ledger over the period Amazon states                                                                       |
+| Inbound placement, transportation, labeling and defect fees | `SHIPMENT`       | Assignment of the inbound shipment                                                                                                  |
+| Coupon or deal fee                                          | `PROMOTION`      | Assignment of the promotion or deal                                                                                                 |
+| Customer-return disposal                                    | `CUSTOMER_ORDER` | SKUs of the same account's sales and refunds for that customer order                                                                |
+| Advertising                                                 | `AD_INVOICE`     | Invoice lines and named adjustments go to their campaign's assignment; unnamed account adjustments and promotions are a SelBox type |
+| Monthly storage                                             | `STORAGE`        | Storage report rows of the same account, marketplace and covered month, each through its FNSKU in the ledger                        |
+| Aged storage                                                | `AGED_STORAGE`   | Aged storage report rows of the same account, marketplace and month, each through its FNSKU in the ledger                           |
+| Removal or disposal fee                                     | `REMOVAL_ORDER`  | Removal order report rows with that order ID, each through its FNSKU in the ledger                                                  |
+| Account-level fees and balance movements                    | `SELBOX`         | None: a SelBox type                                                                                                                 |
 
 ## Ownership rules
 
@@ -32,11 +32,11 @@ Preprocessing gives each amount a route. The route names the lookup that finds i
 
 A SelBox type is a real account-level amount that belongs to SelBox. Its group comes from the amount type.
 
-| Group                  | Amount types                                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------------------------------- |
-| `ACCOUNT_FEE`          | Subscription, EPR and Vine fees, MCF credits, other adjustments, unnamed advertising account adjustments |
-| `BALANCE_MOVEMENT`     | Debt recovery, cross-account adjustments, reserve movements, bank transfers                              |
-| `TAX_RECLASSIFICATION` | Tax reclassification                                                                                     |
+| Group                  | Amount types                                                                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `ACCOUNT_FEE`          | Subscription, EPR and Vine fees, MCF credits, other adjustments, unnamed advertising account adjustments and promotions |
+| `BALANCE_MOVEMENT`     | Debt recovery, cross-account adjustments, reserve movements, bank transfers                                             |
+| `TAX_RECLASSIFICATION` | Tax reclassification                                                                                                    |
 
 ## Differences
 

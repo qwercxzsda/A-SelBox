@@ -165,6 +165,30 @@ test("invoice lines are read by version in Amazon's order and must match the inv
       error,
     );
   }
+  // Every adjustment and promotion kind that preprocessing accepts has a label.
+  const accepted = {
+    ACCOUNT_ADJUSTMENT: [
+      "OVER_DELIVERY_CLICK_CREDITS",
+      "ROUNDING",
+      "OVERCHARGE_REFUND",
+      "CARRIED_FORWARD",
+      "REGULATORY_FEE_REFUND",
+      "SERVICE_DISRUPTION_CLICK_CREDITS",
+    ],
+    CAMPAIGN_ADJUSTMENT: ["OVER_DELIVERY_AGAINST_CAMPAIGN"],
+  };
+  for (const [lineKind, kinds] of Object.entries(accepted))
+    for (const kind of kinds) {
+      rows = [
+        line(1),
+        line(2, VERSION_ID, { line_kind: lineKind, adjustment_kind: kind, ad_program: null }),
+      ];
+      const read = await client.fetchAdInvoiceLines("token", {
+        versionId: VERSION_ID,
+        lineCount: 2,
+      });
+      assert.equal(read[1].adjustment_kind, kind);
+    }
   await assert.rejects(
     client.fetchAdInvoiceLines("token", { versionId: "not-a-version", lineCount: 1 }),
     /valid advertising invoice/,
