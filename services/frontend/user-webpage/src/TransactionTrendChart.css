@@ -316,3 +316,11 @@
   font-size: var(--ui-font-caption);
   font-weight: 400;
 }
+
+/* The narrowest phones: eight-figure amounts stay on one line in three columns. */
+@media (max-width: 360px) {
+  .transaction-trend-selected-amounts dd,
+  .transaction-trend-groups tbody td {
+    font-size: 11px;
+  }
+}

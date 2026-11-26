@@ -198,7 +198,8 @@ access-pending screen until an administrator assigns a company.
   every column. Identifiers stay on one line in lists, with the full value in the tooltip. Raw data
   shortens an identifier longer than 20 characters with an ellipsis. The frame’s Left and Right
   controls scroll columns when content cannot fit. Drawer tables size to content and scroll inside
-  their own containers. Values use 13px text, with medium-weight names and SKUs, right-aligned
+  their own containers. Text is set in Inter, which ships with the site; the first paint waits for
+  it for at most one second. Values use 13px text, with medium-weight names and SKUs, right-aligned
   tabular numbers and bold result amounts. Secondary lines use muted 12px text. UTC timestamps show
   the day above the time, with "(UTC)" in the heading. Calendar days use YYYY-MM-DD and months use
   "June 2026". Posting date is the day Amazon posted an amount, in the marketplace's time zone.

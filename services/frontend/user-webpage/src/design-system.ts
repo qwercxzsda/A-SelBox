@@ -24,6 +24,9 @@ const cyan = DEFAULT_THEME.colors.cyan;
 /** Text of a destructive subtle button; Mantine's red is too pale as small text on white. */
 export const DESTRUCTIVE_ACTION_COLOR = "#9e1834";
 
+/** The family name of the font the app ships (`@fontsource-variable/inter`). */
+export const APP_FONT = '"Inter Variable"';
+
 /** Shared visual defaults; individual views retain their own information layout. */
 export const appTheme = createTheme({
   primaryColor: "cyan",
@@ -47,8 +50,7 @@ export const appTheme = createTheme({
   radius: { xs: "4px", sm: "6px", md: "8px", lg: "12px", xl: "16px" },
   // Text, Buttons and Inputs follow --ui-font-caption (12px) and --ui-font-data/control (13px).
   fontSizes: { xs: "12px", sm: "13px" },
-  fontFamily:
-    'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  fontFamily: `${APP_FONT}, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`,
   headings: { fontWeight: "600" },
   components: {
     Alert: Alert.extend({ classNames: { title: "ui-alert-title", message: "ui-alert-message" } }),

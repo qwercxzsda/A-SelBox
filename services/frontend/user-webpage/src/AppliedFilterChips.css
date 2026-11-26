@@ -47,3 +47,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* On a phone the chips say what is applied; the count stays for screen readers. */
+@media (max-width: 480px) {
+  .applied-filters-summary {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

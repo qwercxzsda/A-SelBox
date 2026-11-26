@@ -124,7 +124,7 @@ test("sticky record columns follow a wrapped report heading when the viewport ch
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1000 });
-  await openReport(page, "administrator", "W".repeat(110));
+  await openReport(page, "administrator", "W".repeat(80));
   const drawer = page.getByRole("dialog", { name: "Payout report details", exact: true });
   const records = drawer.getByRole("table", { name: "Amount records", exact: true });
   await expect(records.locator("tbody tr")).toHaveCount(50);
