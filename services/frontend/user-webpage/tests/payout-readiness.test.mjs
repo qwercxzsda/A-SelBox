@@ -144,3 +144,16 @@ test("readiness presentation is derived from operational facts in the browser", 
     });
   }
 });
+
+test("readiness summary reads past a full batch even at an exact multiple of 100", async () => {
+  const offsets = [];
+  const client = createApiClient(SETTINGS, async (url) => {
+    const params = new URL(url).searchParams;
+    assert.equal(params.get("p_limit"), "100");
+    offsets.push(params.get("p_offset"));
+    const [header, line] = csvRecord(row).split("\n");
+    return new Response([header, ...Array(offsets.length === 1 ? 100 : 0).fill(line)].join("\n"));
+  });
+  assert.equal((await client.fetchAllPayoutReadiness("access", "2026-04", [])).length, 100);
+  assert.deepEqual(offsets, ["0", "100"]);
+});

@@ -1,12 +1,9 @@
 import { mapDatasetRows } from "./row-mappers.ts";
-import { validatePagination } from "./pagination.ts";
 import type { ApiTransport } from "./transport.ts";
 import type { CanonicalRow } from "./types.ts";
 
 import { isDecimal } from "../decimal.ts";
 import { isCurrency, isJsonObject, isUuid } from "./validation.ts";
-
-const SOURCE_LOOKUP_PAGE_SIZE = 25;
 
 export interface FinancialSourceSelection {
   source: "FINANCES";
@@ -92,53 +89,6 @@ export function createFinancialSourceApi(transport: ApiTransport) {
       if (row.id !== selection.rowId || row.version_id !== selection.versionId)
         throw new Error("Source detail returned a different row or version");
       return row;
-    },
-    async fetchFinancialSourceTransactions(
-      accessToken: string,
-      amazonId: string,
-      pageIndex = 0,
-      signal?: AbortSignal,
-    ) {
-      if (!amazonId.trim() || amazonId.length > 512)
-        throw new Error("Enter an exact Amazon transaction or order ID");
-      validatePagination(pageIndex, SOURCE_LOOKUP_PAGE_SIZE);
-      const page = await transport.postRpc(
-        accessToken,
-        "financial_source_transaction_lookup",
-        {
-          p_amazon_id: amazonId,
-          p_limit: SOURCE_LOOKUP_PAGE_SIZE + 1,
-          p_offset: pageIndex * SOURCE_LOOKUP_PAGE_SIZE,
-        },
-        "Amazon transaction lookup",
-        signal,
-      );
-      if (
-        !isJsonObject(page) ||
-        !Array.isArray(page.rows) ||
-        page.rows.length > SOURCE_LOOKUP_PAGE_SIZE + 1
-      )
-        throw new Error("Amazon transaction lookup returned invalid rows");
-      const rows = mapDatasetRows("finances", page.rows).map(
-        (row): CanonicalRow & FinancialSourceSelection => {
-          if (row.is_current !== "true" && row.is_current !== "false")
-            throw new Error("Amazon transaction lookup returned an invalid current selection");
-          if (row.transaction_id !== amazonId && row.customer_order_id !== amazonId)
-            throw new Error("Amazon transaction lookup returned a different Amazon ID");
-          const selection = decodeFinancialSourceSelection({
-            source: "FINANCES",
-            rowId: row.id,
-            versionId: row.version_id,
-          });
-          if (!selection)
-            throw new Error("Amazon transaction lookup returned an invalid source record");
-          return { ...row, ...selection };
-        },
-      );
-      return {
-        rows: rows.slice(0, SOURCE_LOOKUP_PAGE_SIZE),
-        hasNext: rows.length > SOURCE_LOOKUP_PAGE_SIZE,
-      };
     },
   };
 }

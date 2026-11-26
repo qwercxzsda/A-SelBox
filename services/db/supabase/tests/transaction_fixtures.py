@@ -91,6 +91,7 @@ TRANSACTION_ARRAY_FILTERS: dict[str, tuple[str, LiteralString]] = {
     "company_ids": ("company_id", "uuid"),
     "skus": ("sku", "text"),
     "reference_ids": ("reference_id", "text"),
+    "fee_statuses": ("fee_status", "text"),
     "marketplaces": ("marketplace_name", "text"),
     "sources": ("source", "text"),
     "amount_types": ("amount_type", "text"),
@@ -152,10 +153,6 @@ def outcome_predicates(options: dict[str, object]) -> tuple[list[sql.Composable]
             parameters.append(options[name])
     if options.get("skus"):
         predicates.append(sql.SQL("outcome <> 'SELBOX'"))
-    if options.get("fee_applicable") is not None:
-        # Canonical preprocessing keeps TYPE and fee-base presence equivalent.
-        predicates.append(sql.SQL("(fee_base is not null) = %s::boolean"))
-        parameters.append(options["fee_applicable"])
     append_search_selections(predicates, parameters, LIVE_SEARCH_FIELDS, options)
     return predicates, parameters
 

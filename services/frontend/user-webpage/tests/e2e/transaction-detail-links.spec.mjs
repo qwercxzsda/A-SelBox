@@ -102,27 +102,36 @@ for (const [role, kind, label] of [
 }
 
 for (const role of ["member", "administrator"]) {
-  test(`${role} opens fee periods for the SKU on a zero-rate transaction`, async ({ page }) => {
-    const fixture = await mockSupabase(page);
-    fixture.roles["member-a"] = role;
-    const transaction = { ...liveRow("SALE", 1), fee_rate_percent: "0", key_id: "sku-key" };
-    fixture.liveRows = [transaction];
-    await signIn(page);
-    await rowWithSku(page, transaction.sku).click();
-    const drawer = details(page);
-    await expect(drawer.locator(".detail-drawer-actions button")).toHaveText(
-      role === "administrator" ? ["Fee periods", "Source record"] : ["Fee periods"],
-    );
-    expect(fixture.referenceAssignmentRequests).toHaveLength(0);
-    if (role === "administrator") {
-      await drawer.getByRole("button", { name: "Additional details" }).click();
-      const metadata = drawer.getByRole("table", { name: "Additional record details" });
-      for (const label of ["Route", "Reference ID", "Amazon scope"])
-        await expect(metadata.getByText(label, { exact: true })).toBeVisible();
-    }
-    await drawer.getByRole("button", { name: "Fee periods" }).click();
-    await expect(page.getByLabel("Search SKUs", { exact: true })).toHaveValue(transaction.sku);
-  });
+  for (const missing of [true, false])
+    test(`${role} opens fee periods on a ${missing ? "missing" : "zero"} rate`, async ({
+      page,
+    }) => {
+      const fixture = await mockSupabase(page);
+      fixture.roles["member-a"] = role;
+      const transaction = {
+        ...liveRow("SALE", 1),
+        fee_status: missing ? "MISSING_FEE" : "APPLIED",
+        fee_rate_percent: missing ? null : "0",
+        fee_amount: missing ? null : "0",
+        key_id: "sku-key",
+      };
+      fixture.liveRows = [transaction];
+      await signIn(page);
+      await rowWithSku(page, transaction.sku).click();
+      const drawer = details(page);
+      await expect(drawer.locator(".detail-drawer-actions button")).toHaveText(
+        role === "administrator" ? ["Fee periods", "Source record"] : ["Fee periods"],
+      );
+      expect(fixture.referenceAssignmentRequests).toHaveLength(0);
+      if (role === "administrator") {
+        await drawer.getByRole("button", { name: "Additional details" }).click();
+        const metadata = drawer.getByRole("table", { name: "Additional record details" });
+        for (const label of ["Route", "Reference ID", "Amazon scope"])
+          await expect(metadata.getByText(label, { exact: true })).toBeVisible();
+      }
+      await drawer.getByRole("button", { name: "Fee periods" }).click();
+      await expect(page.getByLabel("Search SKUs", { exact: true })).toHaveValue(transaction.sku);
+    });
 }
 
 test("an unmatched transaction reference opens its filtered list and clears from the summary", async ({

@@ -92,9 +92,9 @@ test("daily and previous-month totals stay exact across transaction-list pages a
 
   await expect(amount(month, "Company amount")).toHaveText("0.12 USD");
 
-  await expect(day.getByLabel("2 records", { exact: true })).toBeVisible();
+  await expect(day.getByText("2 records", { exact: true })).toBeVisible();
 
-  await expect(month.getByLabel("2 records", { exact: true })).toBeVisible();
+  await expect(month.getByText("2 records", { exact: true })).toBeVisible();
   for (const bounds of [
     ["gte.2026-03-15T00:00:00.000000Z", "lt.2026-03-16T00:00:00.000000Z"],
     ["gte.2026-02-01T00:00:00.000000Z", "lt.2026-03-01T00:00:00.000000Z"],
@@ -162,7 +162,7 @@ for (const [latest, currentStart, previousStart, previousEnd, previousLabel, day
     await expect(summaryCard(page, "Last month")).toContainText(previousLabel);
     await expect(amount(month, "Reported amount")).toHaveText("500.00 USD");
     await expect(amount(month, "Company amount")).toHaveText("500.00 USD");
-    await expect(month.getByLabel("1 record", { exact: true })).toBeVisible();
+    await expect(month.getByText("1 record", { exact: true })).toBeVisible();
     await expect(summaries.getByRole("combobox")).toHaveCount(0);
     await summaryCard(page, "Last month")
       .getByRole("button", {

@@ -1,6 +1,7 @@
 import type { TableDatasetKey } from "./api/types.ts";
 import { isCalendarDate } from "./api/filters.ts";
 import { isUuid } from "./api/validation.ts";
+import { SELBOX_COMPANY } from "./filter-options.ts";
 import { decodeDatasetView, decodeInventoryView } from "./workspace-view-codec.ts";
 import type { DatasetViewState, InventoryViewState } from "./workspace-view-state.ts";
 import { PAGE_SIZES } from "./view-model.ts";
@@ -32,14 +33,16 @@ export function readDatasetLocation(params: URLSearchParams, dataset: TableDatas
         marketplaces: params.getAll("marketplace"),
         amountTypes: params.getAll("type"),
         sources: params.getAll("source"),
-        feeApplicability: params.getAll("fee"),
+        feeStatuses: params.getAll("fee"),
       },
     },
     dataset,
   );
   view.filters.dateFrom = locationDate(params.get("from"));
   view.filters.dateTo = locationDate(params.get("to"));
-  view.filters.companyIds = params.getAll("company").filter(isUuid);
+  view.filters.companyIds = params
+    .getAll("company")
+    .filter((id) => isUuid(id) || (dataset === "live" && id === SELBOX_COMPANY));
   view.filters.skus = params
     .getAll("sku")
     .filter((sku) => sku.length <= 300 && !sku.includes("\0"));
@@ -65,8 +68,8 @@ export function writeDatasetLocation(params: URLSearchParams, view: DatasetViewS
     ["marketplace", view.filters.marketplaces],
     ["type", view.filters.amountTypes],
     ["source", view.filters.sources],
-    ["fee", view.filters.feeApplicability],
-    ["company", view.filters.companyIds.filter(isUuid)],
+    ["fee", view.filters.feeStatuses],
+    ["company", view.filters.companyIds.filter((id) => isUuid(id) || id === SELBOX_COMPANY)],
     ["sku", view.filters.skus],
     ["reference", view.filters.referenceIds],
   ] as const)

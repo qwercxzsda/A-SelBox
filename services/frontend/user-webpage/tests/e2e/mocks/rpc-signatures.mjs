@@ -13,7 +13,6 @@ const SIGNATURES = {
   transaction_totals: { required: ["p_filter"], optional: ["p_group_by_type", "p_granularity"] },
   financial_document_charges: { required: ["p_source_row_id", "p_source_version_id"] },
   financial_source_record: { required: ["p_source", "p_row_id", "p_version_id"] },
-  financial_source_transaction_lookup: { required: ["p_amazon_id"], optional: PAGE },
   payout_report_records: { required: ["p_report_id"], optional: [...PAGE, "p_amount_types"] },
   payout_report_totals: { required: ["p_report_id"], optional: PAGE },
   payout_setup_blockers: { required: ["p_company_id", "p_month"], optional: PAGE },
@@ -66,7 +65,9 @@ export const FILTER_KEYS = new Set([
   "marketplaces",
   "sources",
   "amount_types",
-  "fee_applicable",
+  "fee_statuses",
+  "amazon_ids",
+  "selbox",
   "search_skus",
   "search_amount_types",
   "search_marketplaces",
@@ -87,7 +88,7 @@ function callArguments(request, url) {
  * GET calls name their arguments in the query; PostgREST also reads unknown names there as column
  * filters, so only `p_` names are checked for them.
  */
-export function rpcCallError(request, url) {
+export function rpcCallError(request, url, role) {
   const match = /^\/rest\/v1\/rpc\/(\w+)$/.exec(url.pathname);
   if (!match || request.method() === "OPTIONS" || request.method() === "HEAD") return null;
   const name = match[1];
@@ -112,6 +113,19 @@ export function rpcCallError(request, url) {
   const filter = args.p_filter;
   if (filter === null || typeof filter !== "object" || Array.isArray(filter))
     return { status: 400, body: { code: "22023", message: "The filter must be a JSON object" } };
+  const raw = name.startsWith("source_");
+  if (
+    (raw && ("selbox" in filter || "fee_statuses" in filter)) ||
+    (!raw && "amazon_ids" in filter) ||
+    ("selbox" in filter && (role !== "administrator" || typeof filter.selbox !== "boolean")) ||
+    ("fee_statuses" in filter &&
+      filter.fee_statuses !== null &&
+      (!Array.isArray(filter.fee_statuses) ||
+        filter.fee_statuses.some(
+          (value) => !["APPLIED", "MISSING_FEE", "NOT_APPLICABLE"].includes(value),
+        )))
+  )
+    return { status: 400, body: { code: "22023", message: "Invalid transaction filter" } };
   const unknown = Object.keys(filter)
     .filter((key) => !FILTER_KEYS.has(key))
     .sort();

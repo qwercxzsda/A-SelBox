@@ -32,3 +32,17 @@ export function resolveTransactionSearch(
     sources: matches("source"),
   };
 }
+
+export function financesSearchId(
+  dataset: TableDatasetKey,
+  search: string,
+  values: TransactionSearchValues | null,
+) {
+  return dataset === "finances" &&
+    values &&
+    !values.skus.length &&
+    !values.amountTypes.length &&
+    !values.marketplaces.length
+    ? search.trim()
+    : null;
+}

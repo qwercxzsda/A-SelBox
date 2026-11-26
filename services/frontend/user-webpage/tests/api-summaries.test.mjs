@@ -43,7 +43,7 @@ test("one shared UTC anchor uses the latest accessible transaction without any U
         sources: ["STORAGE"],
         amountTypes: ["PRODUCT_SALES"],
         search: "ignored",
-        feeApplicability: ["applicable"],
+        feeStatuses: ["applied"],
       }),
     ),
     "2026-11-07",
@@ -204,7 +204,7 @@ test("period and type totals use exactly the record filters, including resolved 
       marketplaces: ["Amazon.com"],
       sources: ["FINANCES"],
       amountTypes: ["PRODUCT_SALES", "PRODUCT_REFUNDS"],
-      feeApplicability: ["applicable"],
+      feeStatuses: ["applied"],
       search: "Exact",
       searchValues,
     });
@@ -224,7 +224,7 @@ test("period and type totals use exactly the record filters, including resolved 
   const count = requests.length;
   for (const overrides of [
     { search: "unresolved" },
-    { feeApplicability: ["invalid"] },
+    { feeStatuses: ["invalid"] },
     { sources: [""] },
     { amountTypes: ["\0"] },
   ]) {

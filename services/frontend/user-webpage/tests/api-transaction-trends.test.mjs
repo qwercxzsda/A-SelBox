@@ -23,7 +23,7 @@ test("trends load complete exact aggregates in one request with the same transac
     marketplaces: ["Amazon.com"],
     sources: ["FINANCES"],
     amountTypes: ["PRODUCT_SALES"],
-    feeApplicability: ["applicable"],
+    feeStatuses: ["applied"],
     search: "A",
     searchValues: { skus: ["A"], amountTypes: [], marketplaces: [], sources: [] },
   });

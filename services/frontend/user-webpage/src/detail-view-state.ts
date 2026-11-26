@@ -1,3 +1,4 @@
+import { isFeeStatus, SELBOX_COMPANY } from "./filter-options.ts";
 import type { RecordSelection } from "./AmountBreakdown.tsx";
 import { type PeriodDefinition, TOTALS_PERIOD_LABELS } from "./summary-periods.ts";
 import type { TransactionSummaryScope } from "./api/types.ts";
@@ -85,7 +86,7 @@ export function decodeSummaryBreakdown(value: unknown): SummaryBreakdownSelectio
     marketplaces: [],
     sources: [],
     amountTypes: [],
-    feeApplicability: [],
+    feeStatuses: [],
     search: value.scope.search,
   };
   for (const field of [
@@ -95,7 +96,7 @@ export function decodeSummaryBreakdown(value: unknown): SummaryBreakdownSelectio
     "marketplaces",
     "sources",
     "amountTypes",
-    "feeApplicability",
+    "feeStatuses",
   ] as const) {
     const raw = value.scope[field];
     const decoded = decodeDetailStrings(raw);
@@ -104,8 +105,8 @@ export function decodeSummaryBreakdown(value: unknown): SummaryBreakdownSelectio
   }
   if (
     scope.marketplaces.length !== 1 ||
-    scope.companyIds.some((id) => !isUuid(id)) ||
-    scope.feeApplicability.some((value) => value !== "applicable" && value !== "not_applicable") ||
+    scope.companyIds.some((id) => id !== SELBOX_COMPANY && !isUuid(id)) ||
+    !scope.feeStatuses.every(isFeeStatus) ||
     !scope.marketplaces.every(isMarketplace)
   )
     return null;

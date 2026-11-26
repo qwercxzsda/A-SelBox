@@ -8,7 +8,15 @@ import type {
 import { ColumnMenu } from "./ColumnMenu.tsx";
 import type { ColumnMenuSort } from "./ColumnMenuFooter.tsx";
 import type { ColumnMenuFilter } from "./ColumnFilters.tsx";
-import { FEE_APPLICABILITY_OPTIONS, filterOptions, localFilterValues } from "./filter-options.ts";
+import {
+  FEE_STATUS_OPTIONS,
+  filterOptions,
+  localFilterValues,
+  SELBOX_COMPANY,
+} from "./filter-options.ts";
+import { EM_DASH } from "./decimal.ts";
+import { MissingFeeIcon } from "./MissingFeeIcon.tsx";
+import type { ReactNode } from "react";
 import type { Identity } from "./auth-session.ts";
 import type { ColumnDefinition } from "./table-columns.ts";
 import { companyLabel, DATASET_PRESENTATION, companyNames } from "./view-model.ts";
@@ -91,6 +99,13 @@ function SelectionColumnHeader({
   );
 }
 
+/** The sign the Service fee cell shows for each fee status. */
+const FEE_STATUS_SIGNS: Record<string, ReactNode> = {
+  applied: "%",
+  missing_fee: <MissingFeeIcon />,
+  not_applicable: EM_DASH,
+};
+
 export function FinanceColumnHeader(props: FinanceColumnHeaderProps) {
   const { column, dataset, identity, filters, onFiltersChange, sort, onSortChange, totalCount } =
     props;
@@ -100,10 +115,13 @@ export function FinanceColumnHeader(props: FinanceColumnHeaderProps) {
         label={column.label}
         filter={{
           kind: "selection",
-          value: filters.feeApplicability,
-          options: FEE_APPLICABILITY_OPTIONS,
-          onChange: (feeApplicability) => {
-            onFiltersChange({ feeApplicability });
+          value: filters.feeStatuses,
+          options: FEE_STATUS_OPTIONS.map((option) => ({
+            ...option,
+            sign: FEE_STATUS_SIGNS[option.value],
+          })),
+          onChange: (feeStatuses) => {
+            onFiltersChange({ feeStatuses });
           },
         }}
       />
@@ -121,9 +139,20 @@ export function FinanceColumnHeader(props: FinanceColumnHeaderProps) {
         filter={{
           kind: "selection",
           value: filters.companyIds,
-          options: [...companies.keys()]
-            .map((value) => ({ value, label: companyLabel(value, companies) }))
-            .sort((left, right) => left.label.localeCompare(right.label)),
+          options: [
+            ...[...companies.keys()]
+              .map((value) => ({ value, label: companyLabel(value, companies) }))
+              .sort((left, right) => left.label.localeCompare(right.label)),
+            ...(dataset === "live"
+              ? [
+                  {
+                    value: SELBOX_COMPANY,
+                    label: companyLabel(SELBOX_COMPANY, companies),
+                    separated: true,
+                  },
+                ]
+              : []),
+          ],
           onChange: (companyIds) => {
             onFiltersChange({ companyIds });
           },

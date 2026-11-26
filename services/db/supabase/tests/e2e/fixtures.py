@@ -37,7 +37,12 @@ def fixture_sku(identity: str) -> str:
 
 
 def finances_document(
-    identity: str, *, sku: str = SKU, sale_amount: str = "100", quantity: int = 1
+    identity: str,
+    *,
+    sku: str = SKU,
+    sale_amount: str = "100",
+    quantity: int = 1,
+    order_id: str | None = None,
 ) -> bytes:
     """Native Shipment, Refund and SKU-less disposal records, with exact JSON numbers.
 
@@ -72,7 +77,11 @@ def finances_document(
                     "marketplaceId": MARKETPLACE_ID,
                     "accountType": "Standard Orders",
                 },
-                "relatedIdentifiers": [],
+                "relatedIdentifiers": [
+                    {"relatedIdentifierName": "ORDER_ID", "relatedIdentifierValue": order_id}
+                ]
+                if order_id
+                else [],
                 "totalAmount": money,
                 "items": [item],
             }
@@ -129,6 +138,7 @@ def archived_finances(
     end_date: date = END,
     sale_amount: str = "100",
     quantity: int = 1,
+    order_id: str | None = None,
 ) -> FinancesAcquisition:
     """Archive complete local days and an independent matching Summary response."""
     sku = sku if sku is not None else fixture_sku(seller)
@@ -160,7 +170,13 @@ def archived_finances(
                 "postedAfter": f"{START.isoformat()}T07:00:00+00:00",
                 "postedBefore": f"{(end_date + timedelta(days=1)).isoformat()}T07:00:00+00:00",
             },
-            finances_document(str(identifier), sku=sku, sale_amount=sale_amount, quantity=quantity),
+            finances_document(
+                order_id or str(identifier),
+                sku=sku,
+                sale_amount=sale_amount,
+                quantity=quantity,
+                order_id=order_id,
+            ),
         ),
         ("summary", {"periodStart": START.isoformat(), "periodEnd": end_date.isoformat()}, summary),
     )

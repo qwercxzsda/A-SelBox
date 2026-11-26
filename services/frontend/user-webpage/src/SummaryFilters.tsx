@@ -9,7 +9,7 @@ export interface SummaryFilter {
     | "Marketplace"
     | "Source"
     | "Type"
-    | "Fee rate"
+    | "Service fee"
     | "Search";
   values: string[];
 }

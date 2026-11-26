@@ -25,6 +25,7 @@ export function trendBucket(
     ...summaryBucket(date, amount, options),
     posted_at: `${date}T12:00:00.000000Z`,
     amount_type: type,
+    fee_status: type === "PRODUCT_SALES" ? "APPLIED" : "NOT_APPLICABLE",
     source,
     sku,
     company_id: TREND_COMPANY,

@@ -59,7 +59,7 @@ test("Raw data replaces Finances with Amazon's sources, Finances first", async (
   await expect(page).toHaveURL(/tab=raw-data&raw=finances/);
   await expect(rowWithSku(page, "OLD-VERSION")).toContainText("Earlier version");
   await expect(
-    page.getByRole("button", { name: /^Find by transaction or order ID/ }),
+    page.getByPlaceholder("SKU, type, marketplace, transaction ID or order ID"),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Raw data help", exact: true }).click();
@@ -606,4 +606,29 @@ test("a Finances row opens its invoice from the drawer header", async ({ page })
   );
   await expect(table(page).locator("tbody tr")).toHaveCount(1);
   await expect(table(page)).toContainText("INVOICE-2");
+});
+
+test("Finances searches exact IDs across retained versions in the list", async ({ page }) => {
+  const fixture = await administrator(page);
+  const order = "Order-Mixed-123";
+  fixture.financesRows = [1, 2, 3, 4].map((index) => ({
+    ...financesRow(index),
+    unit_id: index <= 2 ? "unit-1" : "unit-" + index,
+    version_id: "version-" + index,
+    customer_order_id: index === 4 ? "other" : order,
+    transaction_id: index <= 2 ? "Tx-Mixed" : "other",
+    is_current: index === 1 ? "false" : "true",
+  }));
+  await openRawData(page);
+  const search = page.getByPlaceholder("SKU, type, marketplace, transaction ID or order ID");
+  const rows = page
+    .getByRole("table", { name: "Financial records", exact: true })
+    .locator("tbody tr");
+  await search.fill("  " + order + "  ");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: "Earlier version" })).toHaveCount(1);
+  await search.fill("Tx-Mixed");
+  await expect(rows).toHaveCount(2);
+  await search.fill("tx-mixed");
+  await expect(page.getByText("No matching Finances breakdowns", { exact: true })).toBeVisible();
 });

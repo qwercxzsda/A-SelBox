@@ -6,7 +6,7 @@ import { openWorkspaceTab } from "./raw-data-fixtures.mjs";
 
 for (const [tab, label, placeholder] of [
   ["Transactions", "Search", "SKU, type, source, or marketplace"],
-  ["Finances", "Search", "SKU, type, or marketplace"],
+  ["Finances", "Search", "SKU, type, marketplace, transaction ID or order ID"],
   ["Current fees", "Search SKUs", "SKU or company"],
   ["Payout reports", "Search", "Month, marketplace, or currency"],
   ["Inventory", "Search", "SKU, marketplace, health, or recommendation"],

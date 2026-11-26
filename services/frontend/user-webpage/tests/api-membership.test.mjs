@@ -112,7 +112,7 @@ test("account directory rejects malformed company IDs and unrelated filters befo
     { companyIds: [COMPANY_ID], sources: ["STORAGE"] },
     { companyIds: [COMPANY_ID], types: ["RESTOCKING"] },
     { companyIds: [COMPANY_ID], dateFrom: "2026-10-01" },
-    { companyIds: [COMPANY_ID], feeApplicability: ["applicable"] },
+    { companyIds: [COMPANY_ID], feeStatuses: ["applied"] },
   ]) {
     const options = pageRequest("accounts", { filters: datasetFilters(filters) });
     await assert.rejects(client.fetchDatasetPage(options));

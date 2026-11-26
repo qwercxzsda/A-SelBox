@@ -45,10 +45,7 @@ export const TABLE_COLUMNS: Record<TableDatasetKey, readonly ColumnDefinition[]>
       ...column("source_amount", "Reported amount", "money"),
       secondary: column("quantity", "Quantity", "quantity"),
     },
-    {
-      ...column("fee_amount", "Service fee", "money"),
-      secondary: column("fee_rate_percent", "Fee rate", "percent"),
-    },
+    column("fee_amount", "Service fee", "money"),
     column("company_amount", "Company amount", "money"),
   ],
   finances: [

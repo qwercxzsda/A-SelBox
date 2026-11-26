@@ -183,7 +183,7 @@ test("daily and weekly charts share all applied transaction filters and replace 
   await types.getByLabel("Search type", { exact: true }).fill("Product sales");
   await types.getByRole("checkbox", { name: "Product sales", exact: true }).check();
   await types.getByRole("button", { name: "Close options", exact: true }).click();
-  await selectColumnOptions(page, "Service fee", ["Applicable"]);
+  await selectColumnOptions(page, "Service fee", ["Fee applied"]);
   await page.getByLabel("Search", { exact: true }).fill("ALPHA");
   const scope = {
     p_filter: {
@@ -194,7 +194,7 @@ test("daily and weekly charts share all applied transaction filters and replace 
       skus: ["ALPHA"],
       sources: ["FINANCES"],
       amount_types: ["PRODUCT_SALES"],
-      fee_applicable: true,
+      fee_statuses: ["APPLIED"],
       search_skus: ["ALPHA"],
       search_amount_types: [],
       search_marketplaces: [],

@@ -10,8 +10,8 @@ from services.db.supabase.tests.reference_fixture import ReferenceFixture
 from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
 
 
-class FinancialSourceLookupTests(SourceModelFixture):
-    def test_lookup_keeps_current_and_retained_captures_separate_and_paged(self) -> None:
+class SourceIdFilterTests(SourceModelFixture):
+    def test_transaction_id_keeps_current_and_retained_captures_separate_and_paged(self) -> None:
         capture = self.acquisition()
         original = self.transaction("4.100000001") | {"transaction_id": "AMAZON-EXACT"}
         _, old = self.finances([original], acquisition_id=capture)
@@ -23,7 +23,7 @@ class FinancialSourceLookupTests(SourceModelFixture):
         administrator = self.administrator()
         rows = self.as_user(
             administrator,
-            "select public.financial_source_transaction_lookup('AMAZON-EXACT')->'rows'",
+            "select public.source_transaction_page('{\"amazon_ids\":[\"AMAZON-EXACT\"]}' )->'rows'",
         )[0][0]
         self.assertIsInstance(rows, list)
         rows = cast(list[dict[str, str]], rows)
@@ -36,13 +36,14 @@ class FinancialSourceLookupTests(SourceModelFixture):
         for offset in range(2):
             page = self.as_user(
                 administrator,
-                "select public.financial_source_transaction_lookup('AMAZON-EXACT',1,%s)",
+                'select public.source_transaction_page(\'{"amazon_ids":["AMAZON-EXACT"]}\' ,1,%s)',
                 (offset,),
             )[0][0]
             self.assertEqual(page, {"rows": [rows[offset]]})
         self.assertEqual(
             self.as_user(
-                administrator, "select public.financial_source_transaction_lookup('AMAZON')"
+                administrator,
+                'select public.source_transaction_page(\'{"amazon_ids":["AMAZON"]}\')',
             ),
             [({"rows": []},)],
         )
@@ -56,7 +57,7 @@ class FinancialSourceLookupTests(SourceModelFixture):
             [("4.100000001",)],
         )
 
-    def test_lookup_and_detail_are_administrator_only_even_for_owned_rows(self) -> None:
+    def test_page_and_detail_are_administrator_only_even_for_owned_rows(self) -> None:
         company, _ = self.owner()
         self.finances([self.transaction("0")])
         row = self.connection.execute(
@@ -75,12 +76,12 @@ class FinancialSourceLookupTests(SourceModelFixture):
             with self.assertRaises(InsufficientPrivilege):
                 self.as_user(user, "select public.financial_source_record('FINANCES',%s,%s)", row)
             with self.assertRaises(InsufficientPrivilege):
-                self.as_user(user, "select public.financial_source_transaction_lookup('any')")
+                self.as_user(user, "select public.source_transaction_page()")
         self.assertEqual(
             self.connection.execute(
                 "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace "
                 "where n.nspname='public' and p.proname in ('financial_source_record',"
-                "'financial_source_transaction_lookup') and not p.prosecdef and p.provolatile='s' "
+                "'source_transaction_page') and not p.prosecdef and p.provolatile='s' "
                 "and has_function_privilege('authenticated',p.oid,'EXECUTE') "
                 "and not has_function_privilege('anon',p.oid,'EXECUTE') "
                 "and not has_function_privilege('service_role',p.oid,'EXECUTE')"
@@ -88,22 +89,8 @@ class FinancialSourceLookupTests(SourceModelFixture):
             (2,),
         )
 
-    def test_lookup_limits_and_source_identity_are_validated(self) -> None:
+    def test_source_identity_is_validated(self) -> None:
         administrator = self.administrator()
-        for native, limit, offset in (
-            (None, 25, 0),
-            (" ", 25, 0),
-            ("x" * 513, 25, 0),
-            ("a", 101, 0),
-            ("a", 0, 0),
-            ("a", 1, -1),
-        ):
-            with self.subTest(native=native, limit=limit), self.assertRaises(InvalidParameterValue):
-                self.as_user(
-                    administrator,
-                    "select public.financial_source_transaction_lookup(%s,%s,%s)",
-                    (native, limit, offset),
-                )
         with self.assertRaises(InvalidParameterValue):
             self.as_user(
                 administrator,
@@ -140,8 +127,8 @@ class FinancialSourceLookupTests(SourceModelFixture):
                 self.as_user(user, "select public.source_transaction_count()")
 
 
-class CustomerOrderLookupTests(ReferenceFixture):
-    def test_order_lookup_finds_every_amount_of_each_matching_transaction(self) -> None:
+class CustomerOrderFilterTests(ReferenceFixture):
+    def test_order_id_finds_every_amount_of_each_matching_transaction(self) -> None:
         order = "249-5281644-1142262"
         self.insert_finances(
             [
@@ -150,17 +137,22 @@ class CustomerOrderLookupTests(ReferenceFixture):
                 {"route": "SELBOX", "order": order + "0", "amount": "4"},
             ]
         )
-        lookup = "select public.financial_source_transaction_lookup(p_amazon_id => %s)->'rows'"
+        lookup = "select public.source_transaction_page(%s)->'rows'"
         administrator = self.administrator()
-        rows = cast(list[dict[str, str]], self.as_user(administrator, lookup, (order,))[0][0])
+        rows = cast(
+            list[dict[str, str]],
+            self.as_user(administrator, lookup, (Jsonb({"amazon_ids": [order]}),))[0][0],
+        )
         self.assertCountEqual([row["amount"] for row in rows], ["1", "2", "3"])
         self.assertEqual(len({row["transaction_id"] for row in rows}), 2)
-        self.assertEqual(self.as_user(administrator, lookup, (order[:-1],)), [([],)])
+        self.assertEqual(
+            self.as_user(administrator, lookup, (Jsonb({"amazon_ids": [order[:-1]]}),)), [([],)]
+        )
         page = self.as_user(
             administrator,
-            "select public.financial_source_transaction_lookup(%s, 1, 1)->'rows'",
-            (order,),
+            "select public.source_transaction_page(%s, 1, 1)->'rows'",
+            (Jsonb({"amazon_ids": [order]}),),
         )
         self.assertEqual(page, [([rows[1]],)])
         with self.assertRaises(InsufficientPrivilege):
-            self.as_user(self.member(self.company), lookup, (order,))
+            self.as_user(self.member(self.company), lookup, (Jsonb({"amazon_ids": [order]}),))

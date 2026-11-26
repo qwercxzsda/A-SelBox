@@ -50,8 +50,15 @@ class FrontendClientTests(LocalWorkflowCase):
         for index in range(2):
             seller = f"{self.seller}-{index}"
             company = company_with_fees(self.database, seller)
-            observation = archived_finances(self.storage, seller, end_date=month_end)
-            preprocess_finances_acquisition(self.database, self.storage, observation)
+            for quantity in (1, 2):
+                observation = archived_finances(
+                    self.storage,
+                    seller,
+                    end_date=month_end,
+                    quantity=quantity,
+                    order_id=f"Order-{seller}",
+                )
+                preprocess_finances_acquisition(self.database, self.storage, observation)
             publish_removal_reference(self.database, self.storage, seller)
             member_id, member_token = self.create_member(company)
             members.append({"userId": member_id, "token": member_token, "company": company})

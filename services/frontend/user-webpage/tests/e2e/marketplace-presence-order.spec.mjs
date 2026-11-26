@@ -136,9 +136,18 @@ for (const width of [390, 1440]) {
       await expect(disclosure(title)).toHaveAttribute("aria-expanded", "true");
       await expect(visibleMarkets(title)).toHaveCount(marketplaces.length);
     }
-    const count = summaryPeriods(page, "Amazon.sg").selected.getByText("26,725 records");
-    // A wide card keeps the count on one line; a phone card lets it wrap, leaving room for amounts.
-    await expect(count).toHaveCSS("white-space", width >= 1200 ? "nowrap" : "normal");
+    const primary = summaryPeriods(page, "Amazon.sg").selected;
+    await expect(
+      primary.getByRole("row", { name: "Amazon.sg USD totals", exact: true }),
+    ).toHaveCount(1);
+    await expect(primary.getByRole("rowheader")).toHaveText("Amazon.sgUSD");
+    await expect(primary.locator("[data-record-count]")).toHaveText("26,725 records");
+    const france = summaryPeriods(page, "Amazon.fr").selected;
+    await expect(france.getByRole("row")).toHaveCount(2);
+    await expect(france.getByText("Amazon.fr", { exact: true })).toHaveCount(1);
+    await expect(
+      france.getByRole("row", { name: "Amazon.fr EUR totals", exact: true }),
+    ).toBeVisible();
     const canada = summaryPeriods(page, "Amazon.ca");
     await expect(summaryAmount(canada.month, "Reported amount")).toHaveText("0.00 USD");
     await expect(canada.month.locator("[data-record-count]")).toHaveAttribute(

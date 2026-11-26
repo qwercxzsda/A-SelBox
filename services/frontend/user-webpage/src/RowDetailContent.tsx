@@ -5,6 +5,7 @@ import { use, type ReactNode } from "react";
 import { Text } from "@mantine/core";
 import type { CanonicalRow, TableDatasetKey } from "./api/types.ts";
 import { TableCellValue } from "./Cell.tsx";
+import { ServiceFeeValue } from "./ServiceFeeValue.tsx";
 import { PayoutAmounts } from "./PayoutAmounts.tsx";
 import { AdditionalDetails } from "./AdditionalDetails.tsx";
 import { FinancesRecordFields } from "./FinancesRecordFields.tsx";
@@ -21,7 +22,6 @@ const TRANSACTION_AMOUNT_ORDER = [
   "base_amount",
   "tax_amount",
   "source_amount",
-  "fee_rate_percent",
   "fee_amount",
   "company_amount",
 ];
@@ -72,11 +72,14 @@ export function RowDetailContent({
     value:
       column.key === "sku" && row.sku && onShowTransactions ? (
         <SkuTransactionLink sku={row.sku} onShowTransactions={onShowTransactions} />
+      ) : column.key === "fee_amount" && row.fee_status ? (
+        <ServiceFeeValue row={row} labelled />
       ) : (
         <TableCellValue column={column} companies={companies} row={row} />
       ),
   }));
   const shown = new Set([...TABLE_COLUMNS[dataset], ...columns].map((column) => column.key));
+  if (dataset === "live") shown.add("fee_rate_percent");
   if (reference) {
     fields.unshift({
       key: "reference",

@@ -6,10 +6,11 @@
 -- lists are the client's text search resolved to exact values: a row matches when any of
 -- them names it, and empty search lists match nothing.
 create type private.transaction_filter as (
-    date_from date, date_to date, company_ids uuid [], skus text [], marketplaces text [],
-    sources text [], amount_types text [], fee_applicable boolean, search_skus text [],
+    date_from date, date_to date, company_ids uuid [], selbox boolean, skus text [],
+    marketplaces text [],
+    sources text [], amount_types text [], fee_statuses text [], search_skus text [],
     search_amount_types text [], search_marketplaces text [], search_sources text [],
-    currency text, reference_ids text []
+    currency text, reference_ids text [], amazon_ids text []
 );
 
 -- Resolve the session's permitted companies once, before opening a read plan.
@@ -29,7 +30,8 @@ $$;
 -- the companies become those the caller may read: null for all, an empty list for none.
 -- It runs as its owner so that an invoker function can call it; the caller is still the
 -- session's account.
-create function private.transaction_filter(p_filter jsonb) returns private.transaction_filter
+create function private.transaction_filter(p_filter jsonb, p_raw boolean default false)
+returns private.transaction_filter
 language plpgsql stable security definer set search_path = '' as $$
 declare
     filter private.transaction_filter;
@@ -37,6 +39,12 @@ declare
 begin
     if p_filter is null or jsonb_typeof(p_filter) <> 'object' then
         raise exception 'The filter must be a JSON object' using errcode = '22023';
+    end if;
+    if (p_raw and p_filter ?| array['fee_statuses', 'selbox'])
+        or (not p_raw and p_filter ? 'amazon_ids')
+        or (p_filter ? 'selbox' and (not private.is_administrator()
+            or jsonb_typeof(p_filter->'selbox') <> 'boolean')) then
+        raise exception 'Invalid filter for this view' using errcode = '22023';
     end if;
     filter := jsonb_populate_record(filter, p_filter);
     unknown := p_filter - array(select jsonb_object_keys(to_jsonb(filter)));
@@ -53,6 +61,14 @@ begin
         raise exception 'The start date must be on or before the end date' using errcode = '22023';
     end if;
     perform private.validate_selection(filter.company_ids);
+    perform private.validate_selection(filter.fee_statuses);
+    perform private.validate_selection(filter.amazon_ids);
+    if not filter.fee_statuses <@ array['APPLIED', 'MISSING_FEE', 'NOT_APPLICABLE'] then
+        raise exception 'Invalid fee status' using errcode = '22023';
+    end if;
+    filter.fee_statuses := nullif(filter.fee_statuses, '{}');
+    filter.amazon_ids := nullif(filter.amazon_ids, '{}');
+    filter.selbox := nullif(filter.selbox, false);
     perform private.validate_selection(filter.skus);
     perform private.validate_selection(filter.reference_ids);
     perform private.validate_selection(filter.marketplaces);
@@ -87,9 +103,11 @@ $$;
 create function private.matches_transaction(
     p_filter private.transaction_filter, p_posted_at timestamptz, p_company_id uuid, p_sku text,
     p_marketplace_name text, p_source text, p_amount_type text, p_currency text,
-    p_fee_base numeric, p_reference_id text
+    p_fee_base numeric, p_fee_period_id uuid, p_reference_id text
 ) returns boolean language sql immutable parallel safe as $$
-    select (p_filter.company_ids is null or p_company_id = any(p_filter.company_ids))
+    select ((p_filter.company_ids is null and p_filter.selbox is null)
+        or p_company_id = any(p_filter.company_ids)
+        or (p_filter.selbox is true and p_company_id is null))
         and private.within_utc_days(p_posted_at, p_filter.date_from, p_filter.date_to)
         and (p_filter.currency is null or p_currency = p_filter.currency)
         and (p_filter.marketplaces is null
@@ -100,8 +118,14 @@ create function private.matches_transaction(
         and (p_filter.sources is null or p_source = any(p_filter.sources))
         and (p_filter.amount_types is null
             or p_amount_type collate "default" = any(p_filter.amount_types))
-        and (p_filter.fee_applicable is null
-            or (p_fee_base is not null) = p_filter.fee_applicable)
+        -- The fee status is spelled out as conditions on the fee base and the fee period:
+        -- the planner then knows a missing rate as an anti-join and an applied fee as a join.
+        and (p_filter.fee_statuses is null
+            or (p_fee_base is null and 'NOT_APPLICABLE' = any(p_filter.fee_statuses))
+            or (p_fee_base is not null and p_fee_period_id is not null
+                and 'APPLIED' = any(p_filter.fee_statuses))
+            or (p_fee_base is not null and p_fee_period_id is null
+                and 'MISSING_FEE' = any(p_filter.fee_statuses)))
         -- Each search list is tested for values first. The planner then sees only the
         -- lists that have some, and can answer a search from the indexes of their columns.
         and case
@@ -137,8 +161,7 @@ language sql stable as $$
     having (p_filter.date_from is null and p_filter.date_to is null) or count(*) > 0;
 $$;
 
--- Count and aggregate the amounts first. Batch provenance, fee-period rows and
--- display fields are only needed when returning detailed records.
+-- Count and aggregate without batch provenance or display fields.
 -- The direct amounts are their own function: a page seeks its edge among them alone.
 -- Both union branches below state plain base types. PostgreSQL flattens a UNION ALL only
 -- when its branches have identical column types, and only then can it drop unused columns
@@ -156,10 +179,21 @@ returns table (
     join private.source_units u on u.current_version_id = t.version_id and u.source = 'FINANCES'
     join private.finances_amounts a on a.version_id = t.version_id
     left join private.current_sku_assignments owner on a.route = 'SKU' and a.sku = owner.sku
+    -- Fee periods are read only when the filter must tell an applied fee from a missing
+    -- rate, that is, when it selects exactly one of the two. Otherwise the condition is a
+    -- constant false in the custom plan, the planner drops the join, and every amount with
+    -- a fee base reads as a missing rate: the filter then treats both statuses alike.
+    left join public.sku_fee_periods p
+        on p_filter.fee_statuses is not null
+        and ('APPLIED' = any(p_filter.fee_statuses)) <> ('MISSING_FEE' = any(p_filter.fee_statuses))
+        and a.fee_base is not null and p.assignment_version_id = owner.assignment_version_id
+        and p.marketplace_name = t.marketplace_name and t.posted_date >= lower(p.valid_period)
+        and (upper(p.valid_period) is null or t.posted_date < upper(p.valid_period))
     where t.is_activity and (a.route = 'SELBOX' or (a.route = 'SKU'
         and owner.company_id is not null))
         and private.matches_transaction(p_filter, t.posted_at, owner.company_id, a.sku,
-            t.marketplace_name, 'FINANCES', a.amount_type, t.currency, a.fee_base, null);
+            t.marketplace_name, 'FINANCES', a.amount_type, t.currency, a.fee_base,
+            p.assignment_version_id, null);
 $$;
 
 create function private.filtered_transaction_measures(p_filter private.transaction_filter)
@@ -178,7 +212,7 @@ returns table (
         d.marketplace, p_filter.amount_types) r
     where r.outcome in ('COMPANY', 'SELBOX') and private.matches_transaction(
         p_filter, r.posted_at, r.company_id, r.sku, r.marketplace_name, r.source, r.amount_type,
-        r.currency, null, r.reference_id);
+        r.currency, null, null, r.reference_id);
 $$;
 
 create function private.transaction_count(p_filter jsonb) returns text
@@ -289,7 +323,8 @@ begin
                 d.first_day, d.until_day, d.marketplace, ($1).amount_types
             ) c
             where private.matches_transaction($1, c.posted_at, c.company_id, c.sku,
-                c.marketplace_name, c.source, c.amount_type, c.currency, c.fee_base, c.reference_id)
+                c.marketplace_name, c.source, c.amount_type, c.currency, c.fee_base,
+                c.fee_period_id, c.reference_id)
             %5$s
         ),
         page as (select * from facts order by %1$I %2$s, source %3$s,

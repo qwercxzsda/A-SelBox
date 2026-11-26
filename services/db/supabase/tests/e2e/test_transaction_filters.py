@@ -67,9 +67,9 @@ class TransactionFilterTests(LocalWorkflowCase):
                 {"marketplaces": ["Amazon.com", "Amazon.com"]},
                 {"marketplaces": ["Amazon.com", "Amazon.co.uk"]},
                 {"marketplaces": ["Amazon.com", "not-a-marketplace"]},
-                {"fee_applicable": None},
-                {"fee_applicable": True},
-                {"marketplaces": ["Amazon.com"], "fee_applicable": True},
+                {"fee_statuses": None},
+                {"fee_statuses": ["APPLIED"]},
+                {"marketplaces": ["Amazon.com"], "fee_statuses": ["APPLIED"]},
             )
             for filters in matching:
                 with self.subTest(role=role, filters=filters):
@@ -77,7 +77,7 @@ class TransactionFilterTests(LocalWorkflowCase):
                         token, filters, companies=companies, expected_count=count
                     )
             self.assert_page_and_count(
-                token, {"fee_applicable": False}, companies=set(), expected_count=0
+                token, {"fee_statuses": ["NOT_APPLICABLE"]}, companies=set(), expected_count=0
             )
             self.assert_page_and_count(
                 token, {"reference_ids": ["unknown"]}, companies=set(), expected_count=0
@@ -87,7 +87,7 @@ class TransactionFilterTests(LocalWorkflowCase):
                     "POST",
                     "/rest/v1/rpc/transaction_page",
                     token=token,
-                    json={"p_filter": {"fee_applicable": True}, "p_direction": direction},
+                    json={"p_filter": {"fee_statuses": ["APPLIED"]}, "p_direction": direction},
                 )
                 self.assertEqual(dated.status_code, 200)
                 ordering = [

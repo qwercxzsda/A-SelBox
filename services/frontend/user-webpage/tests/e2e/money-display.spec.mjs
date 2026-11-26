@@ -62,7 +62,7 @@ for (const [dataset, tab] of [
     await expect(drawer.getByText(examples[2][1], { exact: true })).toBeVisible();
     if (dataset === "live") {
       await expect(drawer.locator(".field-label").filter({ hasText: /^Quantity$/ })).toHaveCount(1);
-      await expect(drawer.locator(".field-label").filter({ hasText: /^Fee rate$/ })).toHaveCount(1);
+      await expect(drawer.getByText("Fee rate: 5.123456%", { exact: true })).toBeVisible();
     }
     await drawer.getByRole("button", { name: "Additional details", exact: true }).click();
     const metadata = drawer.getByRole("table", { name: "Additional record details", exact: true });

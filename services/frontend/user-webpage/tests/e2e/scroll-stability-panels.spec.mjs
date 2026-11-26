@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { financesRow } from "./api-fixtures.mjs";
-import { openSourceLookup } from "./financial-source-fixtures.mjs";
 import {
   monthsTable,
   reviewDrawer,
@@ -233,30 +232,6 @@ for (const viewport of VIEWPORTS) {
         held,
         settled: () => expect(records.locator("tbody tr")).toHaveCount(50),
       });
-    });
-
-    test("Find transaction's pager above the matches pages in place", async ({ page }) => {
-      const { lookup, table } = await openSourceLookup(page, { count: 60 });
-      const pager = lookup.getByRole("navigation", { name: "Pagination for matches", exact: true });
-      const step = (name) => pager.getByRole("button", { name, exact: true });
-      const results = lookup.getByRole("region", { name: "Amazon transaction results" });
-      for (const [name, shown] of [
-        ["Next matches", "Page 2"],
-        ["Next matches", "Page 3"],
-        ["Previous matches", "Page 2"],
-      ]) {
-        await expectStays(page, [pager, step(name)], {
-          action: () => clickAt(page, step(name)),
-          settled: () => expect(pager).toContainText(shown),
-        });
-        await expect(results).toBeFocused();
-      }
-      await expect(table.locator("tbody tr")).toHaveCount(25);
-      const bottom = lookup.getByRole("navigation", { name: "Pagination for matches at bottom" });
-      await placeAt(page, bottom, 0.5);
-      await clickAt(page, bottom.getByRole("button", { name: /^Previous/ }));
-      await expect(pager).toContainText("Page 1");
-      await expect(pager).toBeInViewport({ ratio: 1 });
     });
   });
 }

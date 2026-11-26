@@ -43,7 +43,7 @@ export function transactionReference(row: CanonicalRow | null, kind = row?.route
 
 export function transactionDestinations(row: CanonicalRow, nativeId?: string) {
   const targets: { dataset: RecordDestination; search: string; label: string }[] = [];
-  if (row.sku && row.fee_rate_percent && row.fee_status !== "NOT_APPLICABLE")
+  if (row.sku && (row.fee_status === "APPLIED" || row.fee_status === "MISSING_FEE"))
     targets.push({ dataset: "fees", search: row.sku, label: "Fee periods" });
   if (nativeId) targets.push({ dataset: "assignments", search: nativeId, label: "Assignment" });
   return targets;

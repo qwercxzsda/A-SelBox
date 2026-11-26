@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
-import { Text } from "@mantine/core";
+import { RecordNavigation } from "./record-navigation.ts";
+import { use, useRef } from "react";
+import { Button, Text } from "@mantine/core";
 import type { Identity } from "./auth-session.ts";
 import type { CanonicalRow } from "./api/types.ts";
 import { apiClient } from "./api/client.ts";
@@ -28,6 +29,7 @@ export function PayoutSetupBlockers({
   companyId: string;
   month: string;
 }) {
+  const navigate = use(RecordNavigation);
   const listRef = useRef<HTMLDivElement>(null);
   const [pageIndex, setPageIndex] = useWorkspacePreference(
     `payout-setup:${companyId}:${month}`,
@@ -76,11 +78,28 @@ export function PayoutSetupBlockers({
             label="Payout setup requirements"
             rows={rows}
             rowKey={(row) => `${row.sku ?? ""}:${row.marketplace_name ?? ""}`}
+            renderCell={(row, column) => {
+              const sku = row.sku;
+              return column.key === "action" ? (
+                sku && navigate ? (
+                  <Button
+                    size="compact-xs"
+                    variant="subtle"
+                    onClick={() => {
+                      navigate("fees", sku);
+                    }}
+                  >
+                    Fee periods
+                  </Button>
+                ) : null
+              ) : undefined;
+            }}
             columns={[
               { key: "sku", kind: "sku", label: "SKU", empty: "Unavailable SKU" },
               { key: "marketplace_name", kind: "marketplace", label: "Marketplace" },
               { key: "first_date", kind: "day", label: "First affected date" },
               { key: "last_date", kind: "day", label: "Last affected date" },
+              { key: "action", label: "Action" },
             ]}
           />
         ) : null}

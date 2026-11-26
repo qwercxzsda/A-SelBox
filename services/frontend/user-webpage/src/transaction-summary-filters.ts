@@ -2,7 +2,7 @@ import type { AppAccount, TransactionSummaryScope } from "./api/types.ts";
 import type { SummaryFilter } from "./SummaryFilters.tsx";
 import { companyLabel } from "./view-model.ts";
 import { humanizeCode } from "./categories.ts";
-import { feeApplicabilityLabels, filterOptions, transactionTypeValues } from "./filter-options.ts";
+import { feeStatusLabels, filterOptions, transactionTypeValues } from "./filter-options.ts";
 import { transactionTypeSelectionLabels } from "./transaction-type-groups.ts";
 
 /** Describe the scope captured when the totals drawer was opened. */
@@ -26,8 +26,8 @@ export function transactionSummaryFilters(
         ),
       },
       {
-        label: "Fee rate",
-        values: feeApplicabilityLabels(scope.feeApplicability),
+        label: "Service fee",
+        values: feeStatusLabels(scope.feeStatuses),
       },
       { label: "Search", values: scope.search ? [scope.search] : [] },
     ] satisfies SummaryFilter[]

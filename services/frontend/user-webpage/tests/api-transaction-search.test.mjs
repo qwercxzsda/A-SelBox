@@ -33,7 +33,9 @@ test("resolved search preserves OR sets separately from column filters and disti
       pageRequest(dataset, { search: "no catalog match", searchValues: searchValues() }),
     );
     const searchKeys = ["search_skus", "search_amount_types", "search_marketplaces"];
-    for (const key of searchKeys) assert.deepEqual(requests[1].p_filter[key], []);
+    if (dataset === "finances")
+      assert.deepEqual(requests[1].p_filter, { amazon_ids: ["no catalog match"] });
+    else for (const key of searchKeys) assert.deepEqual(requests[1].p_filter[key], []);
     await client.fetchDatasetCount({ dataset, accessToken: "test-access", search: "" });
     assert.deepEqual(requests[2], { p_filter: {} });
   }

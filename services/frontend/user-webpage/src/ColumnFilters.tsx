@@ -144,8 +144,21 @@ export function SelectionFilter({
           <Checkbox
             key={option.value}
             ref={index === 0 ? firstOption : undefined}
-            className="column-menu-option"
-            label={<span title={option.title}>{option.label}</span>}
+            className={
+              option.separated && index > 0
+                ? "column-menu-option column-menu-option-separated"
+                : "column-menu-option"
+            }
+            label={
+              <span title={option.title}>
+                {option.sign && (
+                  <span className="column-menu-option-sign" aria-hidden="true">
+                    {option.sign}
+                  </span>
+                )}
+                {option.label}
+              </span>
+            }
             description={option.description}
             checked={filter.value.includes(option.value)}
             onChange={(event) => {

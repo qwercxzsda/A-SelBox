@@ -11,7 +11,8 @@ import {
   writeAssignmentLocation,
   type AssignmentListState,
 } from "./assignments-view.ts";
-import { decodePayoutHistoryState } from "./payout-report-view.ts";
+import { decodeReadinessDrawer, decodePayoutHistoryState } from "./payout-report-view.ts";
+import { SELBOX_COMPANY } from "./filter-options.ts";
 import { decodePayoutVersionSelection } from "./payout-report-scope.ts";
 import { decodeFinancialReviewView } from "./financial-review-view.ts";
 import { withoutWorkspaceLocation } from "./router-search.ts";
@@ -64,6 +65,8 @@ export function locationPreference(
   if (name === "datasets" && listed) {
     const views = isJsonObject(saved) ? saved : {};
     const view = readDatasetLocation(p, listed);
+    if (account.access_role !== "administrator")
+      view.filters.companyIds = view.filters.companyIds.filter((id) => id !== SELBOX_COMPANY);
     if (listed === "payouts") view.selectedRowId = selected?.reportId ?? null;
     return { ...views, [listed]: view };
   }
@@ -72,6 +75,13 @@ export function locationPreference(
     if (account.access_role !== "administrator") view.companyIds = [];
     return view;
   }
+  if (name === "payout-readiness-drawer" && tab === "payouts")
+    return account.access_role === "administrator" && !selected
+      ? decodeReadinessDrawer({
+          month: p.get("readiness"),
+          page: Number(p.get("readinessPage")) - 1,
+        })
+      : null;
   if (name === "payout-report-history" && tab === "payouts") {
     return { ...decodePayoutHistoryState(saved), selected };
   }
@@ -126,6 +136,15 @@ export function workspaceLocation(url: URL, account: AppAccount, preferences: Pr
     const view = decodeDatasetView(isJsonObject(views) ? views[tab] : null, tab);
     writeDatasetLocation(p, view);
     if (tab === "payouts") {
+      const drawer = decodeReadinessDrawer(
+        preferences.has("payout-readiness-drawer")
+          ? preferences.get("payout-readiness-drawer")
+          : locationPreference(url, account, "payout-readiness-drawer", null),
+      );
+      if (drawer && account.access_role === "administrator" && !view.selectedRowId) {
+        p.set("readiness", drawer.month);
+        if (drawer.page) p.set("readinessPage", String(drawer.page + 1));
+      }
       const history = decodePayoutHistoryState(preferences.get("payout-report-history"));
       if (history.selected?.reportId === view.selectedRowId) selected = history.selected;
       if (

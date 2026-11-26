@@ -40,27 +40,6 @@ test("source record uses exact row and version and keeps monetary text", async (
   assert.equal(result.id, record.id);
 });
 
-test("Amazon transaction ID lookup is exact, bounded, and distinguishes retained observations", async () => {
-  const client = createApiClient(SETTINGS, async (url, init) => {
-    assert.equal(new URL(url).pathname, "/rest/v1/rpc/financial_source_transaction_lookup");
-    assert.deepEqual(JSON.parse(init.body), {
-      p_amazon_id: "NATIVE-EXACT",
-      p_limit: 26,
-      p_offset: 25,
-    });
-    return responseJson({
-      rows: Array.from({ length: 26 }, () => ({ ...record, is_current: "false" })),
-    });
-  });
-  const result = await client.fetchFinancialSourceTransactions("access", "NATIVE-EXACT", 1);
-  assert.equal(result.rows.length, 25);
-  assert.equal(result.hasNext, true);
-  const { source, rowId, versionId } = result.rows[0];
-  assert.deepEqual({ source, rowId, versionId }, selection);
-  assert.equal(result.rows[0].is_current, "false");
-  assert.equal(result.rows[0].amount, record.amount);
-});
-
 test("source detail fails closed on substituted version or numeric JSON amounts", async () => {
   for (const response of [
     { ...record, version_id: COMPANY_ID },
@@ -73,30 +52,6 @@ test("source detail fails closed on substituted version or numeric JSON amounts"
   const client = createApiClient(SETTINGS, async () => responseJson(null));
   assert.equal(await client.fetchFinancialSourceRecord("access", selection), null);
   assert.equal(decodeFinancialSourceSelection({ ...selection, rowId: "not-id" }), null);
-});
-
-test("lookup rejects malformed requests, bare arrays and mismatched transaction IDs", async () => {
-  for (const invalid of [{ id: "malformed" }, { version_id: null }, { version_id: "malformed" }]) {
-    const client = createApiClient(SETTINGS, async () =>
-      responseJson({ rows: [{ ...record, ...invalid, is_current: "true" }] }),
-    );
-    await assert.rejects(
-      client.fetchFinancialSourceTransactions("access", "NATIVE-EXACT"),
-      /invalid source record/,
-    );
-  }
-  const noRequest = createApiClient(SETTINGS, () => assert.fail("Unexpected request"));
-  for (const id of ["", " ", "a".repeat(513)])
-    await assert.rejects(noRequest.fetchFinancialSourceTransactions("access", id));
-  await assert.rejects(noRequest.fetchFinancialSourceTransactions("access", "native", -1));
-  const client = createApiClient(SETTINGS, async () =>
-    responseJson({ rows: [{ ...record, transaction_id: "wrong", is_current: "true" }] }),
-  );
-  await assert.rejects(client.fetchFinancialSourceTransactions("access", "NATIVE-EXACT"));
-  const bare = createApiClient(SETTINGS, async () =>
-    responseJson([{ ...record, is_current: "true" }]),
-  );
-  await assert.rejects(bare.fetchFinancialSourceTransactions("access", "NATIVE-EXACT"));
 });
 
 test("record links use the assignment ID before the SKU and require the matching reason or route", () => {
@@ -159,30 +114,16 @@ test("transaction reference uses the outcome source, route and scoped Amazon ID"
 });
 
 test("transaction fee action requires an applicable rate and SKU", () => {
-  const row = { sku: "SKU-1", fee_rate_percent: "0" };
+  const row = { sku: "SKU-1", fee_status: "APPLIED", fee_rate_percent: "0" };
   assert.deepEqual(transactionDestinations(row), [
     { dataset: "fees", search: row.sku, label: "Fee periods" },
   ]);
-  assert.deepEqual(transactionDestinations({ ...row, fee_rate_percent: null }), []);
+  assert.deepEqual(
+    transactionDestinations({ ...row, fee_status: "MISSING_FEE", fee_rate_percent: null }),
+    transactionDestinations(row),
+  );
   assert.deepEqual(transactionDestinations({ ...row, fee_status: "NOT_APPLICABLE" }), []);
   assert.deepEqual(transactionDestinations({ ...row, sku: null }), []);
-});
-
-test("order lookup accepts amounts from distinct transactions of the exact order", async () => {
-  const order = "249-5281644-1142262";
-  const rows = ["TX-1", "TX-2"].map((transaction_id) => ({
-    ...record,
-    transaction_id,
-    customer_order_id: order,
-    is_current: "true",
-  }));
-  const client = createApiClient(SETTINGS, async () => responseJson({ rows }));
-  const result = await client.fetchFinancialSourceTransactions("access", order);
-  assert.deepEqual(
-    result.rows.map((row) => row.transaction_id),
-    ["TX-1", "TX-2"],
-  );
-  await assert.rejects(client.fetchFinancialSourceTransactions("access", order.slice(0, -1)));
 });
 
 test("document charges use both source IDs and preserve exact amounts and counts", async () => {

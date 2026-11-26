@@ -70,23 +70,28 @@ for (const [dataset, tab] of [
       "v0",
       "missing_fee",
       "document-1",
-      "native-only",
       "ACCOUNT_FEE",
-      ...(dataset === "live" ? [] : ["REMOVAL_ORDER", "Monthly storage report", "Finances"]),
+      // Finances also searches by ID, so there its transaction ID is not hidden.
+      ...(dataset === "live"
+        ? ["native-only"]
+        : ["REMOVAL_ORDER", "Monthly storage report", "Finances"]),
     ]) {
       const previous = fixture.requests.length;
       await page.getByLabel("Search", { exact: true }).fill(hidden);
       await expect.poll(() => fixture.requests.length).toBeGreaterThan(previous);
       await expect(page.getByText(DATASET_NO_MATCH[dataset], { exact: true })).toBeVisible();
       await expect(table.getByRole("row")).toHaveCount(1);
-      const filter = fixture.requests.at(-1).args.p_filter;
-      for (const key of [
-        "search_skus",
-        "search_amount_types",
-        "search_marketplaces",
-        ...(dataset === "live" ? ["search_sources"] : []),
-      ])
-        expect(filter[key]).toEqual([]);
+      // Transactions sends the empty sets; Finances reads unmatched text as an Amazon ID.
+      expect(fixture.requests.at(-1).args.p_filter).toEqual(
+        dataset === "live"
+          ? {
+              search_skus: [],
+              search_amount_types: [],
+              search_marketplaces: [],
+              search_sources: [],
+            }
+          : { amazon_ids: [hidden] },
+      );
     }
     await page.getByLabel("Search", { exact: true }).clear();
     await expect(table.getByRole("row")).toHaveCount(cases.length + 1);

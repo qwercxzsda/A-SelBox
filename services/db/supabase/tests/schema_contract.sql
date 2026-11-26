@@ -206,6 +206,13 @@ begin
     ) then
         raise exception 'Private functions are reachable only behind an entry point of their name';
     end if;
+    if to_regprocedure('public.financial_source_transaction_lookup(text,integer,bigint)') is not null
+        or (select count(*) from pg_attribute
+            where attrelid = 'private.transaction_filter'::regclass
+                and ((attname in ('fee_statuses', 'amazon_ids') and atttypid = 'text[]'::regtype)
+                    or (attname = 'selbox' and atttypid = 'boolean'::regtype))) <> 3 then
+        raise exception 'Unexpected transaction filter contract';
+    end if;
     if to_regclass('public.live_company_components') is not null
         or to_regclass('public.finances_amount_records') is not null
         or has_table_privilege('authenticated', 'private.reference_records', 'SELECT')

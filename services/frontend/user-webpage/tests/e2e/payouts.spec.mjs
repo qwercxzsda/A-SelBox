@@ -41,7 +41,7 @@ for (const role of ["administrator", "member"]) {
         .getByRole("table", { name: "Financial records", exact: true })
         .getByText("Latest", { exact: true }),
     ).toBeVisible();
-    expect(fixture.payoutReadinessRequests ?? []).toHaveLength(0);
+    expect(fixture.payoutReadinessRequests ?? []).toHaveLength(1);
     expect(fixture.events.some(({ endpoint }) => endpoint.endsWith("payout_report_policy"))).toBe(
       false,
     );

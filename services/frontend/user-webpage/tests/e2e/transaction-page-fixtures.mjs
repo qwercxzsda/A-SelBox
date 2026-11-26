@@ -31,12 +31,13 @@ export function transactionFilterParams(args) {
   const params = new URLSearchParams();
   addSearch(params, filter);
   if (filter.currency) params.set("currency", `eq.${filter.currency}`);
-  if (filter.fee_applicable !== undefined && filter.fee_applicable !== null)
-    params.set("fee_applicable", String(filter.fee_applicable));
+  if (filter.selbox !== undefined) params.set("selbox", String(filter.selbox));
+  if (filter.amazon_ids?.length) params.set("amazon_ids", JSON.stringify(filter.amazon_ids));
   addUtcDates(params, filter);
   if (filter.company_ids?.length > 0)
     params.set("company_id", `in.(${[...filter.company_ids].sort().join(",")})`);
   for (const [field, values] of [
+    ["fee_status", filter.fee_statuses],
     ["sku", filter.skus],
     ["reference_id", filter.reference_ids],
     ["marketplace_name", filter.marketplaces],

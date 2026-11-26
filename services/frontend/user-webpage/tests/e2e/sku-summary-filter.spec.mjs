@@ -33,6 +33,7 @@ async function skuFixture(page, role = "member") {
     company_id: companyId,
     sku,
     amount_type: "PRODUCT_SALES",
+    fee_status: date === "2026-02-28" ? "NOT_APPLICABLE" : "APPLIED",
     source: date === "2026-02-28" ? "STORAGE" : "FINANCES",
     marketplace_name: date === "2026-02-28" ? "Amazon.co.jp" : "Amazon.com",
     source_amount: value,
@@ -194,9 +195,9 @@ test("member totals, type breakdowns and records intersect every selected filter
   await expectTotal(page, "Selected dates", "Amazon.com", "Reported amount", "10.00 USD");
   await page.getByLabel("Search", { exact: true }).fill("ALPHA");
   await expectEmpty(page, "Last month");
-  await selectValues(page, "Service fee", ["Not applicable"], ["Applicable", "Not applicable"]);
+  await selectValues(page, "Service fee", ["Not applicable"], ["Fee applied", "Not applicable"]);
   await expectEmpty(page, "Selected dates");
-  await selectValues(page, "Service fee", ["Applicable"], ["Applicable", "Not applicable"]);
+  await selectValues(page, "Service fee", ["Fee applied"], ["Fee applied", "Not applicable"]);
   await expectTotal(page, "Selected dates", "Amazon.com", "Reported amount", "10.00 USD");
 
   const scope = {
@@ -204,7 +205,7 @@ test("member totals, type breakdowns and records intersect every selected filter
       skus: ["ALPHA", "BETA"],
       sources: ["FINANCES"],
       amount_types: ["PRODUCT_SALES"],
-      fee_applicable: true,
+      fee_statuses: ["APPLIED"],
       search_skus: ["ALPHA"],
       search_amount_types: [],
       search_marketplaces: [],
@@ -213,7 +214,9 @@ test("member totals, type breakdowns and records intersect every selected filter
   };
   const periods = fixture.aggregateRequests.filter(
     ({ args }) =>
-      args.p_filter.fee_applicable === true && args.p_filter.search_skus?.includes("ALPHA"),
+      args.p_filter.fee_statuses?.length === 1 &&
+      args.p_filter.fee_statuses.includes("APPLIED") &&
+      args.p_filter.search_skus?.includes("ALPHA"),
   );
   expect(periods.map(({ args }) => [args.p_filter.date_from, args.p_filter.date_to])).toEqual(
     expect.arrayContaining([
@@ -238,7 +241,7 @@ test("member totals, type breakdowns and records intersect every selected filter
   const drawerFilters = dialog.getByRole("region", { name: "Applied filters", exact: true });
   await drawerFilters.evaluate((element) => element.style.setProperty("--ui-font-control", "15px"));
   await expect(drawerFilters).toHaveCSS("font-size", "15px");
-  for (const value of ["ALPHA", "BETA", "Amazon.com", "Finances", "Product sales", "Applicable"])
+  for (const value of ["ALPHA", "BETA", "Amazon.com", "Finances", "Product sales", "Fee applied"])
     await expect(drawerFilters).toContainText(value);
   const records = dialog.getByRole("table", { name: "Amount records", exact: true });
   await expect(records.locator("tbody tr")).toHaveCount(1);

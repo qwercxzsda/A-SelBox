@@ -1,3 +1,4 @@
+import { isFeeStatus, SELBOX_COMPANY } from "../filter-options.ts";
 import { DATASET_CONFIG, type DatasetConfig } from "./config.ts";
 import type { DatasetFilterField, DatasetFilters, TableDatasetKey } from "./types.ts";
 import { isUuid } from "./validation.ts";
@@ -56,11 +57,15 @@ export function requireDateRange(dateFrom: string, dateTo: string): void {
 /** Validate once for both RPC arguments and direct non-transaction REST requests. */
 export function datasetFilterValues(dataset: TableDatasetKey, filters?: DatasetFilters) {
   const config: DatasetConfig = DATASET_CONFIG[dataset];
-  const companyIds = companySelectionValues(filters?.companyIds);
+  const selected = filters?.companyIds;
+  const selbox = dataset === "live" && Array.isArray(selected) && selected.includes(SELBOX_COMPANY);
+  const companyIds = companySelectionValues(
+    selbox ? selected.filter((id) => id !== SELBOX_COMPANY) : selected,
+  );
   const referenceIds = textSelectionValues("reference_id", filters?.referenceIds);
   if (referenceIds.length && dataset !== "live")
     throw new Error(`This column cannot be filtered in ${config.label}`);
-  const feeApplicable = feeApplicabilityValue(filters?.feeApplicability);
+  const feeStatuses = feeStatusValues(filters?.feeStatuses);
   const dateFrom = filters?.dateFrom ?? "";
   const dateTo = filters?.dateTo ?? "";
   const selections = {
@@ -69,8 +74,8 @@ export function datasetFilterValues(dataset: TableDatasetKey, filters?: DatasetF
     source: textSelectionValues("source", filters?.sources),
     amount_type: textSelectionValues("amount_type", filters?.amountTypes),
   };
-  if (feeApplicable !== null && dataset !== "live")
-    throw new Error("Fee applicability filtering is unavailable for this view");
+  if (feeStatuses.length && dataset !== "live")
+    throw new Error("Fee status filtering is unavailable for this view");
   if (
     companyIds.length > 0 &&
     dataset !== "live" &&
@@ -85,15 +90,12 @@ export function datasetFilterValues(dataset: TableDatasetKey, filters?: DatasetF
     if (selections[field].length > 0 && !config.filterColumns.includes(field))
       throw new Error(`This column cannot be filtered in ${config.label}`);
   }
-  return { referenceIds, companyIds, dateFrom, dateTo, feeApplicable, selections };
+  return { referenceIds, companyIds, dateFrom, dateTo, selbox, feeStatuses, selections };
 }
 
-/** Type applicability is independent of whether a fee rate is zero, missing, or configured. */
-function feeApplicabilityValue(selection: string[] = []): boolean | null {
-  if (!Array.isArray(selection)) throw new Error("Choose valid fee applicability values");
-  const values = [...new Set(selection)];
-  if (values.some((value) => value !== "applicable" && value !== "not_applicable")) {
-    throw new Error("Choose valid fee applicability values");
-  }
-  return values.length === 1 ? values[0] === "applicable" : null;
+function feeStatusValues(selection: string[] = []): string[] {
+  // Spreading turns the holes of a sparse array into values, which are then rejected.
+  if (!Array.isArray(selection) || ![...selection].every(isFeeStatus))
+    throw new Error("Choose valid fee status values");
+  return [...new Set(selection)].map((value) => value.toUpperCase());
 }

@@ -138,7 +138,7 @@ test("company, SKU, and marketplace selections scope records and totals without 
       signal,
       sources: ["STORAGE"],
       amountTypes: ["PRODUCT_SALES"],
-      feeApplicability: ["applicable"],
+      feeStatuses: ["applied"],
       search: "SKU",
       searchValues: searchValues({ skus: ["SKU"] }),
     }),
@@ -149,7 +149,7 @@ test("company, SKU, and marketplace selections scope records and totals without 
       signal,
       sources: ["STORAGE"],
       amountTypes: ["PRODUCT_SALES"],
-      feeApplicability: ["applicable"],
+      feeStatuses: ["applied"],
       search: "SKU",
       searchValues: searchValues({ skus: ["SKU"] }),
     }),
@@ -190,7 +190,7 @@ test("company, SKU, and marketplace selections scope records and totals without 
     assert.equal(Object.hasOwn(args, "p_offset"), false);
     assert.deepEqual(args.p_filter.sources, ["STORAGE"]);
     assert.deepEqual(args.p_filter.amount_types, ["PRODUCT_SALES"]);
-    assert.equal(args.p_filter.fee_applicable, true);
+    assert.deepEqual(args.p_filter.fee_statuses, ["APPLIED"]);
     assert.deepEqual(args.p_filter.search_skus, ["SKU"]);
     assert.deepEqual(args.p_filter.search_amount_types, []);
     assert.equal(Object.hasOwn(args, "search"), false);
@@ -275,7 +275,7 @@ test("latest UTC discovery ignores every UI selection, including malformed UI st
       dateTo: "2020-01-01",
       sources: ["STORAGE"],
       amountTypes: ["PRODUCT_SALES"],
-      feeApplicability: ["applicable"],
+      feeStatuses: ["applied"],
       search: "filtered",
     },
   ]) {
@@ -375,13 +375,16 @@ test("invalid calendar periods and unsupported column filters fail before sendin
   assert.equal(requests, 0);
 });
 
-test("fee applicability uses the same selection for page RPC, counts, search, and reported amount ordering", async () => {
-  for (const [feeApplicability, expected] of [
+test("fee status uses the same selection for page RPC, counts, search, and reported amount ordering", async () => {
+  for (const [feeStatuses, expected] of [
     [[], undefined],
-    [["applicable"], true],
-    [["not_applicable"], false],
-    [["applicable", "applicable"], true],
-    [["not_applicable", "applicable"], undefined],
+    [["applied"], ["APPLIED"]],
+    [["not_applicable"], ["NOT_APPLICABLE"]],
+    [["applied", "applied"], ["APPLIED"]],
+    [
+      ["not_applicable", "missing_fee"],
+      ["NOT_APPLICABLE", "MISSING_FEE"],
+    ],
   ]) {
     const requests = [];
     const client = createApiClient(SETTINGS, async (url, init) => {
@@ -391,7 +394,7 @@ test("fee applicability uses the same selection for page RPC, counts, search, an
       assert.equal(new URL(url).pathname, "/rest/v1/rpc/transaction_page");
       return responseJson({ rows: [] });
     });
-    const filters = datasetFilters({ feeApplicability, skus: ["SKU"], dateFrom: "2026-09-01" });
+    const filters = datasetFilters({ feeStatuses, skus: ["SKU"], dateFrom: "2026-09-01" });
     await client.fetchDatasetPage(pageRequest("live", { filters }));
     await client.fetchDatasetCount({
       accessToken: "test-access",
@@ -417,7 +420,7 @@ test("fee applicability uses the same selection for page RPC, counts, search, an
       filters,
     });
     for (const args of requests) {
-      assert.equal(args.p_filter.fee_applicable, expected);
+      assert.deepEqual(args.p_filter.fee_statuses, expected);
       assert.deepEqual(args.p_filter.skus, ["SKU"]);
       assert.equal(args.p_filter.date_from, "2026-09-01");
     }
@@ -428,20 +431,17 @@ test("invalid fee selections and unsupported dataset fee filters fail before HTT
   const client = createApiClient(SETTINGS, () =>
     assert.fail("Invalid filters must not reach HTTP"),
   );
-  for (const feeApplicability of [
+  for (const feeStatuses of [
     null,
-    "applicable",
+    "applied",
     ["APPLIED"],
-    ["applicable", null],
+    ["applied", null],
     Array(1),
     [""],
     [1],
   ]) {
-    const filters = datasetFilters({ feeApplicability });
-    await assert.rejects(
-      client.fetchDatasetPage(pageRequest("live", { filters })),
-      /fee applicability/,
-    );
+    const filters = datasetFilters({ feeStatuses });
+    await assert.rejects(client.fetchDatasetPage(pageRequest("live", { filters })), /fee status/);
     await assert.rejects(
       client.fetchDatasetCount({
         accessToken: "test-access",
@@ -449,7 +449,7 @@ test("invalid fee selections and unsupported dataset fee filters fail before HTT
         search: "",
         filters,
       }),
-      /fee applicability/,
+      /fee status/,
     );
   }
   for (const dataset of Object.keys(DATASET_CONFIG).filter(
@@ -458,10 +458,10 @@ test("invalid fee selections and unsupported dataset fee filters fail before HTT
     await assert.rejects(
       client.fetchDatasetPage(
         pageRequest(dataset, {
-          filters: datasetFilters({ feeApplicability: ["applicable"] }),
+          filters: datasetFilters({ feeStatuses: ["applied"] }),
         }),
       ),
-      /Fee applicability filtering is unavailable/,
+      /Fee status filtering is unavailable/,
     );
   }
 });

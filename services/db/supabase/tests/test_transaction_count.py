@@ -4,6 +4,7 @@ from itertools import combinations
 from typing import cast
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from services.db.supabase.tests.rpc_support import assert_rpc_contract
 from services.db.supabase.tests.transaction_fixtures import (
@@ -35,7 +36,7 @@ class TransactionCountTests(TransactionPageFixture):
             "marketplaces": ["Amazon.com"],
             "sources": ["AD_INVOICE"],
             "amount_types": ["FbaStorageFee"],
-            "fee_applicable": False,
+            "fee_statuses": ["NOT_APPLICABLE"],
         }
         users = (self.administrator(), self.member(company_a))
         for size in range(len(filters) + 1):
@@ -45,7 +46,7 @@ class TransactionCountTests(TransactionPageFixture):
                     with self.subTest(user=user, filters=names):
                         self.assert_count_matches_view(user, **options)
 
-    def test_fee_applicability_counts_match_pages_and_partition_visible_facts(self) -> None:
+    def test_fee_status_counts_match_pages_and_partition_visible_facts(self) -> None:
         company_a, company_b = self.financial_fixture()
         for user in (
             self.administrator(),
@@ -54,10 +55,40 @@ class TransactionCountTests(TransactionPageFixture):
             self.auth_user(),
         ):
             counts: list[int] = []
-            for applicable in (True, False, None):
-                count = self.assert_count_matches_view(user, fee_applicable=applicable)
+            for status in ("APPLIED", "MISSING_FEE", "NOT_APPLICABLE", None):
+                count = self.assert_count_matches_view(
+                    user, fee_statuses=[status] if status else None
+                )
                 counts.append(int(count))
-            self.assertEqual(counts[0] + counts[1], counts[2])
+            self.assertEqual(sum(counts[:3]), counts[3])
+            for statuses in combinations(("APPLIED", "MISSING_FEE", "NOT_APPLICABLE"), 2):
+                self.assert_count_matches_view(user, fee_statuses=list(statuses))
+
+    def test_direct_count_visits_fee_periods_only_to_distinguish_fee_bearing_statuses(self) -> None:
+        self.financial_fixture()
+        for statuses, needs_periods in (
+            ([], False),
+            (["NOT_APPLICABLE"], False),
+            (["APPLIED", "MISSING_FEE"], False),
+            (["MISSING_FEE"], True),
+        ):
+            # The readers pass the parsed composite as a constant in their custom plans.
+            parsed = self.connection.execute(
+                "select private.transaction_filter(%s)::text", (Jsonb({"fee_statuses": statuses}),)
+            ).fetchall()[0][0]
+            plan = self.connection.execute(
+                "explain (analyze, costs off) select count(*) "
+                "from private.direct_transaction_measures(%s::private.transaction_filter)",
+                (parsed,),
+            ).fetchall()
+            self.assertEqual(
+                any(
+                    "sku_fee_periods" in str(line) and "never executed" not in str(line)
+                    for (line,) in plan
+                ),
+                needs_periods,
+                plan,
+            )
 
     def test_multiselect_empty_and_unknown_filters_preserve_company_scope(self) -> None:
         company_a, company_b = self.financial_fixture()
@@ -144,6 +175,23 @@ class TransactionCountTests(TransactionPageFixture):
                         len(cast(list[object], self.page(user, marketplaces=selection)["rows"])),
                         min(int(expected), 25),
                     )
+
+    def test_selbox_company_union_and_invalid_keys(self) -> None:
+        company, _ = self.financial_fixture()
+        admin = self.administrator()
+        self.assertEqual(self.count(admin, selbox=True), "1")
+        self.assertEqual(self.count(admin, selbox=False), self.count(admin))
+        self.assertEqual(
+            int(self.count(admin, selbox=True, company_ids=[company])),
+            1 + int(self.count(admin, company_ids=[company])),
+        )
+        for user, options in (
+            (self.member(company), {"selbox": False}),
+            (admin, {"amazon_ids": ["id"]}),
+            (admin, {"fee_statuses": ["unknown"]}),
+        ):
+            with self.assertRaises(psycopg.errors.InvalidParameterValue):
+                self.count(user, **options)
 
     def test_invalid_date_bounds_are_rejected(self) -> None:
         administrator = self.administrator()

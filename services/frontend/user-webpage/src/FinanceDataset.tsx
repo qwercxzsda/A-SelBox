@@ -20,7 +20,6 @@ import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
 import { DatasetHelp } from "./DatasetHelp.tsx";
 import { TransactionSummaries } from "./TransactionSummaries.tsx";
 import { useEffect, useRef, useState } from "react";
-import { FinancialSourceLookup } from "./FinancialSourceLookup.tsx";
 import { ListPageNavigation } from "./ListPageNavigation.tsx";
 import { ListToolbar } from "./ListToolbar.tsx";
 import { revealSection } from "./reveal-section.ts";
@@ -177,9 +176,7 @@ function StandardFinanceDataset({
             table.setPagination({ pageIndex: 0, pageSize });
           }}
           extraControls={
-            dataset === "finances" ? (
-              <FinancialSourceLookup onShowTransactions={onShowTransactions} identity={identity} />
-            ) : dataset === "live" ? (
+            dataset === "live" ? (
               <Button
                 variant="subtle"
                 size="sm"

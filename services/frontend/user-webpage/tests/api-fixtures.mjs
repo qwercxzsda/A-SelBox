@@ -87,7 +87,7 @@ export function datasetFilters(overrides = {}) {
     marketplaces: [],
     sources: [],
     amountTypes: [],
-    feeApplicability: [],
+    feeStatuses: [],
     ...overrides,
   };
 }
@@ -109,7 +109,7 @@ export function periodTotalsRequest(overrides = {}) {
     marketplaces: [],
     sources: [],
     amountTypes: [],
-    feeApplicability: [],
+    feeStatuses: [],
     search: "",
     dateFrom: "2024-02-01",
     dateTo: "2024-02-29",

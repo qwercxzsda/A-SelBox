@@ -63,7 +63,8 @@ async function companyFixture(page) {
 async function chooseCompanies(page, names) {
   await columnTrigger(page, "Company").click();
   const menu = page.getByRole("dialog", { name: "Company options", exact: true });
-  await expect(menu.getByRole("checkbox")).toHaveCount(2);
+  // The two companies, then SelBox.
+  await expect(menu.getByRole("checkbox")).toHaveCount(3);
   await expect(menu.getByLabel("Search company", { exact: true })).toHaveCount(0);
   if (names.length === 0) {
     await menu.getByRole("button", { name: "Clear company", exact: true }).click();

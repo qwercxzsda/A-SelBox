@@ -14,7 +14,7 @@ export function normalizeDatasetFilters(filters?: DatasetFilters): DatasetFilter
     marketplaces: normalizeSelections(filters?.marketplaces),
     sources: normalizeSelections(filters?.sources),
     amountTypes: normalizeSelections(filters?.amountTypes),
-    feeApplicability: normalizeSelections(filters?.feeApplicability),
+    feeStatuses: normalizeSelections(filters?.feeStatuses),
   };
 }
 
@@ -27,6 +27,6 @@ export function activeFilterCount(filters: DatasetFilters): number {
     filters.marketplaces.length > 0,
     filters.sources.length > 0,
     filters.amountTypes.length > 0,
-    filters.feeApplicability.length === 1,
+    filters.feeStatuses.length > 0,
   ].filter(Boolean).length;
 }

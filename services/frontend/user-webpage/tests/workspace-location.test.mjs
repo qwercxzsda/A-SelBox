@@ -17,13 +17,13 @@ test("read-only transaction navigation round trips without losing reload filters
     ...view.filters,
     dateFrom: "2026-07-01",
     dateTo: "2026-07-31",
-    companyIds: [companyId],
+    companyIds: [companyId, "selbox"],
     skus: ['a,b " SKU'],
     referenceIds: ['A+B & "sale"', "Ref,2"],
     marketplaces: ["Amazon.com"],
     amountTypes: ["PRODUCT_SALES"],
     sources: ["FINANCES"],
-    feeApplicability: ["applicable"],
+    feeStatuses: ["applied", "missing_fee"],
   };
   const prefs = new Map([
     ["tab", "live"],
@@ -31,6 +31,12 @@ test("read-only transaction navigation round trips without losing reload filters
   ]);
   const url = workspaceLocation(origin, admin, prefs);
   assert.deepEqual(locationPreference(url, admin, "datasets", {}), { live: view });
+  assert.deepEqual(url.searchParams.getAll("fee"), ["applied", "missing_fee"]);
+  assert.deepEqual(url.searchParams.getAll("company"), [companyId, "selbox"]);
+  const member = { ...admin, access_role: "member", company_id: companyId };
+  assert.deepEqual(locationPreference(url, member, "datasets", {}).live.filters.companyIds, [
+    companyId,
+  ]);
   assert.equal(url.searchParams.has("currency"), false);
 });
 

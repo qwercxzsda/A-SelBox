@@ -1,9 +1,9 @@
+import { ServiceFeeValue } from "./ServiceFeeValue.tsx";
 import "./Cell.css";
 import type { CanonicalRow } from "./api/types.ts";
 import { invoiceStatusLabel, regionLabel } from "./amazon-codes.ts";
 import { humanizeCode } from "./categories.ts";
 import { ColumnValue } from "./column-kinds.tsx";
-import { EM_DASH } from "./decimal.ts";
 import { parseCsvBoolean } from "./api/csv.ts";
 import type { ColumnDefinition } from "./table-columns.ts";
 import { companyLabel } from "./view-model.ts";
@@ -15,11 +15,10 @@ interface TableCellValueProps {
 }
 
 export function TableCellValue(props: TableCellValueProps) {
+  if (props.column.key === "fee_amount" && props.row.fee_status)
+    return <ServiceFeeValue row={props.row} />;
   const { secondary, note } = props.column;
-  const showSecondary =
-    secondary &&
-    props.row[secondary.key] &&
-    !(secondary.key === "fee_rate_percent" && props.row.fee_status === "NOT_APPLICABLE");
+  const showSecondary = secondary && props.row[secondary.key];
   const beneath = showSecondary ? (
     <>
       {secondary.label}: <SingleCellValue {...props} column={secondary} />
@@ -60,12 +59,6 @@ function SingleCellValue({ column, companies, row }: TableCellValueProps) {
       if (end) value = `${raw} – ${end}`;
     }
   }
-  if (row.fee_status === "NOT_APPLICABLE" && column.key === "fee_rate_percent")
-    return (
-      <span className="muted-value" title="Fee not applicable">
-        {EM_DASH}
-      </span>
-    );
   return (
     <ColumnValue
       kind={column.kind}

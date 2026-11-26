@@ -81,6 +81,12 @@ for (const width of [1440, 390]) {
     await selectColumnOptions(page, "Marketplace", ["Amazon.com"]);
     await expect(appliedFilters(page)).toBeVisible();
     expect(Math.abs((await top()) - start)).toBeLessThanOrEqual(1);
+    // A chip shown alone shows its whole text.
+    expect(
+      await appliedFilters(page)
+        .locator(".applied-filter-text")
+        .evaluate((text) => text.scrollWidth - Math.ceil(text.getBoundingClientRect().width)),
+    ).toBeLessThanOrEqual(0);
     await applyReportMonth(page, "2026-06");
     await expect(appliedFilters(page)).toContainText("2 filters applied");
     expect(Math.abs((await top()) - start)).toBeLessThanOrEqual(1);

@@ -99,7 +99,7 @@ test("the UTC period shortcut resets list pagination and preserves refinements a
   await expect(page.getByRole("form", { name: "Page 1 of 2", exact: true })).toBeVisible();
 
   await expect(amount(selected, "Reported amount")).toHaveText("31.00 USD");
-  await expect(selected.getByLabel("31 records", { exact: true })).toBeVisible();
+  await expect(selected.getByText("31 records", { exact: true })).toBeVisible();
   await expect(amount(day, "Reported amount")).toHaveText("31.00 USD");
   await expect(amount(month, "Reported amount")).toHaveText("32.00 USD");
   const request = fixture.requests.at(-1).params;
@@ -168,7 +168,9 @@ test("manual dates include endpoints, support open ranges, and expose currencies
 
   await expect(amount(selected, "Reported amount", "JPY")).toHaveText("100.12 JPY");
 
-  await expect(selected.getByLabel("2 records", { exact: true })).toBeVisible();
+  await expect(
+    selected.locator('tr[data-currency="JPY"]').getByText("2 records", { exact: true }),
+  ).toBeVisible();
 
   await expect(day.locator('tr[data-currency="JPY"]')).toHaveCount(0);
   expect(fixture.aggregateRequests).toHaveLength(aggregateRequests + 1);

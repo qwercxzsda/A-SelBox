@@ -80,7 +80,7 @@ export interface DatasetFilters {
   marketplaces: string[];
   sources: string[];
   amountTypes: string[];
-  feeApplicability: string[];
+  feeStatuses: string[];
 }
 
 export interface TransactionSearchValues {

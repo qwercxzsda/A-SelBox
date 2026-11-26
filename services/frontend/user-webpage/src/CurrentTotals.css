@@ -47,7 +47,7 @@
 }
 .totals-period-card {
   display: grid;
-  grid-row: span var(--totals-card-rows);
+  grid-row: 1 / -1;
   grid-template-rows: subgrid;
   min-width: 0;
   border: 1px solid var(--ui-border);
@@ -117,164 +117,114 @@
   color: var(--ui-text-muted);
 }
 .marketplace-totals-table {
-  --totals-cell-padding: 8px;
   display: grid;
-  grid-row: span var(--totals-table-rows);
+  grid-row: 2 / -1;
   grid-template-rows: subgrid;
-  grid-template-columns: minmax(0, 1fr);
-  position: relative;
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-size: var(--ui-font-data);
-  font-variant-numeric: tabular-nums;
+  grid-template-columns: repeat(4, auto);
 }
-.marketplace-totals-table thead,
-.marketplace-totals-table tbody {
-  min-width: 0;
+.marketplace-totals-table :is(thead, tbody, tr) {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
 .marketplace-totals-table tbody {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
+  align-content: start;
+  border-top: 1px solid var(--ui-border);
 }
 .marketplace-totals-table tbody[hidden] {
   display: none;
 }
+/* A row's first lines share a baseline; the currency and the record count sit beneath. */
 .marketplace-totals-table tr {
-  display: grid;
-  grid-template-columns:
-    minmax(calc(6rem + 2 * var(--totals-cell-padding)), 22fr) minmax(0, 28fr) minmax(0, 20fr)
-    minmax(calc(6.5rem + 2 * var(--totals-cell-padding)), 30fr);
+  align-items: baseline;
+}
+.marketplace-totals-table thead tr,
+.marketplace-totals-table .totals-disclosure {
   align-items: center;
 }
-.marketplace-totals-table .totals-market-heading {
-  display: block;
+.marketplace-totals-table tbody tr {
+  min-height: 47px;
 }
-.marketplace-totals-table th,
-.marketplace-totals-table td {
-  display: block;
-  min-width: 0;
-  position: relative;
-  padding: 8px var(--totals-cell-padding);
-  vertical-align: middle;
-}
-.marketplace-totals-table thead th {
-  display: flex;
-  align-items: center;
-  border-block: 1px solid var(--ui-border);
+.marketplace-totals-table thead {
   background: var(--ui-surface-header);
   color: var(--ui-text-muted);
-  padding-block: 10px;
-  font-size: var(--ui-font-caption);
-  font-weight: 600;
-  line-height: 1.4;
+}
+.marketplace-totals-table thead th {
+  padding: 8px 6px;
   text-align: left;
-  white-space: normal;
+  font-size: var(--ui-font-caption);
 }
-.marketplace-totals-table thead tr {
-  align-items: stretch;
-}
-.marketplace-totals-table thead .totals-number {
-  justify-content: flex-end;
-}
-.marketplace-totals-table .totals-number {
-  text-align: right;
+.marketplace-totals-table.ui-table tbody :is(td, th)[data-kind] {
+  padding: 3px 6px;
   overflow-wrap: anywhere;
 }
-.marketplace-totals-table .totals-market-heading th {
-  padding: 9px var(--totals-cell-padding) 3px;
-  text-align: left;
-  border-top: 1px solid var(--ui-border);
-}
-.marketplace-totals-table tbody:first-of-type .totals-market-heading th {
-  border-top: 0;
-}
-.totals-market-heading-content {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 6px 10px;
-  min-width: 0;
-}
-.totals-marketplace-name {
-  font-size: var(--ui-font-data);
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.totals-marketplace-meta {
-  display: flex;
-  align-items: flex-end;
-  flex-direction: column;
-  gap: 3px;
-  flex-shrink: 0;
-}
-.totals-currency {
-  color: var(--ui-text-muted);
-  font-size: var(--ui-font-data);
-  font-weight: 500;
-  text-align: left;
-}
-.totals-records {
-  display: block;
-  margin-top: 3px;
-  font-size: var(--ui-font-caption);
-  line-height: 1.4;
-  font-weight: 400;
+.marketplace-totals-table .stacked-cell-secondary {
   white-space: nowrap;
+}
+.marketplace-totals-table .totals-disclosure td {
+  grid-column: 1 / -1;
 }
 .totals-company-action {
   color: var(--ui-accent);
-  display: block;
-  max-width: 100%;
-  width: 100%;
-  min-height: 28px;
+  font: inherit;
   text-align: right;
   overflow-wrap: anywhere;
-  font-size: var(--ui-font-data);
-  font-weight: 700;
+  max-width: 100%;
 }
 .totals-missing-fee-rates {
-  display: block;
-  margin-top: 2px;
   white-space: nowrap;
+  display: block;
   color: var(--ui-status-warning-text);
   font-size: var(--ui-font-caption);
-  font-weight: 500;
   line-height: 1.4;
 }
-.marketplace-totals-table .totals-empty-row th {
-  padding-bottom: 9px;
-}
-.totals-empty-row .totals-marketplace-name {
-  color: var(--ui-text-muted);
-}
-.totals-empty-value {
-  color: var(--ui-text-muted);
-  font-size: var(--ui-font-caption);
-  font-weight: 400;
+.totals-marketplace-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 .marketplace-totals-table tr[data-currency]:hover {
   background: var(--ui-hover-surface);
 }
 @media (max-width: 1199px) {
   .totals-cards-grid {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
   .totals-period-card {
     display: block;
-    grid-row: auto;
   }
   .marketplace-totals-table {
-    grid-row: auto;
     grid-template-rows: none;
   }
 }
-@media (max-width: 420px) {
-  .totals-date-control {
-    min-height: 44px;
+/* Phones: the marketplace and its currency take a line of their own above the amounts. */
+@media (max-width: 480px) {
+  .marketplace-totals-table {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .marketplace-totals-table thead th:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .marketplace-totals-table tbody th {
+    grid-column: 1 / -1;
+  }
+  .marketplace-totals-table tbody th .stacked-cell-value {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .marketplace-totals-table tbody td:empty {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .totals-date-control,
   .totals-filter-jump {
     min-height: 44px;
   }
@@ -283,22 +233,5 @@
   }
   .totals-card-heading {
     padding-inline: 10px;
-  }
-  .marketplace-totals-table {
-    --totals-cell-padding: 7px;
-  }
-  /* A narrow card gives its width to the amounts; the record count may wrap instead. */
-  .marketplace-totals-table tr {
-    grid-template-columns:
-      minmax(0, 22fr) minmax(0, 28fr) minmax(0, 20fr)
-      minmax(calc(6.5rem + 2 * var(--totals-cell-padding)), 30fr);
-  }
-  .totals-records {
-    white-space: normal;
-  }
-}
-@media (max-width: 360px) {
-  .marketplace-totals-table {
-    --totals-cell-padding: 4px;
   }
 }

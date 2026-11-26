@@ -51,7 +51,7 @@ export async function mockSupabase(page) {
     const context = { request, url, user, accessToken, route, track, ...createReplies(route) };
     if (request.method() === "OPTIONS") return context.reply({});
     fixture.events.push({ endpoint: url.pathname, user });
-    const callError = rpcCallError(request, url);
+    const callError = rpcCallError(request, url, fixture.roles[user]);
     if (callError) {
       fixture.rejectedCalls.push({ endpoint: url.pathname, ...callError });
       return context.reply(callError.body, callError.status);

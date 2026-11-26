@@ -236,11 +236,6 @@
   margin-block: 4px;
 }
 
-/* The shared 85% cap resolves against the chip's own shrink-wrapped row and clips one chip. */
-.financial-review-breakdown-filters .applied-filter-chip {
-  max-width: 24rem;
-}
-
 @media (max-width: 720px) {
   .financial-review-totals {
     grid-template-columns: repeat(2, minmax(0, 1fr));

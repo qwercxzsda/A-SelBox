@@ -7,7 +7,7 @@ import { humanizeCode, sourceCodeLabel } from "./categories.ts";
 import { activeFilterCount, normalizeDatasetFilters } from "./dataset-filters.ts";
 import { formatRecordMonth } from "./date-display.ts";
 import { companyLabel } from "./view-model.ts";
-import { feeApplicabilityLabels } from "./filter-options.ts";
+import { feeStatusLabels } from "./filter-options.ts";
 import { AppliedFilterChips } from "./AppliedFilterChips.tsx";
 
 interface AppliedFilter {
@@ -81,8 +81,8 @@ export function AppliedTableFilters({
     },
     {
       label: "Service fee",
-      values: feeApplicabilityLabels(filters.feeApplicability),
-      clear: { feeApplicability: [] },
+      values: feeStatusLabels(filters.feeStatuses),
+      clear: { feeStatuses: [] },
     },
   ];
 
@@ -91,7 +91,7 @@ export function AppliedTableFilters({
     .map(({ label, values, summary, clear }) => {
       const visibleLabel = `${label}: ${summary ?? (values.length === 1 ? values[0] : `${String(values.length)} selected`)}`;
       return {
-        key: label,
+        key: visibleLabel,
         label: visibleLabel,
         ariaLabel: `${visibleLabel}. Clear filter.`,
         description: `${label}: ${values.join(", ")}`,

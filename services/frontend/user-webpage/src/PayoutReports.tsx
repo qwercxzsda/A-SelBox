@@ -1,4 +1,5 @@
 import "./PayoutReports.css";
+import { PayoutReadinessSummary } from "./PayoutReadinessSummary.tsx";
 import { useRef } from "react";
 import { Button, Group, Text } from "@mantine/core";
 import { StatusBadge } from "./StatusBadge.tsx";
@@ -12,6 +13,7 @@ import {
   createPayoutHistoryState,
   decodePayoutHistoryState,
   payoutAvailability,
+  payoutMonthStart,
 } from "./payout-report-view.ts";
 import { DATASET_PRESENTATION } from "./view-model.ts";
 import type { CorrectableViewStateProps, DatasetViewState } from "./workspace-view-state.ts";
@@ -86,6 +88,7 @@ export function PayoutReports({
     restoreFocus: false,
     fallbackRef: controlsRef,
   });
+  const today = new Date();
   const sort = viewState.sorting[0];
 
   return (
@@ -105,8 +108,13 @@ export function PayoutReports({
         }
       />
       <Text size="sm" c="dimmed">
-        {payoutAvailability(new Date())}
+        {payoutAvailability(today)}
       </Text>
+      <PayoutReadinessSummary
+        identity={identity}
+        newest={payoutMonthStart(today, -3).slice(0, 7)}
+        reportMonths={rows.map((row) => row.month?.slice(0, 7) ?? "")}
+      />
       {query.error ? (
         <ErrorAlert
           title={`Could not load ${DATASET_PRESENTATION.payouts.loadSubject}`}

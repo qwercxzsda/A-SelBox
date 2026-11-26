@@ -102,6 +102,23 @@ async function verifyDatasets(actor, isAdmin) {
       }
     }
     if (!isAdmin) assert.ok(page.rows.every((row) => row.company_id === actor.company));
+    if (dataset === "live") {
+      const selections = ["applied", "missing_fee", "not_applicable"].map((status) => [
+        { feeStatuses: [status] },
+        (row) => row.fee_status === status.toUpperCase(),
+      ]);
+      if (isAdmin)
+        for (const ids of [
+          ["selbox"],
+          ["selbox", page.rows.find((row) => row.company_id).company_id],
+        ])
+          selections.push([{ companyIds: ids }, (row) => ids.includes(row.company_id ?? "selbox")]);
+      for (const [filters, matches] of selections) {
+        const expected = page.rows.filter(matches);
+        assert.deepEqual((await api.fetchDatasetPage({ ...options, filters })).rows, expected);
+        assert.equal(await api.fetchDatasetCount({ ...options, filters }), expected.length);
+      }
+    }
     pages[dataset] = page.rows;
   }
   return pages;
@@ -135,6 +152,11 @@ async function verifyPayout(token, version) {
     readiness.rows.map((r) => r.company_id),
     [version.companyId],
   );
+  // Every batch of the summary read together is the page's own rows.
+  assert.deepEqual(
+    await api.fetchAllPayoutReadiness(token, month, [version.companyId]),
+    readiness.rows,
+  );
 }
 
 async function verifyAdminReads(token, rawRows, sku, companyId) {
@@ -152,11 +174,22 @@ async function verifyAdminReads(token, rawRows, sku, companyId) {
   // A raw row has one instant, in the UTC text format of the transaction rows.
   assert.match(raw.posted_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
   assert.ok(raw.unit_id && raw.transaction_id);
-  assert.ok(
-    (await api.fetchFinancialSourceTransactions(token, raw.transaction_id)).rows.some(
-      (r) => r.id === raw.id,
-    ),
-  );
+  const orders = new Set(rawRows.map((row) => row.customer_order_id).filter(Boolean));
+  assert.ok(orders.size);
+  for (const search of [raw.transaction_id, ...orders, "unknown-ID"]) {
+    const options = pageRequest("finances", {
+      accessToken: token,
+      search,
+      searchValues: { skus: [], sources: [], marketplaces: [], amountTypes: [] },
+    });
+    const expected = rawRows.filter(
+      (row) => row.transaction_id === search || row.customer_order_id === search,
+    );
+    if (orders.has(search))
+      assert.deepEqual(new Set(expected.map((row) => row.is_current)), new Set(["false", "true"]));
+    assert.deepEqual((await api.fetchDatasetPage(options)).rows, expected);
+    assert.equal(await api.fetchDatasetCount(options), expected.length);
+  }
   await verifyFinancialReview(token);
   await api.fetchPayoutSetupBlockers(token, companyId, month);
 }
@@ -415,7 +448,6 @@ const endpoints = {
     "set_reference_assignment",
     "financial_source_record",
     "financial_document_charges",
-    "financial_source_transaction_lookup",
     "transaction_page",
     "transaction_count",
     "source_transaction_page",

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import marketplaces from "./generated/marketplaces.json" with { type: "json" };
 import transactionTypes from "./generated/transaction-types.json" with { type: "json" };
 import type { AppAccount, DatasetFilterField, TableDatasetKey } from "./api/types.ts";
@@ -10,17 +11,27 @@ export interface FilterOption {
   label: string;
   title?: string;
   description?: string;
+  /** Shown before the label: the sign the list's cell shows for this value. */
+  sign?: ReactNode;
+  /** Set apart from the options before it. */
+  separated?: boolean;
 }
 
-export const FEE_APPLICABILITY_OPTIONS: FilterOption[] = [
-  { value: "applicable", label: "Applicable" },
+/** The Company filter's value for amounts that belong to SelBox, not to a company. */
+export const SELBOX_COMPANY = "selbox";
+
+export const FEE_STATUS_OPTIONS: FilterOption[] = [
+  { value: "applied", label: "Fee applied" },
+  { value: "missing_fee", label: "Missing fee rate" },
   { value: "not_applicable", label: "Not applicable" },
 ];
 
-/** A fee-rate filter narrows only when one of its two values is chosen. */
-export function feeApplicabilityLabels(selection: readonly string[]): string[] {
-  if (selection.length !== 1) return [];
-  return FEE_APPLICABILITY_OPTIONS.filter(({ value }) => value === selection[0]).map(
+export function isFeeStatus(value: string): boolean {
+  return FEE_STATUS_OPTIONS.some((option) => option.value === value);
+}
+
+export function feeStatusLabels(selection: readonly string[]): string[] {
+  return FEE_STATUS_OPTIONS.filter(({ value }) => selection.includes(value)).map(
     ({ label }) => label,
   );
 }

@@ -7,12 +7,22 @@ import {
   type PayoutVersionSelection,
 } from "./payout-report-scope.ts";
 
+export function payoutMonthStart(today: Date, offset: number) {
+  return new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1))
+    .toISOString()
+    .slice(0, 10);
+}
 export function payoutAvailability(today: Date): string {
-  const monthStart = (offset: number) =>
-    new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1))
-      .toISOString()
-      .slice(0, 10);
-  return `Newest month: ${formatRecordMonth(monthStart(-3))}. ${formatRecordMonth(monthStart(-2))} follows on ${monthStart(1)} UTC.`;
+  return `Newest month: ${formatRecordMonth(payoutMonthStart(today, -3))}. ${formatRecordMonth(payoutMonthStart(today, -2))} follows on ${payoutMonthStart(today, 1)} UTC.`;
+}
+export function decodeReadinessDrawer(value: unknown) {
+  if (
+    !isJsonObject(value) ||
+    typeof value.month !== "string" ||
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(value.month)
+  )
+    return null;
+  return { month: value.month, page: decodeDetailPage(value.page) };
 }
 
 export interface PayoutHistoryState {

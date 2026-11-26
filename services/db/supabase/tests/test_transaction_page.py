@@ -139,8 +139,8 @@ class TransactionPageTests(TransactionPageFixture):
             {"marketplaces": ["Amazon.co.uk"]},
             {"sources": ["AD_INVOICE"]},
             {"amount_types": ["FbaStorageFee"]},
-            {"fee_applicable": True},
-            {"fee_applicable": False},
+            {"fee_statuses": ["APPLIED"]},
+            {"fee_statuses": ["NOT_APPLICABLE"]},
             {"skus": ["OTHER"], "sources": ["AD_INVOICE"]},
         )
         for user, ordering, filters in product(
@@ -176,7 +176,7 @@ class TransactionPageTests(TransactionPageFixture):
         self.assertIsNone(by_status["NOT_APPLICABLE"]["fee_base"])
         self.assertEqual(by_status["NOT_APPLICABLE"]["company_amount"], "0")
 
-    def test_fee_applicability_filters_partition_every_role_before_paging(self) -> None:
+    def test_fee_status_filters_partition_every_role_before_paging(self) -> None:
         company_a, company_b = self.financial_fixture()
         for user in (
             self.administrator(),
@@ -184,21 +184,21 @@ class TransactionPageTests(TransactionPageFixture):
             self.member(company_b),
             self.auth_user(),
         ):
-            all_rows = self.assert_matches_view(user, p_limit=1000, fee_applicable=None)["rows"]
+            all_rows = self.assert_matches_view(user, p_limit=1000, fee_statuses=None)["rows"]
             partitions: list[dict[str, object]] = []
-            for applicable in (True, False):
-                filtered = self.assert_matches_view(user, fee_applicable=applicable, p_limit=1000)
+            for status in ("APPLIED", "MISSING_FEE", "NOT_APPLICABLE"):
+                filtered = self.assert_matches_view(user, fee_statuses=[status], p_limit=1000)
                 rows = cast(list[dict[str, object]], filtered["rows"])
-                self.assertTrue(all((row["fee_base"] is not None) == applicable for row in rows))
+                self.assertTrue(all(row["fee_status"] == status for row in rows))
                 self.assertEqual(
-                    int(self.assert_count_matches_view(user, fee_applicable=applicable)),
+                    int(self.assert_count_matches_view(user, fee_statuses=[status])),
                     len(rows),
                 )
                 partitions.extend(rows)
                 for direction in ("asc", "desc"):
                     self.assert_matches_view(
                         user,
-                        fee_applicable=applicable,
+                        fee_statuses=[status],
                         p_direction=direction,
                         p_limit=1,
                         p_offset=1,

@@ -1,3 +1,4 @@
+import { ServiceFeeValue } from "./ServiceFeeValue.tsx";
 import { POSTING_INSTANT_LABEL, POSTING_DAY_LABEL } from "./date-display.ts";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { PageResult } from "./api/types.ts";
@@ -69,6 +70,11 @@ export function FinancialRecords({
             ),
             ...financialAmountColumns(currency),
           ]}
+          renderCell={(row, column) =>
+            column.key === "fee_amount" ? (
+              <ServiceFeeValue row={row} showCurrency={false} />
+            ) : undefined
+          }
           rows={rows}
           rowKey={(row) => `${row.source ?? ""}:${row.source_row_id ?? ""}`}
         />

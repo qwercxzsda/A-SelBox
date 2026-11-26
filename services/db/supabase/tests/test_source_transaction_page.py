@@ -58,9 +58,10 @@ class SourceTransactionPageTests(SourceTransactionPageFixture):
         actor = self.administrator()
         every = self.count(actor)
         self.assertNotEqual(every, "0")
-        priced = self.connection.execute(
-            "select count(*)::text from private.finances_amounts where fee_base is not null"
-        ).fetchall()[0][0]
+
+        for key in ("fee_statuses", "selbox"):
+            with self.assertRaises(psycopg.errors.InvalidParameterValue):
+                self.count(actor, **{key: None})
         for filters, expected in (
             ({"sources": ["FINANCES"]}, every),
             ({"sources": ["STORAGE"]}, "0"),
@@ -69,7 +70,6 @@ class SourceTransactionPageTests(SourceTransactionPageFixture):
             ({"company_ids": [company]}, "0"),
             ({"currency": "USD"}, every),
             ({"currency": "JPY"}, "0"),
-            ({"fee_applicable": True}, priced),
         ):
             with self.subTest(filters=filters):
                 self.assertEqual(self.count(actor, **filters), expected)

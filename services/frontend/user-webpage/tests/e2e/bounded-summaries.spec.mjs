@@ -40,6 +40,12 @@ test("date discovery gates automatic totals while an explicit selected range loa
   await expect(
     month.getByLabel("Loading Amazon.com last month totals", { exact: true }),
   ).toBeVisible();
+  // The placeholder row and the loaded row are the marketplace's only row.
+  const rowHeight = () =>
+    day.getByRole("row").evaluate((row) => row.getBoundingClientRect().height);
+  const placeholderHeight = await rowHeight();
+  expect(placeholderHeight).toBeGreaterThanOrEqual(46);
+  expect(placeholderHeight).toBeLessThanOrEqual(50);
   expect(fixture.aggregateRequests).toHaveLength(0);
 
   await expect(summaryCard(page, "Selected dates")).toContainText("Choose dates to see totals");
@@ -59,6 +65,7 @@ test("date discovery gates automatic totals while an explicit selected range loa
   await expect(amount(day, "Reported amount")).toHaveText("50.00 USD");
 
   await expect(amount(month, "Reported amount")).toHaveText("10.00 USD");
+  expect(Math.abs((await rowHeight()) - placeholderHeight)).toBeLessThanOrEqual(1);
   const bounds = fixture.aggregateRequests.map(
     ({ args }) => `${args.p_filter.date_from},${args.p_filter.date_to}`,
   );

@@ -1,3 +1,4 @@
+import { financesSearchId } from "../transaction-search.ts";
 import { isCurrency, isJsonObject } from "./validation.ts";
 import { DATASET_CONFIG, type TransactionDataset } from "./config.ts";
 import { datasetFilterValues, textSelectionValues } from "./filters.ts";
@@ -43,7 +44,9 @@ type TransactionFilter = Partial<{
   marketplaces: string[];
   sources: string[];
   amount_types: string[];
-  fee_applicable: boolean;
+  selbox: boolean;
+  amazon_ids: string[];
+  fee_statuses: string[];
   search_skus: string[];
   search_amount_types: string[];
   search_marketplaces: string[];
@@ -74,9 +77,13 @@ export function transactionFilter(
     filter.marketplaces = values.selections.marketplace_name;
   if (values.selections.source.length) filter.sources = values.selections.source;
   if (values.selections.amount_type.length) filter.amount_types = values.selections.amount_type;
-  if (values.feeApplicable !== null) filter.fee_applicable = values.feeApplicable;
+  if (values.selbox) filter.selbox = true;
+  if (values.feeStatuses.length) filter.fee_statuses = values.feeStatuses;
   if (options.currency) filter.currency = options.currency;
-  if (search) {
+  const amazonId = financesSearchId(options.dataset, options.search, search);
+  if (amazonId) {
+    filter.amazon_ids = [amazonId];
+  } else if (search) {
     filter.search_skus = search.skus;
     filter.search_amount_types = search.amountTypes;
     filter.search_marketplaces = search.marketplaces;

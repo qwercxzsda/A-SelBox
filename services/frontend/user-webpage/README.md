@@ -133,7 +133,7 @@ functions take `p_limit` then `p_offset` and return `{ rows }` with `has_next`
 | User access         | `rpc/account_directory`, `rpc/set_company_membership`                                                                                                                                               |
 | Companies           | `companies`, `rpc/create_company`, `rpc/delete_company`                                                                                                                                             |
 | Raw data            | `rpc/source_transaction_page`, `rpc/source_transaction_count`, `current_ad_invoices`, `current_ad_invoice_lines`, `current_storage_rows`, `current_aged_storage_rows`, `current_removal_order_rows` |
-| Raw data lookup     | `rpc/financial_source_transaction_lookup`, `rpc/financial_source_record`                                                                                                                            |
+| Source record       | `rpc/financial_source_record`                                                                                                                                                                       |
 | Financial review    | `rpc/financial_review_months`, `rpc/financial_outcome_page`, `rpc/financial_source_record`, `rpc/financial_document_charges`, `rpc/payout_readiness`, `rpc/payout_setup_blockers`                   |
 
 ## Workspace
@@ -168,8 +168,8 @@ access-pending screen until an administrator assigns a company.
 - Values within one filter are alternatives; different filters intersect. Searches are literal and
   case-insensitive. Changing search or filters returns to page one.
 - Each filter value is a chip in the table's status row (one line, its height kept with no chips),
-  removable one by one, ending with Clear filters. The search term never becomes a chip. Removing a
-  chip by keyboard returns focus to the search field.
+  removable one by one, ending with Clear filters. Removing a chip by keyboard returns focus to the
+  search field.
 - An empty result says "No <items> yet", or "No matching <items>" with Reset search and filters.
 - The range summary names one row's unit: "1–25 of 159 inventory items". A list counted separately
   shows `—` as its total until the count arrives; a failed count shows "Count unavailable" with
@@ -219,17 +219,19 @@ access-pending screen until an administrator assigns a company.
 - In transaction details, the campaign, promotion or inbound shipment links to Transactions with
   only its Amazon reference ID selected. A matching entry in Assignments adds Amazon's name when
   available and an Assignment action that opens the ID. Fee periods opens Current fees for the SKU
-  when a rate is present.
+  for applied and missing rates.
 - Administrators can open the source Finances record from a transaction’s header.
 - Columns: Date (UTC), Company (administrators only; “SelBox” for a SelBox type), SKU, Marketplace,
   Source, Type (readable type with its group beneath, code on hover), Reported amount, Service fee,
   and Company amount (bold, pinned at 1100px and wider). Known quantities appear beneath Reported
-  amount. Known, applicable fee rates appear beneath Service fee.
+  amount. Applied fees show their rate beneath the amount. A warning question mark identifies a
+  missing rate (the drawer adds the words) and a muted dash marks an inapplicable fee.
 - Ordering by date or Reported amount runs on the server; amount ordering is limited to 10,000
   matching rows, and the column menu names the count when it is exceeded.
-- Filters: Company, date range, SKU, Marketplace, Source, Type (seven browsing groups, readable
-  types), fee rate applicability and Amazon reference ID. The reference chip shows the kind and
-  Amazon’s name when available, or the ID. Search matches SKU, type, source and marketplace.
+- Filters: Company (including SelBox alone or alongside companies), date range, SKU, Marketplace,
+  Source, Type (seven browsing groups, readable types), service fee status and Amazon reference ID.
+  The reference chip shows the kind and Amazon’s name when available, or the ID. Search matches SKU,
+  type, source and marketplace.
 - Above the list, the summary switches between Current totals, Daily trends and Weekly trends.
 - Current totals: three cards, Last day (the UTC day before the latest accessible transaction), Last
   month (the calendar month before it) and Selected dates (the list's date filter). The cards show
@@ -239,7 +241,9 @@ access-pending screen until an administrator assigns a company.
   dates card prompts for a range. The chooser offers UTC presets when a latest transaction day
   exists. Last month matches the card, and Last 30 days matches the default daily trend.
 - The summary and list share removable filter chips. Search and filters apply to totals, with dates
-  filtering only Selected dates. Totals stay separate for each marketplace and currency. A company
+  filtering only Selected dates. Each card lists one row per marketplace and currency: the currency
+  beneath the marketplace, the record count beneath Reported amount. Rows line up across the three
+  desktop cards; on a phone the marketplace takes a line of its own above the amounts. A company
   amount opens Transaction totals for that period, marketplace and currency, with Amounts by type
   followed by the matching records.
 - Missing fee rates: company amounts are partial sums, marked "N missing fee rates" in the warning
@@ -275,6 +279,10 @@ access-pending screen until an administrator assigns a company.
 ### Payout reports
 
 - The heading names the newest eligible month and the UTC date the next month becomes eligible.
+- The readiness line beneath it covers that month. A member sees their company's status and note. An
+  administrator sees how many companies are in each status, and Readiness opens a drawer with each
+  company's state for a chosen month (`readiness`, `readinessPage` in the URL); a company blocked by
+  missing fee rates lists them, each with Fee periods, which opens Current fees at the SKU.
 - One row per latest report, grouped by month; search matches month, marketplace or currency.
 - A report's drawer shows its amounts by type and records by posting date, earlier saved versions,
   and the exact report identity in the URL (`report`, `reportCompany`, `reportMonth`,
@@ -324,17 +332,16 @@ access-pending screen until an administrator assigns a company.
 
 - Sub-tabs: Finances (default), Advertising invoice, Monthly storage report, Aged storage report,
   Removal order report; the open one is `raw=` and each keeps its own list state.
-- Find by transaction or order ID searches all captures by exact Amazon ID, independently of the
-  table filters. Results show Date (UTC), Version (Current or Earlier), Marketplace, Breakdown, Type
-  and Amount with currency.
+- Search matches SKU, type and marketplace. When none matches, the list finds exact transaction or
+  customer order IDs across current and earlier versions.
 - Finances shows one Amazon amount per row. Date (UTC) marks earlier versions. Transaction ID shows
   Amazon's transaction type and status beneath it, followed by Order ID, Marketplace, SKU, Amazon's
   Breakdown, SelBox's Type and the exact Amount with currency and any quantity beneath.
 - The drawer lists Amazon's transaction fields first. Classification shows how SelBox treats the
   amount, including activity, route, type and any reference ID. Additional details holds processing
-  metadata, including Version (Current or Earlier). From the list, exact ID lookup or Financial
-  review, the SKU opens Transactions filtered to that SKU. The header links to the matching invoice
-  or removal order when applicable.
+  metadata, including Version (Current or Earlier). From the list or Financial review, the SKU opens
+  Transactions filtered to that SKU. The header links to the matching invoice or removal order when
+  applicable.
 - The four reports show the current version of each report; one row is an invoice, an FNSKU at a
   fulfillment center, an FNSKU in a monthly snapshot, or an order × FNSKU × disposition.
 - A report row's drawer lists Amazon's fields in report order, then "Calculated by SelBox"

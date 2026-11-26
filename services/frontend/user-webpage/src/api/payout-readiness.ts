@@ -6,6 +6,8 @@ import { requireUuid, parseExactCount } from "./validation.ts";
 import { parseCsvBoolean } from "./csv.ts";
 
 const PAYOUT_READINESS_PAGE_SIZE = 25;
+/** Rows per request when every company's readiness is read. */
+const PAYOUT_READINESS_BATCH_SIZE = 100;
 const FAILURE_REASONS = ["SETUP_REQUIRED", "SOURCE_REQUIRED", "PROCESSING_FAILED"] as const;
 export interface PayoutReadinessFacts {
   company_id: string;
@@ -86,7 +88,56 @@ function page<T>(rows: T[]): PayoutReadinessPage<T> {
 }
 
 export function createPayoutReadinessApi(transport: ApiTransport) {
+  async function readRows(
+    accessToken: string,
+    month: string,
+    companyIds: string[],
+    pagination: Record<string, string>,
+    signal?: AbortSignal,
+  ) {
+    const date = monthDate(month);
+    const companies = companySelectionValues(companyIds);
+    const params = new URLSearchParams({
+      p_month: date,
+      ...pagination,
+      // PostgREST orders RPC CSV headers alphabetically.
+      select:
+        "company_id,company_name,eligible,failure_count,failure_reason,has_activity,has_report,last_success_at,mature,month,next_attempt_at,refresh_pending",
+    });
+    if (companies.length > 100) throw new Error("Choose at most 100 companies");
+    if (companies.length) params.set("p_company_ids", `{${companies.join(",")}}`);
+    const result = await transport.readCsvPage(
+      accessToken,
+      "rpc/payout_readiness",
+      params,
+      "Payout readiness",
+      signal,
+      false,
+    );
+    return result.rows.map((row) => decodeReadiness(row, date, companies));
+  }
   return {
+    async fetchAllPayoutReadiness(
+      accessToken: string,
+      month: string,
+      companyIds: string[],
+      signal?: AbortSignal,
+    ) {
+      const rows: PayoutReadinessFacts[] = [];
+      for (;;) {
+        const batch = await readRows(
+          accessToken,
+          month,
+          companyIds,
+          { p_limit: String(PAYOUT_READINESS_BATCH_SIZE), p_offset: String(rows.length) },
+          signal,
+        );
+        if (batch.length > PAYOUT_READINESS_BATCH_SIZE)
+          throw new Error("Payout readiness returned an oversized page");
+        rows.push(...batch);
+        if (batch.length < PAYOUT_READINESS_BATCH_SIZE) return rows;
+      }
+    },
     async fetchPayoutReadiness(
       accessToken: string,
       month: string,
@@ -94,26 +145,7 @@ export function createPayoutReadinessApi(transport: ApiTransport) {
       pageIndex = 0,
       signal?: AbortSignal,
     ): Promise<PayoutReadinessPage<PayoutReadinessFacts>> {
-      const date = monthDate(month);
-      const companies = companySelectionValues(companyIds);
-      const params = new URLSearchParams({
-        p_month: date,
-        ...pageParams(pageIndex),
-        // PostgREST orders RPC CSV headers alphabetically.
-        select:
-          "company_id,company_name,eligible,failure_count,failure_reason,has_activity,has_report,last_success_at,mature,month,next_attempt_at,refresh_pending",
-      });
-      if (companies.length > 100) throw new Error("Choose at most 100 companies");
-      if (companies.length) params.set("p_company_ids", `{${companies.join(",")}}`);
-      const result = await transport.readCsvPage(
-        accessToken,
-        "rpc/payout_readiness",
-        params,
-        "Payout readiness",
-        signal,
-        false,
-      );
-      return page(result.rows.map((row) => decodeReadiness(row, date, companies)));
+      return page(await readRows(accessToken, month, companyIds, pageParams(pageIndex), signal));
     },
     async fetchPayoutSetupBlockers(
       accessToken: string,

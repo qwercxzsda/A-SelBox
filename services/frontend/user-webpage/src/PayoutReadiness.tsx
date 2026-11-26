@@ -12,41 +12,12 @@ import { useWorkspacePreference } from "./use-workspace-preference.ts";
 import { decodeDetailStrings } from "./detail-view-state.ts";
 import { LookupPagination } from "./LookupPagination.tsx";
 import { revealSection } from "./reveal-section.ts";
-import { payoutReadinessState } from "./payout-readiness.ts";
+import { READINESS_STATUS, readinessNote, payoutReadinessState } from "./payout-readiness.ts";
 import { ColumnValue } from "./column-kinds.tsx";
-import { StatusBadge, type StatusTone } from "./StatusBadge.tsx";
+import { StatusBadge } from "./StatusBadge.tsx";
 import { TableDisclosure } from "./TableDisclosure.tsx";
 import "./DetailTable.css";
 import "./PayoutReadiness.css";
-
-type ReadinessState = ReturnType<typeof payoutReadinessState>;
-
-const STATUS: Record<ReadinessState["status"], { label: string; tone: StatusTone; note: string }> =
-  {
-    PENDING: { label: "Pending", tone: "info", note: "Waiting for processing" },
-    UPDATING: {
-      label: "Updating",
-      tone: "info",
-      note: "New data queued; saved report stays available",
-    },
-    BLOCKED: {
-      label: "Blocked",
-      tone: "warning",
-      note: "Needs attention before the report can finish",
-    },
-    COMPLETE: { label: "Complete", tone: "success", note: "Report is up to date" },
-    NO_ACTIVITY: { label: "No activity", tone: "neutral", note: "No activity this month" },
-    NOT_SCHEDULED: {
-      label: "Not scheduled",
-      tone: "neutral",
-      note: "Requires a current SKU or reference assignment, or a report for this month",
-    },
-    IMMATURE: {
-      label: "Not mature",
-      tone: "neutral",
-      note: "Processed two months after month end",
-    },
-  };
 
 const COLUMNS = [
   ["Company", "name"],
@@ -54,13 +25,6 @@ const COLUMNS = [
   ["Note", "text"],
   ["Next retry (UTC)", "instant"],
 ];
-
-function readinessNote(state: ReadinessState) {
-  if (state.status === "BLOCKED" && state.reason === "SETUP_REQUIRED") return "Missing fee rates";
-  if (state.status === "BLOCKED" && state.reason === "SOURCE_REQUIRED")
-    return "Source data incomplete; retries after next import";
-  return STATUS[state.status].note;
-}
 
 /** One company's row; a company missing fee rates expands to its setup requirements beneath. */
 function CompanyReadiness({
@@ -78,7 +42,7 @@ function CompanyReadiness({
 }) {
   const setupId = useId();
   const state = payoutReadinessState(row);
-  const status = STATUS[state.status];
+  const status = READINESS_STATUS[state.status];
   const setup = state.status === "BLOCKED" && state.reason === "SETUP_REQUIRED";
   return (
     <>

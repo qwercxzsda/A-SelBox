@@ -29,9 +29,11 @@
   display: none;
 }
 
+/* A long chip is cut to the visible part of the row. The row is only as wide as its chips, so
+   any share below 100% would also cut a chip shown alone. */
 .applied-filter-chip {
   flex: none;
-  max-width: min(24rem, 85%);
+  max-width: min(24rem, 100%);
 }
 
 .applied-filter-chip .mantine-Button-label {

@@ -1,3 +1,4 @@
+import { SELBOX_COMPANY } from "./filter-options.ts";
 import type { CanonicalRow, Company, DatasetKey, TableDatasetKey } from "./api/types.ts";
 import type { Identity } from "./auth-session.ts";
 
@@ -32,7 +33,7 @@ export const DATASET_PRESENTATION = {
     label: "Finances",
     description:
       "Source records from immutable transaction versions. Activity is set per version; Transactions uses the current version.",
-    searchPlaceholder: "SKU, type, or marketplace",
+    searchPlaceholder: "SKU, type, marketplace, transaction ID or order ID",
     // One amount Amazon breaks a Finances transaction into.
     items: "breakdowns",
     loadSubject: "Finances breakdowns",
@@ -117,6 +118,7 @@ export function companyNames(companies: readonly Company[]): Map<string, string>
 }
 
 export function companyLabel(companyId: string | null, companies: Map<string, string>): string {
+  if (companyId === SELBOX_COMPANY) return "SelBox";
   return companyId ? (companies.get(companyId) ?? companyId) : "Unassigned";
 }
 

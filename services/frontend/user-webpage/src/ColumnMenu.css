@@ -103,6 +103,21 @@
   cursor: pointer;
 }
 
+.column-menu-option-separated {
+  margin-top: 4px;
+  border-top: 1px solid var(--ui-border);
+  padding-top: 10px;
+}
+
+.column-menu-option-sign {
+  display: inline-flex;
+  justify-content: center;
+  width: 16px;
+  margin-inline-end: 6px;
+  color: var(--ui-text-muted);
+  vertical-align: middle;
+}
+
 @media (max-width: 380px) {
   .column-menu-dates {
     grid-template-columns: minmax(0, 1fr);

@@ -16,8 +16,6 @@ test("browser mocks answer old argument names and filter keys as the database do
   for (const [name, body] of [
     ["transaction_page", { p_date_from: "2026-01-01" }],
     ["transaction_totals", { p_group_by_type: false }],
-    ["financial_source_transaction_lookup", { p_transaction_id: "A" }],
-    ["financial_source_transaction_lookup", { p_native_transaction_id: "A" }],
     ["publish_sku_configuration", { p_changes: [], p_change_reason: "x" }],
     ["create_company", { company_name: "A" }],
   ])

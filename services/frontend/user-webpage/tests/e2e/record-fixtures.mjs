@@ -1,6 +1,7 @@
 import { timestampedTransaction } from "./transaction-time-fixtures.mjs";
 
 const SELECTABLE_COLUMNS = new Set([
+  "fee_status",
   "sku",
   "reference_id",
   "marketplace_name",
@@ -49,15 +50,19 @@ export function filterRecordRows(rows, params) {
     if (currency === "is.null" && row.currency !== null && row.currency !== undefined) return false;
     const id = params.get("id");
     if (id?.startsWith("eq.") && row.id !== id.slice(3)) return false;
-    const feeSelection = params.get("fee_applicable");
-    if (feeSelection !== null) {
-      const applicable =
-        row.source === "FINANCES" && ["PRODUCT_SALES", "PRODUCT_REFUNDS"].includes(row.amount_type);
-      if (applicable !== (feeSelection === "true")) return false;
-    }
+    const ids = params.get("amazon_ids");
+    if (
+      ids &&
+      !JSON.parse(ids).some((id) => row.transaction_id === id || row.customer_order_id === id)
+    )
+      return false;
     const company = params.get("company_id");
     if (company?.startsWith("eq.") && row.company_id !== company.slice(3)) return false;
-    if (company?.startsWith("in.(") && !company.slice(4, -1).split(",").includes(row.company_id))
+    if (
+      (company?.startsWith("in.(") || params.has("selbox")) &&
+      !company?.slice(4, -1).split(",").includes(row.company_id) &&
+      !(params.get("selbox") === "true" && row.company_id === null)
+    )
       return false;
     if (params.get("amount") === "not.is.null" && row.amount === null) return false;
     for (const key of SELECTABLE_COLUMNS) {

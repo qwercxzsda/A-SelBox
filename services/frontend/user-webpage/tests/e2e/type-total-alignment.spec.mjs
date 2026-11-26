@@ -187,7 +187,16 @@ for (const [user, role] of [
       await expect(records.getByRole("row")).toHaveCount(rows.length + 1);
       for (const row of rows) {
         const record = recordRow(records, row.sku);
-        for (const field of ["source_amount", "fee_amount", "company_amount"])
+        const fee = record.locator('td[data-column="fee_amount"]');
+        if (row.fee_status === "NOT_APPLICABLE")
+          await expect(fee.getByRole("img", { name: "Fee not applicable" })).toBeVisible();
+        else {
+          await expect(fee.locator(".stacked-cell-primary")).toHaveText(
+            Number(row.fee_amount).toFixed(2),
+          );
+          await expect(fee.locator(".stacked-cell-secondary")).toHaveText("Fee rate: 5%");
+        }
+        for (const field of ["source_amount", "company_amount"])
           await expect(record.locator(`td[data-column="${field}"]`)).toHaveText(
             Number(row[field]).toLocaleString("en-US", {
               minimumFractionDigits: 2,
@@ -275,6 +284,9 @@ for (const scenario of [
       summary.getByRole("region", { name: "Breakdown total", exact: true }).getByRole("note"),
     ).toHaveText("1 missing fee rate");
     const records = summary.getByRole("table", { name: "Amount records", exact: true });
+    await expect(
+      recordRow(records, "PRODUCT_SALES-001").getByRole("img", { name: "Missing fee rate" }),
+    ).toBeVisible();
     await expect(
       recordRow(records, "PRODUCT_SALES-001").locator('td[data-column="company_amount"]'),
     ).toHaveText("—");

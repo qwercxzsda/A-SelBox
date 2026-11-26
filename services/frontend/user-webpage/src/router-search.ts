@@ -13,6 +13,8 @@ const WORKSPACE_SEARCH_PARAMETERS = {
   year: "single",
   reason: "single",
   group: "single",
+  readiness: "single",
+  readinessPage: "single",
   report: "single",
   reportCompany: "single",
   reportMonth: "single",

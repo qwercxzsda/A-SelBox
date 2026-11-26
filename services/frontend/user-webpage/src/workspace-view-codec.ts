@@ -1,3 +1,4 @@
+import { isFeeStatus } from "./filter-options.ts";
 import { INVENTORY_HEALTH_VALUES, INVENTORY_RECOMMENDATION_VALUES } from "./inventory-options.ts";
 import { DATASET_CONFIG } from "./api/config.ts";
 import type { TableDatasetKey } from "./api/types.ts";
@@ -58,7 +59,7 @@ export function decodeDatasetView(value: unknown, dataset: TableDatasetKey): Dat
       marketplaces: strings(filters.marketplaces),
       sources: strings(filters.sources),
       amountTypes: strings(filters.amountTypes),
-      feeApplicability: strings(filters.feeApplicability),
+      feeStatuses: dataset === "live" ? strings(filters.feeStatuses).filter(isFeeStatus) : [],
     }),
     selectedRowId: nullableText(value.selectedRowId),
   };

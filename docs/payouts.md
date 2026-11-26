@@ -45,7 +45,7 @@ A failed attempt records its SQLSTATE and one failure reason, then retries after
 
 ## Readiness
 
-`public.payout_readiness(p_month, p_company_ids, p_limit, p_offset)` returns, per company, whether it is eligible, whether the month is mature, whether a refresh is pending, the failure count and reason, whether a report exists and has activity, and the last success and next attempt times. Members see only their company.
+`public.payout_readiness(p_month, p_company_ids, p_limit, p_offset)` returns, per company, whether it is eligible, whether the month is mature, whether a refresh is pending, the failure count and reason, whether a report exists and has activity, and the last success and next attempt times. Members see only their company. The Payout reports tab shows readiness for the newest mature month. Administrators can open the company list by month and follow Fee periods from a setup requirement to the affected SKU in Current fees.
 
 `public.payout_setup_blockers(p_company_id, p_month, p_limit, p_offset)` lists the SKUs and marketplaces whose amounts lack a fee rate, with the columns `sku`, `fee_status`, `marketplace_name`, `first_date`, `last_date` and `amount_count`. It is administrator-only.
 

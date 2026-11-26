@@ -79,7 +79,10 @@ class TransactionSearchTests(TransactionPageFixture):
             {"search_skus": ["SKU"], "sources": ["FINANCES"]},
             {"search_amount_types": ["PRODUCT_SALES"], "amount_types": ["FbaStorageFee"]},
             {"search_marketplaces": ["Amazon.com"], "date_from": "2026-06-16"},
-            {"search_amount_types": ["PRODUCT_SALES", "FbaStorageFee"], "fee_applicable": False},
+            {
+                "search_amount_types": ["PRODUCT_SALES", "FbaStorageFee"],
+                "fee_statuses": ["NOT_APPLICABLE"],
+            },
             {"search_skus": ["SKU"], "company_ids": [company_b]},
             {"search_sources": ["AD_INVOICE"], "marketplaces": ["Amazon.co.uk"]},
         )

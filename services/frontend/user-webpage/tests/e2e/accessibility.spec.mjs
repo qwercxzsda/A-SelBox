@@ -3,7 +3,6 @@ import { mockSupabase, rowWithSku, signIn } from "./fixtures.mjs";
 import { applySummaryDates, openColumn } from "./table-actions.mjs";
 import { summaryBucket } from "./summary-fixtures.mjs";
 import marketplaces from "../../src/generated/marketplaces.json" with { type: "json" };
-import { openSourceLookup, sourceDetail } from "./financial-source-fixtures.mjs";
 
 import {
   editor,
@@ -113,25 +112,6 @@ for (const width of [1440, 390]) {
     await expectAccessible(`type-groups-${width}`);
   });
 }
-
-test("accessibility: source lookup and retained source detail", async ({
-  page,
-  expectAccessible,
-}) => {
-  const { opener } = await openSourceLookup(page);
-  await expectAccessible("source-lookup");
-  await opener.click();
-  await expect(sourceDetail(page).locator(".detail-drawer-context")).toContainText("RETAINED-00");
-  await expectAccessible("retained-source-detail");
-});
-
-test("accessibility: source error and recovery action", async ({ page, expectAccessible }) => {
-  const { state, opener } = await openSourceLookup(page);
-  state.status = 403;
-  await opener.click();
-  await expect(sourceDetail(page).getByRole("alert")).toBeVisible();
-  await expectAccessible("source-error");
-});
 
 test("accessibility: fee editor and change review on a phone", async ({
   page,

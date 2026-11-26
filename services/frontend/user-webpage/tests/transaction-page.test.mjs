@@ -44,7 +44,7 @@ const filters = (overrides = {}) => ({
   marketplaces: [],
   sources: [],
   amountTypes: [],
-  feeApplicability: [],
+  feeStatuses: [],
   ...overrides,
 });
 const json = (body, status = 200) =>
@@ -174,7 +174,7 @@ test("all three transaction tabs send raw amount ordering in both directions and
         assert.deepEqual(args.p_filter.marketplaces, ["Amazon.com"]);
         assert.deepEqual(args.p_filter.amount_types, ["PRODUCT_SALES"]);
         if (dataset !== "live") {
-          for (const key of ["company_ids", "sources", "fee_applicable", "search_sources"])
+          for (const key of ["company_ids", "sources", "fee_statuses", "search_sources"])
             assert.equal(Object.hasOwn(args.p_filter, key), false);
         }
         return json({ rows: [record] });

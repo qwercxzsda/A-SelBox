@@ -23,7 +23,7 @@ test("restored summary scope excludes cached amounts and validates query bounds"
       marketplaces: ["Amazon.com"],
       sources: ["FINANCES"],
       amountTypes: ["PRODUCT_SALES"],
-      feeApplicability: ["applicable"],
+      feeStatuses: ["applied"],
       search: "quoted",
     },
   };

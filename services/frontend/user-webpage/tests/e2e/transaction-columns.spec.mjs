@@ -6,7 +6,7 @@ import { applyDates, openColumn, sortBy } from "./table-actions.mjs";
 
 const tableFor = (page) => page.getByRole("table", { name: "Financial records", exact: true });
 
-function applicabilityRows() {
+function feeStatusRows() {
   return [
     { ...liveRow("ZERO-FEE", 1), fee_base: "0", fee_rate_percent: "0", fee_amount: "0" },
     {
@@ -30,11 +30,11 @@ function applicabilityRows() {
   }));
 }
 
-test("fee applicability resets pagination, includes zero and missing rates, and filters all summaries", async ({
+test("fee status resets pagination, includes zero and missing rates, and filters all summaries", async ({
   page,
 }) => {
   const fixture = await mockSupabase(page);
-  fixture.liveRows = applicabilityRows();
+  fixture.liveRows = feeStatusRows();
   fixture.aggregateRows = [
     ...fixture.liveRows.map((row) => ({
       ...row,
@@ -60,36 +60,47 @@ test("fee applicability resets pagination, includes zero and missing rates, and 
 
   const optionsBefore = fixture.optionRequests.length;
   let menu = await openColumn(page, "Service fee");
-  await expect(menu.getByRole("checkbox")).toHaveCount(2);
+  await expect(menu.getByRole("checkbox")).toHaveCount(3);
   await expect(menu.getByLabel("Search service fee", { exact: true })).toHaveCount(0);
   await expect(menu.getByRole("button", { name: /first/ })).toHaveCount(0);
-  await menu.getByRole("checkbox", { name: "Applicable", exact: true }).check();
+  await menu.getByRole("checkbox", { name: "Missing fee rate", exact: true }).press("Space");
+  await expect(
+    rowWithSku(page, "MISSING-FEE-001").getByRole("img", { name: "Missing fee rate" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("group", { name: "Applied table filters", exact: true })
+      .getByRole("button", { name: "Service fee: Missing fee rate. Clear filter." }),
+  ).toBeVisible();
+  await menu.getByRole("checkbox", { name: "Fee applied", exact: true }).check();
   await expect(page.getByRole("form", { name: "Page 1 of 2", exact: true })).toBeVisible();
   expect(fixture.requests.at(-1).args).toMatchObject({
     p_offset: 0,
-    p_filter: { fee_applicable: true },
+    p_filter: { fee_statuses: ["APPLIED", "MISSING_FEE"] },
   });
-  expect(fixture.countRequests.at(-1).args.p_filter.fee_applicable).toBe(true);
+  expect(fixture.countRequests.at(-1).args.p_filter.fee_statuses).toEqual([
+    "APPLIED",
+    "MISSING_FEE",
+  ]);
   await expect(rowWithSku(page, "ZERO-FEE-001")).toBeVisible();
   await expect(rowWithSku(page, "MISSING-FEE-001")).toBeVisible();
   await expect(
     rowWithSku(page, "ZERO-FEE-001").locator('[data-column="fee_amount"] .stacked-cell-secondary'),
   ).toHaveText("Fee rate: 0%");
-  await expect(
-    rowWithSku(page, "MISSING-FEE-001").locator('[data-column="fee_amount"] .stacked-cell-primary'),
-  ).toHaveText("—");
+
   await expect(
     rowWithSku(page, "MISSING-FEE-001").locator(
       '[data-column="fee_amount"] .stacked-cell-secondary',
     ),
   ).toHaveCount(0);
   expect(fixture.optionRequests.length).toBe(optionsBefore);
+  await menu.getByRole("checkbox", { name: "Missing fee rate", exact: true }).uncheck();
   await menu.getByRole("checkbox", { name: "Not applicable", exact: true }).check();
-  await menu.getByRole("checkbox", { name: "Applicable", exact: true }).uncheck();
+  await menu.getByRole("checkbox", { name: "Fee applied", exact: true }).uncheck();
   await expect(page.getByRole("form", { name: "Page 1 of 1", exact: true })).toBeVisible();
   await expect(tableFor(page).getByRole("row")).toHaveCount(3);
-  expect(fixture.requests.at(-1).args.p_filter.fee_applicable).toBe(false);
-  expect(fixture.countRequests.at(-1).args.p_filter.fee_applicable).toBe(false);
+  expect(fixture.requests.at(-1).args.p_filter.fee_statuses).toEqual(["NOT_APPLICABLE"]);
+  expect(fixture.countRequests.at(-1).args.p_filter.fee_statuses).toEqual(["NOT_APPLICABLE"]);
   await expect(
     rowWithSku(page, "NON-APPLICABLE-001").locator(
       '[data-column="fee_amount"] .stacked-cell-secondary',
@@ -97,9 +108,9 @@ test("fee applicability resets pagination, includes zero and missing rates, and 
   ).toHaveCount(0);
   await expect(
     rowWithSku(page, "NON-APPLICABLE-001").locator(
-      '[data-column="fee_amount"] .stacked-cell-primary',
+      '[data-column="fee_amount"] [aria-label="Fee not applicable"]',
     ),
-  ).toHaveText("0.00 USD");
+  ).toHaveText("—");
   await menu.getByRole("button", { name: "Close options", exact: true }).click();
 
   await expect(
@@ -110,32 +121,31 @@ test("fee applicability resets pagination, includes zero and missing rates, and 
 
   await sortBy(page, "Reported amount", "Highest first");
   await expect.poll(() => fixture.requests.at(-1).args?.p_order_by).toBe("amount");
-  expect(fixture.requests.at(-1).args.p_filter.fee_applicable).toBe(false);
+  expect(fixture.requests.at(-1).args.p_filter.fee_statuses).toEqual(["NOT_APPLICABLE"]);
   await page.getByLabel("Search", { exact: true }).fill("NON-APPLICABLE");
   await expect.poll(() => fixture.countRequests.at(-1).transport).toBe("rpc");
-  expect(fixture.requests.at(-1).args.p_filter.fee_applicable).toBe(false);
-  expect(fixture.countRequests.at(-1).args.p_filter.fee_applicable).toBe(false);
+  expect(fixture.requests.at(-1).args.p_filter.fee_statuses).toEqual(["NOT_APPLICABLE"]);
+  expect(fixture.countRequests.at(-1).args.p_filter.fee_statuses).toEqual(["NOT_APPLICABLE"]);
   await expect(tableFor(page).getByRole("row")).toHaveCount(3);
   await expect(summaryAmount(summaries.selected, "Reported amount")).toHaveText("3.25 USD");
   await expect(summaries.day).toContainText("No transactions");
   await expect(summaries.month).toContainText("No transactions");
   expect(fixture.aggregateRequests.length).toBeGreaterThan(summaryRequestsBefore);
   expect(fixture.latestRequests.length).toBe(latestRequestsBefore);
-  expect(
-    fixture.latestRequests.every(({ args }) => args.p_filter.fee_applicable === undefined),
-  ).toBe(true);
-  expect(fixture.aggregateRequests.at(-1).args.p_filter.fee_applicable).toBe(false);
-  expect(fixture.aggregateRequests.at(-1).args.p_filter.search_skus).toEqual([
-    "NON-APPLICABLE-001",
-    "NON-APPLICABLE-002",
-  ]);
+  expect(fixture.latestRequests.every(({ args }) => args.p_filter.fee_statuses === undefined)).toBe(
+    true,
+  );
+  expect(fixture.aggregateRequests.at(-1).args.p_filter.fee_statuses).toEqual(["NOT_APPLICABLE"]);
+  await expect
+    .poll(() => fixture.aggregateRequests.at(-1).args.p_filter.search_skus)
+    .toEqual(["NON-APPLICABLE-001", "NON-APPLICABLE-002"]);
 
   await page.getByRole("tab", { name: "Current fees", exact: true }).click();
   await page.getByRole("tab", { name: "Transactions", exact: true }).click();
   menu = await openColumn(page, "Service fee");
   await expect(menu.getByRole("checkbox", { name: "Not applicable", exact: true })).toBeChecked();
   await menu.getByRole("button", { name: "Clear service fee", exact: true }).click();
-  await expect.poll(() => fixture.requests.at(-1).args.p_filter.fee_applicable).toBeUndefined();
+  await expect.poll(() => fixture.requests.at(-1).args.p_filter.fee_statuses).toBeUndefined();
 });
 
 for (const width of [1280, 390]) {
@@ -187,7 +197,7 @@ for (const width of [1280, 390]) {
       animations: "disabled",
     });
     const menu = await openColumn(page, "Service fee");
-    await expect(menu.getByRole("checkbox", { name: "Applicable", exact: true })).toBeVisible();
+    await expect(menu.getByRole("checkbox", { name: "Fee applied", exact: true })).toBeVisible();
     const bounds = await menu.boundingBox();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
@@ -198,3 +208,31 @@ for (const width of [1280, 390]) {
     });
   });
 }
+
+test("Company combines SelBox and companies and restores both on reload", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fixture = await mockSupabase(page);
+  fixture.roles["member-a"] = "administrator";
+  const company = "11111111-1111-4111-8111-111111111111";
+  fixture.companyIds["member-a"] = company;
+  fixture.companyNames = { [company]: "Company A" };
+  fixture.liveRows = [
+    liveRow("OWN", 1, company),
+    { ...liveRow("ACCOUNT", 2), sku: null, company_id: null, outcome: "SELBOX" },
+  ];
+  await signIn(page);
+  const menu = await openColumn(page, "Company");
+  const selbox = menu.getByRole("checkbox", { name: "SelBox", exact: true });
+  await expect(menu.getByRole("checkbox").last()).toHaveAccessibleName("SelBox");
+  await selbox.press("Space");
+  await expect(tableFor(page).locator("tbody tr")).toHaveCount(1);
+  const chips = page.getByRole("group", { name: "Applied table filters" });
+  await expect(chips.getByRole("button", { name: "Company: SelBox. Clear filter." })).toBeVisible();
+  await menu.getByRole("checkbox", { name: fixture.companyNames[company], exact: true }).check();
+  await expect(tableFor(page).locator("tbody tr")).toHaveCount(2);
+  await page.reload();
+  await expect(
+    chips.getByRole("button", { name: "Company: 2 selected. Clear filter." }),
+  ).toBeVisible();
+  await expect(tableFor(page).locator("tbody tr")).toHaveCount(2);
+});

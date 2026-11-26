@@ -15,7 +15,18 @@ import {
 function Amount({ value, currency }: { value: string | null; currency: string }) {
   return (
     <>
-      {formatAmount(value)}
+      {formatAmount(value)
+        .split(",")
+        .map((part, index) => (
+          <Fragment key={index}>
+            {index > 0 && (
+              <>
+                ,<wbr />
+              </>
+            )}
+            {part}
+          </Fragment>
+        ))}
       {value !== null ? <VisuallyHidden> {currency}</VisuallyHidden> : null}
     </>
   );
@@ -23,12 +34,14 @@ function Amount({ value, currency }: { value: string | null; currency: string })
 
 function TotalRow({
   marketplace,
+  showName,
   definition,
   title,
   total,
   onOpenBreakdown,
 }: {
   marketplace: string;
+  showName: boolean;
   definition: PeriodDefinition;
   title: string;
   total: MarketplaceCurrencyTotal;
@@ -36,23 +49,26 @@ function TotalRow({
 }) {
   return (
     <tr aria-label={`${marketplace} ${total.currency} totals`} data-currency={total.currency}>
-      <th scope="row" className="totals-currency">
-        <span>{total.currency}</span>
-        <small
-          className="totals-records"
-          data-record-count={total.rowCount}
-          aria-label={countLabel(total.rowCount, "records")}
-        >
-          {countLabel(total.rowCount, "records")}
-        </small>
+      <th scope="row" data-kind="name">
+        <div className="stacked-cell-value">
+          {showName && <span>{marketplace}</span>}
+          <span className="stacked-cell-secondary">{total.currency}</span>
+        </div>
       </th>
-      <td className="totals-number" data-amount-field="sourceAmount">
-        <Amount value={total.sourceAmount} currency={total.currency} />
+      <td data-kind="money">
+        <div className="stacked-cell-value">
+          <span data-amount-field="sourceAmount">
+            <Amount value={total.sourceAmount} currency={total.currency} />
+          </span>
+          <span className="stacked-cell-secondary" data-record-count={total.rowCount}>
+            {countLabel(total.rowCount, "records")}
+          </span>
+        </div>
       </td>
-      <td className="totals-number" data-amount-field="feeAmount">
+      <td data-kind="money" data-amount-field="feeAmount">
         <Amount value={total.feeAmount} currency={total.currency} />
       </td>
-      <td className="totals-number totals-company-amount">
+      <td data-kind="money" data-column="company_amount">
         <UnstyledButton
           type="button"
           className="totals-company-action ui-text-action"
@@ -98,17 +114,17 @@ export function MarketplaceTotalsTable({
   const title = TOTALS_PERIOD_LABELS[period];
   const definition = state.definition;
   return (
-    <table className="marketplace-totals-table" aria-label={`${title} marketplace totals`}>
+    <table className="ui-table marketplace-totals-table" aria-label={`${title} marketplace totals`}>
       <thead>
         <tr>
-          <th scope="col">Currency</th>
-          <th scope="col" className="totals-number">
+          <th scope="col">Marketplace</th>
+          <th scope="col" data-kind="money">
             Reported amount
           </th>
-          <th scope="col" className="totals-number">
+          <th scope="col" data-kind="money">
             Service fee
           </th>
-          <th scope="col" className="totals-number">
+          <th scope="col" data-kind="money">
             Company amount
           </th>
         </tr>
@@ -119,7 +135,7 @@ export function MarketplaceTotalsTable({
           <Fragment key={group.marketplace}>
             {index === activeCount ? (
               <tbody>
-                <tr className="totals-market-heading">
+                <tr className="totals-disclosure">
                   <td colSpan={4}>
                     <Button
                       variant="subtle"
@@ -136,35 +152,36 @@ export function MarketplaceTotalsTable({
               </tbody>
             ) : null}
             <tbody data-marketplace={group.marketplace} hidden={index >= activeCount && !expanded}>
-              <tr
-                aria-label={`${group.marketplace} totals`}
-                className={`totals-market-heading${totals.length === 0 ? " totals-empty-row" : ""}`}
-              >
-                <th scope="rowgroup" colSpan={4}>
-                  <div className="totals-market-heading-content">
-                    <span className="totals-marketplace-name">{group.marketplace}</span>
-                    <span className="totals-marketplace-meta">
-                      {totals.length === 0 ? (
-                        state.pending ? (
+              {totals.length === 0 && (
+                <tr aria-label={`${group.marketplace} totals`}>
+                  <th scope="row" data-kind="name">
+                    <div className="stacked-cell-value muted-value">
+                      <span>{group.marketplace}</span>
+                      <span className="stacked-cell-secondary">
+                        {state.pending ? (
                           <Skeleton
                             height={10}
                             width={65}
                             aria-label={`Loading ${group.marketplace} ${title.toLowerCase()} totals`}
                           />
+                        ) : state.error ? (
+                          "Unavailable"
                         ) : (
-                          <span className="totals-empty-value">
-                            {state.error ? "Unavailable" : "No transactions"}
-                          </span>
-                        )
-                      ) : null}
-                    </span>
-                  </div>
-                </th>
-              </tr>
+                          "No transactions"
+                        )}
+                      </span>
+                    </div>
+                  </th>
+                  <td />
+                  <td />
+                  <td />
+                </tr>
+              )}
               {definition &&
-                totals.map((total) => (
+                totals.map((total, currencyIndex) => (
                   <TotalRow
                     key={total.currency}
+                    showName={currencyIndex === 0}
                     {...{ definition, title, total, onOpenBreakdown }}
                     marketplace={group.marketplace}
                   />

@@ -2,7 +2,7 @@ import { activeMarketplaceCount } from "./summary-marketplaces.ts";
 import { EmptyState } from "./EmptyState.tsx";
 import type { MarketplaceSummary, OpenSummaryBreakdown, SummaryState } from "./summary-types.ts";
 import { Title } from "@mantine/core";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AlertTable } from "./AlertTable.tsx";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { MarketplaceTotalsTable } from "./MarketplaceTotalsTable.tsx";
@@ -121,12 +121,7 @@ export function CurrentTotals({
       ) : null}
       <div
         className="totals-cards-grid"
-        style={
-          {
-            "--totals-card-rows": rows + 2,
-            "--totals-table-rows": rows + 1,
-          } as CSSProperties
-        }
+        style={{ gridTemplateRows: `auto auto repeat(${String(Math.max(rows, 1))}, auto)` }}
       >
         {TOTALS_PERIODS.map((period) => {
           const title = TOTALS_PERIOD_LABELS[period];

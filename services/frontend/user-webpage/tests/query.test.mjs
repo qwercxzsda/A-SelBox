@@ -48,8 +48,8 @@ test("cached pages are separated by account access and every server-side query o
         { marketplaces: ["Amazon.com"] },
         { sources: ["STORAGE"] },
         { amountTypes: ["PRINCIPAL"] },
-        { feeApplicability: ["applicable"] },
-        { feeApplicability: ["not_applicable"] },
+        { feeStatuses: ["applied"] },
+        { feeStatuses: ["not_applicable"] },
       ].map((filters) => ({ filters: { ...normalizeDatasetFilters(), ...filters } })),
     ]) {
       assert.equal(
@@ -264,8 +264,8 @@ test("count caches require the exact account, dataset, search, and normalized fi
         { marketplaces: ["Amazon.com"] },
         { sources: ["FINANCES"] },
         { amountTypes: ["PRINCIPAL"] },
-        { feeApplicability: ["applicable"] },
-        { feeApplicability: ["not_applicable"] },
+        { feeStatuses: ["applied"] },
+        { feeStatuses: ["not_applicable"] },
       ].map((filters) => [IDENTITY, { ...OPTIONS, filters }]),
     ];
     for (const [identity, options] of distinct) {
@@ -516,17 +516,14 @@ test("a first count refreshes an inconsistent active page even when its page ind
 
 test("duplicate fee selections reuse page and count caches without mixing applicability", () => {
   for (const optionsFor of [datasetQueryOptions, datasetCountQueryOptions]) {
-    const keyFor = (feeApplicability) =>
+    const keyFor = (feeStatuses) =>
       optionsFor(IDENTITY, {
         ...OPTIONS,
-        filters: normalizeDatasetFilters({ feeApplicability }),
+        filters: normalizeDatasetFilters({ feeStatuses }),
       }).queryKey;
-    assert.deepEqual(keyFor(["applicable", "applicable"]), keyFor(["applicable"]));
-    assert.notDeepEqual(keyFor(["applicable"]), keyFor(["not_applicable"]));
-    assert.notDeepEqual(keyFor(["applicable"]), keyFor([]));
-    assert.deepEqual(
-      keyFor(["applicable", "not_applicable"]),
-      keyFor(["not_applicable", "applicable"]),
-    );
+    assert.deepEqual(keyFor(["applied", "applied"]), keyFor(["applied"]));
+    assert.notDeepEqual(keyFor(["applied"]), keyFor(["not_applicable"]));
+    assert.notDeepEqual(keyFor(["applied"]), keyFor([]));
+    assert.deepEqual(keyFor(["applied", "not_applicable"]), keyFor(["not_applicable", "applied"]));
   }
 });
