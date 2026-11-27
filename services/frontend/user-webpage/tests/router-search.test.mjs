@@ -56,13 +56,13 @@ test("route validation accepts repeated filters, normalizes scalar keys, and rej
   );
 });
 
-test("review and report metadata stay scalar while table marketplace filters repeat", () => {
+test("report metadata stays scalar while review reasons and marketplace filters repeat", () => {
   const parsed = parseWorkspaceSearch(
     "?reason=ROUNDING&reason=NOT_IN_LEDGER&marketplace=Amazon.de&marketplace=Amazon.fr&reportMarketplace=&reportCurrency=EUR",
   );
   const validated = validateWorkspaceSearch(parsed);
   assert.deepEqual(validated, {
-    reason: "ROUNDING",
+    reason: ["ROUNDING", "NOT_IN_LEDGER"],
     marketplace: ["Amazon.de", "Amazon.fr"],
     reportMarketplace: "",
     reportCurrency: "EUR",

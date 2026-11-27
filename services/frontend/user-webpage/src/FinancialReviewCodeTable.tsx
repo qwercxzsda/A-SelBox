@@ -11,6 +11,7 @@ import { DetailTable } from "./DetailTable.tsx";
 import { REASON_COLORS } from "./financial-review-chart.ts";
 import type { ReviewBreakdown } from "./financial-review-model.ts";
 import { ReviewAmountValue } from "./ReviewAmountValue.tsx";
+import { selectionChips } from "./selection-filters.ts";
 
 export type ReviewCode = ReviewReason | SelboxGroup;
 
@@ -38,7 +39,8 @@ function CodeCell({ code }: { code: ReviewCode }) {
 
 /**
  * A month's reasons or SelBox groups, each amount including tax with the tax beneath (like the
- * totals). A row selects its code; the chip line beneath clears it.
+ * totals). A row toggles its code, so several can be chosen; the chips beneath list the chosen
+ * codes, which can include reasons this month lacks.
  */
 export function FinancialReviewCodeTable({
   label,
@@ -53,12 +55,12 @@ export function FinancialReviewCodeTable({
   /** The code column and chip name: "Reason" or "Group". */
   codeName: string;
   breakdowns: readonly ReviewBreakdown<ReviewCode>[];
-  selected: ReviewCode | null;
+  selected: readonly ReviewCode[];
   currency: string;
-  onSelect: (code: ReviewCode | null) => void;
+  onSelect: (codes: ReviewCode[]) => void;
 }) {
   const table = useRef<HTMLDivElement>(null);
-  // A chip removed by keyboard returns focus to the row that selected it.
+  // A chip removed by keyboard returns focus to a row it selected.
   const selectedRow = useMemo(
     () => ({
       get current() {
@@ -83,7 +85,13 @@ export function FinancialReviewCodeTable({
           opensDialog={false}
           selectedRowKey={selected}
           onSelectRow={(row) => {
-            onSelect(byCode(row.code)?.code ?? null);
+            const code = byCode(row.code)?.code;
+            if (!code) return;
+            onSelect(
+              selected.includes(code)
+                ? selected.filter((other) => other !== code)
+                : [...selected, code],
+            );
           }}
           renderCell={(row, column) => {
             const breakdown = byCode(row.code);
@@ -97,15 +105,11 @@ export function FinancialReviewCodeTable({
       </div>
       <div className="financial-review-breakdown-filters">
         <AppliedFilterChips
-          label={`Applied ${codeName.toLowerCase()} filter`}
-          chips={
-            selected
-              ? [{ key: selected, label: `${codeName}: ${codeLabel(selected)}`, clear: null }]
-              : []
-          }
+          label={`Applied ${codeName.toLowerCase()} filters`}
+          chips={selectionChips(codeName, selected, codeLabel, (codes) => codes)}
           onChange={onSelect}
           onClearAll={() => {
-            onSelect(null);
+            onSelect([]);
           }}
           focusTarget={selectedRow}
         />

@@ -7,7 +7,11 @@ import {
   projectDifferenceChart,
   stackReasons,
 } from "../src/financial-review-chart.ts";
-import { buildReviewYear, buildReviewYears } from "../src/financial-review-model.ts";
+import {
+  buildReviewYear,
+  buildReviewYears,
+  reviewYearsFor,
+} from "../src/financial-review-model.ts";
 import {
   CLOSED_REVIEW_MONTH,
   FIRST_REVIEW_YEAR,
@@ -119,7 +123,7 @@ test("a months row outside the marketplace currency, the known codes or the year
   }
 });
 
-test("a records page names its outcome, month, reason and exact offset", async () => {
+test("a records page names its outcome, month, reasons and exact offset", async () => {
   const requests = [];
   const record = {
     source: "FINANCES",
@@ -140,8 +144,8 @@ test("a records page names its outcome, month, reason and exact offset", async (
     outcome: "DIFFERENCE",
     marketplace: "Amazon.com",
     month: "2026-04",
-    reason: "NO_ID_ON_CHARGE",
-    selboxGroup: null,
+    reasons: ["NO_ID_ON_CHARGE", "ROUNDING"],
+    selboxGroups: [],
   };
   const client = csvClient(() => [record], requests);
   const rows = await client.fetchFinancialOutcomes("access", filters, 1);
@@ -152,7 +156,7 @@ test("a records page names its outcome, month, reason and exact offset", async (
     p_marketplace: "Amazon.com",
     p_limit: "50",
     p_offset: "50",
-    p_reason: "NO_ID_ON_CHARGE",
+    p_reasons: "{NO_ID_ON_CHARGE,ROUNDING}",
   });
   assert.equal(params.get("order"), null);
   const selected = params.get("select").split(",");
@@ -162,7 +166,7 @@ test("a records page names its outcome, month, reason and exact offset", async (
   assert.equal(rows[0].sku, "SKU-A, SKU-B");
 
   for (const [overrides, message] of [
-    [{ reason: "ROUNDING" }, /another reason/],
+    [{ reason: "NOT_IN_LEDGER" }, /another reason/],
     [{ posted_date: "2026-05-01" }, /outside the selected month/],
     [{ currency: "CAD" }, /which charges in USD/],
     [{ source_row_id: null }, /without its source/],
@@ -174,6 +178,32 @@ test("a records page names its outcome, month, reason and exact offset", async (
     const invalid = csvClient(() => [{ ...record, ...overrides }]);
     await assert.rejects(invalid.fetchFinancialOutcomes("access", filters, 0), message);
   }
+  // None chosen is every reason or group, sent as no list; a code of the other outcome or
+  // outside the vocabulary never reaches the database.
+  const all = [];
+  await csvClient(() => [], all).fetchFinancialOutcomes("access", { ...filters, reasons: [] }, 0);
+  assert.equal(all[0].searchParams.has("p_reasons"), false);
+  assert.equal(all[0].searchParams.has("p_selbox_groups"), false);
+  const groups = [];
+  await csvClient(() => [], groups).fetchFinancialOutcomes(
+    "access",
+    {
+      ...filters,
+      outcome: "SELBOX",
+      reasons: [],
+      selboxGroups: ["ACCOUNT_FEE", "TAX_RECLASSIFICATION"],
+    },
+    0,
+  );
+  assert.equal(groups[0].searchParams.get("p_selbox_groups"), "{ACCOUNT_FEE,TAX_RECLASSIFICATION}");
+  for (const invalid of [
+    { ...filters, outcome: "SELBOX" },
+    { ...filters, reasons: ["ROUNDING}"] },
+    { ...filters, selboxGroups: ["ACCOUNT_FEE"] },
+  ])
+    await assert.rejects(
+      csvClient(() => assert.fail("must not be sent")).fetchFinancialOutcomes("access", invalid, 0),
+    );
 });
 
 test("every marketplace has exactly one currency", () => {
@@ -190,23 +220,30 @@ test("every marketplace has exactly one currency", () => {
 test("the review view keeps constant options; a month needs its marketplace", () => {
   const closed = {
     year: 2026,
+    reasons: [],
     marketplace: null,
     panel: false,
     month: "",
-    reason: null,
-    selboxGroup: null,
+    selboxGroups: [],
   };
   assert.deepEqual(decodeFinancialReviewView(null, NOW), closed);
-  const month = { marketplace: "Amazon.de", year: "2025", month: "2025-04", reason: "ROUNDING" };
-  // A month opened from a count, and the same month opened from the marketplace's panel.
+  const month = {
+    marketplace: "Amazon.de",
+    year: "2025",
+    month: "2025-04",
+    reasons: ["ROUNDING", "NO_ASSIGNMENT"],
+    selboxGroups: ["TAX_RECLASSIFICATION", "ACCOUNT_FEE"],
+  };
+  // A month opened from a count, and the same month opened from the marketplace's panel. The
+  // codes keep their constant order.
   for (const panel of [false, true])
     assert.deepEqual(decodeFinancialReviewView({ ...month, panel }, NOW), {
       year: 2025,
+      reasons: ["NO_ASSIGNMENT", "ROUNDING"],
       marketplace: "Amazon.de",
       panel,
       month: "2025-04",
-      reason: "ROUNDING",
-      selboxGroup: null,
+      selboxGroups: ["ACCOUNT_FEE", "TAX_RECLASSIFICATION"],
     });
   assert.deepEqual(decodeFinancialReviewView({ marketplace: "Amazon.de", panel: true }, NOW), {
     ...closed,
@@ -218,13 +255,21 @@ test("the review view keeps constant options; a month needs its marketplace", ()
     { marketplace: "Amazon.de" },
     { marketplace: "Amazon.de", panel: "yes" },
     { marketplace: "Amazon.zz", panel: true, month: "2026-04" },
-    { panel: true, month: "2026-04", reason: "ROUNDING" },
-    { marketplace: "Amazon.de", year: 2031, month: "2025-04", reason: "SUBSCRIPTION" },
+    { panel: true, month: "2026-04", selboxGroups: ["ACCOUNT_FEE"] },
+    { marketplace: "Amazon.de", year: 2031, month: "2025-04", selboxGroups: ["ACCOUNT_FEE"] },
   ])
     assert.deepEqual(decodeFinancialReviewView(value, NOW), closed);
   assert.equal(decodeFinancialReviewView({ year: FIRST_REVIEW_YEAR - 1 }, NOW).year, 2026);
-  const unknown = { marketplace: "Amazon.de", month: "2026-04", reason: "SUBSCRIPTION" };
-  assert.equal(decodeFinancialReviewView(unknown, NOW).reason, null);
+  // The Reason filter is the tab's and stays without a month; groups need the month.
+  assert.deepEqual(decodeFinancialReviewView({ reasons: ["ROUNDING"] }, NOW).reasons, ["ROUNDING"]);
+  const unknown = {
+    marketplace: "Amazon.de",
+    month: "2026-04",
+    reasons: ["SUBSCRIPTION", "ROUNDING", 3],
+    selboxGroups: "ACCOUNT_FEE",
+  };
+  assert.deepEqual(decodeFinancialReviewView(unknown, NOW).reasons, ["ROUNDING"]);
+  assert.deepEqual(decodeFinancialReviewView(unknown, NOW).selboxGroups, []);
   assert.deepEqual(reviewYears(NOW), [2026, 2025, 2024]);
   assert.deepEqual([reviewMonthCount(2025, NOW), reviewMonthCount(2026, NOW)], [12, 11]);
   assert.deepEqual(reviewMonths(2026, NOW).slice(-2), ["2026-10", "2026-11"]);
@@ -248,23 +293,28 @@ test("a marketplace panel and a month opened from it round trip through the URL"
   const year = new Date().getUTCFullYear();
   const view = {
     year,
+    reasons: ["NO_ASSIGNMENT", "NOT_IN_LEDGER"],
     marketplace: "Amazon.de",
     panel: true,
     month: `${String(year)}-01`,
-    reason: "NOT_IN_LEDGER",
-    selboxGroup: "ACCOUNT_FEE",
+    selboxGroups: ["ACCOUNT_FEE", "BALANCE_MOVEMENT"],
   };
   const url = reviewLocation(view);
-  assert.deepEqual(Object.fromEntries(url.searchParams), {
-    tab: "financial-review",
-    marketplace: "Amazon.de",
-    year: String(year),
-    row: view.month,
-    reason: "NOT_IN_LEDGER",
-    group: "ACCOUNT_FEE",
-  });
+  assert.deepEqual(
+    [...url.searchParams],
+    [
+      ["tab", "financial-review"],
+      ["marketplace", "Amazon.de"],
+      ["year", String(year)],
+      ["row", view.month],
+      ["reason", "NO_ASSIGNMENT"],
+      ["reason", "NOT_IN_LEDGER"],
+      ["group", "ACCOUNT_FEE"],
+      ["group", "BALANCE_MOVEMENT"],
+    ],
+  );
   assert.deepEqual(locationPreference(url, REVIEWER, "financial-review:view", null), view);
-  const panel = { ...view, month: "", reason: null, selboxGroup: null };
+  const panel = { ...view, month: "", reasons: [], selboxGroups: [] };
   const panelUrl = reviewLocation(panel);
   assert.deepEqual(Object.fromEntries(panelUrl.searchParams), {
     tab: "financial-review",
@@ -278,11 +328,11 @@ test("a month opened from a count names its marketplace in `in`; nothing open is
   const year = new Date().getUTCFullYear();
   const open = {
     year,
+    reasons: ["ROUNDING"],
     marketplace: "Amazon.de",
     panel: false,
     month: `${String(year)}-01`,
-    reason: "ROUNDING",
-    selboxGroup: null,
+    selboxGroups: [],
   };
   const url = reviewLocation(open);
   assert.deepEqual(Object.fromEntries(url.searchParams), {
@@ -293,10 +343,12 @@ test("a month opened from a count names its marketplace in `in`; nothing open is
     in: "Amazon.de",
   });
   assert.deepEqual(locationPreference(url, REVIEWER, "financial-review:view", null), open);
-  const closed = reviewLocation({ ...open, marketplace: null, month: "", reason: null });
+  // The Reason filter stays with nothing open.
+  const closed = reviewLocation({ ...open, marketplace: null, month: "" });
   assert.deepEqual(Object.fromEntries(closed.searchParams), {
     tab: "financial-review",
     year: String(year),
+    reason: "ROUNDING",
   });
   // With `marketplace` the month is the panel's, whatever `in` names.
   const linked = new URL(
@@ -448,7 +500,7 @@ test("a reason that nets to zero over the year still charts its months", () => {
   assert.equal(projectDifferenceChart(zero, 1), null);
 });
 
-test("a month keeps only the reason and group it has; no month closes the drawer", () => {
+test("a month keeps only the groups it has; no month closes the drawer", () => {
   const review = buildReviewYear(
     [
       measure("2026-01", "FINANCES", "-3"),
@@ -460,13 +512,12 @@ test("a month keeps only the reason and group it has; no month closes the drawer
     SCOPE,
   );
   const [january, february] = review.months;
-  const selection = { month: "2026-01", reason: "ROUNDING", selboxGroup: "ACCOUNT_FEE" };
-  assert.deepEqual(selectionFor(january, selection), selection);
-  assert.deepEqual(selectionFor(february, selection), {
-    month: "2026-02",
-    reason: null,
-    selboxGroup: null,
+  const selection = { month: "2026-01", selboxGroups: ["ACCOUNT_FEE", "BALANCE_MOVEMENT"] };
+  assert.deepEqual(selectionFor(january, selection), {
+    month: "2026-01",
+    selboxGroups: ["ACCOUNT_FEE"],
   });
+  assert.deepEqual(selectionFor(february, selection), { month: "2026-02", selboxGroups: [] });
   assert.deepEqual(selectionFor(undefined, selection), CLOSED_REVIEW_MONTH);
 });
 
@@ -511,6 +562,76 @@ test("a year lists each active marketplace, differences first, with counts per m
   );
   assert.deepEqual(canada.totals.difference, { amount: "4", tax: "0" });
   assert.deepEqual(buildReviewYears([], 2026), { year: 2026, marketplaces: [] });
+});
+
+test("the Reason filter narrows counts, Differences and order; Finances and zeros stay", () => {
+  const years = buildReviewYears(
+    [
+      measure("2026-01", "FINANCES", "-3", "-0.3", null, 3, "Amazon.de"),
+      measure("2026-01", "DIFFERENCE", "-3", "-0.3", "NO_ASSIGNMENT", 3, "Amazon.de"),
+      measure("2026-02", "FINANCES", "-1", "0", null, 1, "Amazon.ca"),
+      measure("2026-02", "DIFFERENCE", "-1", "0", "ROUNDING", 1, "Amazon.ca"),
+      measure("2026-03", "FINANCES", "5", "0.5", null, 4, "Amazon.ca"),
+      measure("2026-03", "DIFFERENCE", "2", "0", "ROUNDING", 2, "Amazon.ca"),
+      measure("2026-03", "DIFFERENCE", "3", "0.5", "NOT_IN_LEDGER", 2, "Amazon.ca"),
+    ],
+    2026,
+  );
+  assert.equal(reviewYearsFor(years, []), years);
+  const summary = (filtered) =>
+    filtered.marketplaces.map((review) => [
+      review.marketplace,
+      review.differenceCount,
+      review.totals.difference,
+      review.totals.finances,
+      review.months.map(({ month, differenceCount, totals, runningDifference }) => [
+        month,
+        differenceCount,
+        totals.difference.amount,
+        runningDifference,
+      ]),
+    ]);
+  // Canada leads with every reason; under No assignment alone Germany leads and Canada stays,
+  // with zeros, while Finances keep every amount.
+  assert.deepEqual(
+    summary(years).map(([marketplace]) => marketplace),
+    ["Amazon.ca", "Amazon.de"],
+  );
+  assert.deepEqual(summary(reviewYearsFor(years, ["NO_ASSIGNMENT"])), [
+    [
+      "Amazon.de",
+      3,
+      { amount: "-3.3", tax: "-0.3" },
+      { amount: "-3.3", tax: "-0.3" },
+      [["2026-01", 3, "-3.3", "-3.3"]],
+    ],
+    [
+      "Amazon.ca",
+      0,
+      { amount: "0", tax: "0" },
+      { amount: "4.5", tax: "0.5" },
+      [
+        ["2026-02", 0, "0", "0"],
+        ["2026-03", 0, "0", "0"],
+      ],
+    ],
+  ]);
+  // Two reasons add up month by month.
+  const two = reviewYearsFor(years, ["ROUNDING", "NOT_IN_LEDGER"]);
+  assert.deepEqual(summary(two)[0], [
+    "Amazon.ca",
+    5,
+    { amount: "4.5", tax: "0.5" },
+    { amount: "4.5", tax: "0.5" },
+    [
+      ["2026-02", 1, "-1", "-1"],
+      ["2026-03", 4, "5.5", "4.5"],
+    ],
+  ]);
+  assert.deepEqual(
+    two.marketplaces[0].reasons.map(({ code }) => code),
+    ["ROUNDING", "NOT_IN_LEDGER"],
+  );
 });
 
 test("each marketplace balances on its own and names itself when it does not", () => {

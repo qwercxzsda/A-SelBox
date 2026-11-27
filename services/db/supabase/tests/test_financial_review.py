@@ -10,7 +10,9 @@ from services.db.supabase.tests.local_database import DOMAIN_VALUES
 from services.db.supabase.tests.reference_fixture import ReferenceFixture
 
 _MONTHS: LiteralString = "select * from public.financial_review_months(%s)"
-_PAGE: LiteralString = "select * from public.financial_outcome_page(%s,%s,%s,%s,%s,%s,%s)"
+_PAGE: LiteralString = (
+    "select * from public.financial_outcome_page(%s,%s,%s,%s::text[],%s::text[],%s,%s)"
+)
 _CHARGES: LiteralString = "select public.financial_document_charges(%s,%s)"
 # Outcomes grouped like the months RPC. Reasons belong to differences, groups to SelBox types.
 _GROUPED_OUTCOMES: LiteralString = """
@@ -155,15 +157,15 @@ class FinancialReviewTests(ReferenceFixture):
         self,
         outcome: str,
         month: date,
-        reason: object = None,
-        group: object = None,
+        reasons: object = None,
+        groups: object = None,
         limit: int = 1000,
         offset: int = 0,
     ) -> list[tuple[object, ...]]:
         return self.as_user(
             self.administrator_id,
             _PAGE,
-            (outcome, month, "Amazon.com", reason, group, limit, offset),
+            (outcome, month, "Amazon.com", reasons, groups, limit, offset),
         )
 
     def test_months_equal_grouped_outcomes_and_balance_finances(self) -> None:
@@ -225,39 +227,56 @@ class FinancialReviewTests(ReferenceFixture):
 
     def test_amount_counts_equal_outcome_page_rows(self) -> None:
         self.review_charges()
-        # Each reason or group, and each whole outcome, against its unpaged outcome list.
+        # Each reason or group, each pair of them, and each whole outcome, against its unpaged
+        # outcome list.
         checks = self.as_user(
             self.administrator_id,
             """
             with months as (
                 select * from public.financial_review_months(2026)
                 where marketplace_name='Amazon.com' and measure in ('DIFFERENCE','SELBOX')
-            ), scopes as (
-                select month,measure,reason,selbox_group,base_amount,tax_amount,amount_count
+            ), codes as (
+                select month,measure,coalesce(reason,selbox_group) as code,
+                    base_amount,tax_amount,amount_count
                 from months
+            ), scopes as (
+                select month,measure,array[code] as codes,base_amount,tax_amount,amount_count
+                from codes
                 union all
-                select month,measure,null,null,sum(base_amount),sum(tax_amount),sum(amount_count)
-                from months group by 1,2
+                select a.month,a.measure,array[a.code,b.code],a.base_amount+b.base_amount,
+                    a.tax_amount+b.tax_amount,a.amount_count+b.amount_count
+                from codes a join codes b using (month,measure) where a.code<b.code
+                union all
+                select month,measure,null,sum(base_amount),sum(tax_amount),sum(amount_count)
+                from codes group by 1,2
             )
             select s.*,p.* from scopes s cross join lateral (
                 select sum(base_amount),sum(tax_amount),count(*)
                 from public.financial_outcome_page(
-                    s.measure,s.month,'Amazon.com',s.reason,s.selbox_group,1000,0
+                    s.measure,s.month,'Amazon.com',
+                    case when s.measure='DIFFERENCE' then s.codes end,
+                    case when s.measure='SELBOX' then s.codes end,1000,0
                 )
             ) p
             """,
         )
         reasons = self.vocabulary("private.difference_reason")
         groups = self.vocabulary("private.selbox_group")
+        january = [row for row in checks if row[0] == date(2026, 1, 1)]
         self.assertEqual(
-            {(row[1], row[2] or row[3]) for row in checks if row[0] == date(2026, 1, 1)},
+            {
+                (row[1], row[2][0] if row[2] else None)
+                for row in january
+                if not row[2] or len(row[2]) == 1
+            },
             {("SELBOX", None), ("DIFFERENCE", None)}
             | {("SELBOX", group) for group in groups}
             | {("DIFFERENCE", reason) for reason in reasons},
         )
+        self.assertTrue(any(row[2] and len(row[2]) == 2 for row in january))
         for row in checks:
-            with self.subTest(scope=row[:4]):
-                self.assertEqual(row[7:], row[4:7])
+            with self.subTest(scope=row[:3]):
+                self.assertEqual(row[6:], row[3:6])
 
     def test_outcome_pages_follow_the_complete_ordered_list(self) -> None:
         self.review_charges()
@@ -365,13 +384,17 @@ class FinancialReviewTests(ReferenceFixture):
             ("DIFFERENCE", "infinity", "Amazon.com", None, None, 50, 0),
             ("DIFFERENCE", month, None, None, None, 50, 0),
             ("DIFFERENCE", month, "Amazon.nowhere", None, None, 50, 0),
-            ("DIFFERENCE", month, "Amazon.com", None, "ACCOUNT_FEE", 50, 0),
-            ("SELBOX", month, "Amazon.com", "NO_ASSIGNMENT", None, 50, 0),
-            ("DIFFERENCE", month, "Amazon.com", "ROUNDING_ERRORS", None, 50, 0),
-            ("DIFFERENCE", month, "Amazon.com", "", None, 50, 0),
-            ("DIFFERENCE", month, "Amazon.com", "rounding", None, 50, 0),
-            ("SELBOX", month, "Amazon.com", None, "SUBSCRIPTION", 50, 0),
-            ("SELBOX", month, "Amazon.com", None, "", 50, 0),
+            ("DIFFERENCE", month, "Amazon.com", None, ["ACCOUNT_FEE"], 50, 0),
+            ("SELBOX", month, "Amazon.com", ["NO_ASSIGNMENT"], None, 50, 0),
+            ("DIFFERENCE", month, "Amazon.com", ["ROUNDING_ERRORS"], None, 50, 0),
+            ("DIFFERENCE", month, "Amazon.com", ["ROUNDING", "ROUNDING_ERRORS"], None, 50, 0),
+            ("DIFFERENCE", month, "Amazon.com", [""], None, 50, 0),
+            ("DIFFERENCE", month, "Amazon.com", ["rounding"], None, 50, 0),
+            ("DIFFERENCE", month, "Amazon.com", ["ROUNDING", None], None, 50, 0),
+            ("DIFFERENCE", month, "Amazon.com", [], None, 50, 0),
+            ("SELBOX", month, "Amazon.com", None, ["SUBSCRIPTION"], 50, 0),
+            ("SELBOX", month, "Amazon.com", None, [""], 50, 0),
+            ("SELBOX", month, "Amazon.com", None, [], 50, 0),
             ("SELBOX", month, "Amazon.com", None, None, 0, 0),
             ("SELBOX", month, "Amazon.com", None, None, 1001, 0),
             ("SELBOX", month, "Amazon.com", None, None, 50, -1),

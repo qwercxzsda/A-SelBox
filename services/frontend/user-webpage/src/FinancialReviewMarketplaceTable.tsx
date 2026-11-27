@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import { Table, UnstyledButton, VisuallyHidden } from "@mantine/core";
+import { ColumnMenu } from "./ColumnMenu.tsx";
 import { formatRecordMonth } from "./date-display.ts";
 import { compareDecimals, formatExactAmount, formatExactMoney } from "./decimal.ts";
 import { EmptyState } from "./EmptyState.tsx";
@@ -6,6 +8,7 @@ import type { ReviewYear, ReviewYears } from "./financial-review-model.ts";
 import { MONTH_ABBREVIATIONS, reviewCount, reviewMonths } from "./financial-review-view.ts";
 import { inspectableRowProps } from "./inspectable-row.ts";
 import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
+import type { SelectionMenu } from "./selection-filters.ts";
 import { MutedValue } from "./StackedValue.tsx";
 
 const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
@@ -15,10 +18,23 @@ function monthColumn(month: string): string {
   return `month-${month}`;
 }
 
-function columns(months: readonly string[]): RecordColumn[] {
+/** The year's count leads its months, so a phone shows it beside the marketplace. */
+function columns(months: readonly string[], reasonMenu: SelectionMenu): RecordColumn[] {
   return [
     { key: "marketplace", label: "Marketplace", kind: "marketplace" },
     { key: "currency", label: "Currency", kind: "text" },
+    {
+      key: "difference_count",
+      label: "Difference records",
+      kind: "quantity",
+      header: (
+        <ColumnMenu
+          label="Difference records"
+          filterLabel="Reason"
+          filter={{ kind: "selection", ...reasonMenu }}
+        />
+      ),
+    },
     ...months.map((month, index) => {
       const label = monthName.format(new Date(`${month}-01T00:00:00Z`));
       return {
@@ -33,7 +49,6 @@ function columns(months: readonly string[]): RecordColumn[] {
         ),
       };
     }),
-    { key: "difference_count", label: "Difference records", kind: "quantity" },
     { key: "difference", label: "Differences", kind: "money" },
     { key: "finances", label: "Finances", kind: "money" },
   ];
@@ -94,6 +109,8 @@ export function FinancialReviewMarketplaceTable({
   isPlaceholderData,
   onOpenMarketplace,
   onOpenMonth,
+  reasonMenu,
+  appliedFilters,
 }: {
   year: number;
   /** Null while the first result loads or after a failed check. */
@@ -103,12 +120,17 @@ export function FinancialReviewMarketplaceTable({
   isPlaceholderData: boolean;
   onOpenMarketplace: (marketplace: string) => void;
   onOpenMonth: (marketplace: string, month: string) => void;
+  /** The Reason filter on Difference records: the reasons the year has. */
+  reasonMenu: SelectionMenu;
+  /** The chosen reasons' chips. */
+  appliedFilters: ReactNode;
 }) {
   const months = reviewMonths(years?.year ?? year);
   return (
     <RecordTable
       label="Marketplaces"
-      columns={columns(months)}
+      columns={columns(months, reasonMenu)}
+      appliedFilters={appliedFilters}
       className="financial-review-marketplaces"
       isPlaceholderData={isPlaceholderData}
       emptyState={
@@ -131,6 +153,13 @@ export function FinancialReviewMarketplaceTable({
           <Table.Td data-column="currency" data-kind="text">
             {review.currency}
           </Table.Td>
+          <Table.Td data-column="difference_count" data-kind="quantity">
+            {review.differenceCount ? (
+              review.differenceCount.toLocaleString("en-US")
+            ) : (
+              <MutedValue>0</MutedValue>
+            )}
+          </Table.Td>
           {months.map((month) => (
             <MonthCell
               key={month}
@@ -140,13 +169,6 @@ export function FinancialReviewMarketplaceTable({
               onOpenMonth={onOpenMonth}
             />
           ))}
-          <Table.Td data-column="difference_count" data-kind="quantity">
-            {review.differenceCount ? (
-              review.differenceCount.toLocaleString("en-US")
-            ) : (
-              <MutedValue>0</MutedValue>
-            )}
-          </Table.Td>
           <Table.Td
             data-column="difference"
             data-kind="money"

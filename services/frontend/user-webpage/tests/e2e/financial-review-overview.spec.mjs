@@ -50,9 +50,10 @@ test("the page is the year's marketplaces: where the year's differences are", as
   const headers = marketplacesTable(page).locator("thead th");
   await expect(headers).toHaveCount(17);
   await expect(headers.nth(0)).toHaveText("Marketplace");
-  await expect(headers.nth(4).locator('[aria-hidden="true"]')).toHaveText("Mar");
-  await expect(headers.nth(4)).toHaveAccessibleName("March");
-  await expect(headers.nth(14)).toHaveText("Difference records");
+  // The year's count leads its months, so a phone shows it beside the marketplace.
+  await expect(headers.nth(2)).toHaveText("Difference records");
+  await expect(headers.nth(5).locator('[aria-hidden="true"]')).toHaveText("Mar");
+  await expect(headers.nth(5)).toHaveAccessibleName("March");
   // Most difference records first; without differences after them.
   await expect(marketplacesTable(page).locator("tbody th")).toHaveText([
     "Amazon.com",
@@ -64,8 +65,8 @@ test("the page is the year's marketplaces: where the year's differences are", as
   await expect(row(page, "Amazon.ca")).toHaveAttribute("aria-haspopup", "dialog");
   await expect(row(page, "Amazon.com").locator("td")).toHaveText([
     "USD",
-    ..."3 2 — 0 — — — — — — — —".split(" "),
     "5",
+    ..."3 2 — 0 — — — — — — — —".split(" "),
     "-3.3002",
     "-171.8002",
   ]);
@@ -248,3 +249,102 @@ function latestParams(fixture) {
     .filter((request) => request.endpoint.endsWith("financial_review_months"))
     .at(-1).params;
 }
+
+const reasonFilter = (page) =>
+  marketplacesTable(page).getByRole("button", { name: /^Difference records/ });
+const reasonChips = (page) =>
+  page.getByRole("group", { name: "Applied review filters", exact: true });
+
+async function chooseReasons(page, labels) {
+  await reasonFilter(page).click();
+  const menu = page.getByRole("dialog", { name: "Difference records options", exact: true });
+  // The options are the reasons the year has, in their constant order.
+  await expect(menu.getByRole("checkbox")).toHaveCount(3);
+  await expect(menu.locator(".column-menu-option")).toHaveText([
+    "No assignment",
+    "Rounding errors",
+    "Not in ledger",
+  ]);
+  for (const label of labels) await menu.getByRole("checkbox", { name: label }).check();
+  await menu.getByRole("button", { name: "Close options", exact: true }).click();
+}
+
+test("two reasons narrow the counts, totals, cards and order; chips remove them", async ({
+  page,
+}) => {
+  await openOverview(page);
+  await chooseReasons(page, ["Rounding errors", "Not in ledger"]);
+  await expect(page).toHaveURL(/year=2025&reason=ROUNDING&reason=NOT_IN_LEDGER$/);
+  await expect(reasonFilter(page)).toHaveAccessibleName("Difference records 2 selected");
+  await expect(reasonChips(page).getByRole("button")).toHaveText([
+    "Reason: Rounding errors×",
+    "Reason: Not in ledger×",
+    "Clear filters",
+  ]);
+  await expect(summary(page).locator(".ui-tile-value")).toHaveText(["1 of 3 marketplaces", "2"]);
+  // A marketplace with activity stays, with zeros; ties follow by name.
+  await expect(marketplacesTable(page).locator("tbody th")).toHaveText([
+    "Amazon.com",
+    "Amazon.ca",
+    "Amazon.de",
+  ]);
+  await expect(row(page, "Amazon.com").locator("td")).toHaveText([
+    "USD",
+    "2",
+    ..."1 1 — 0 — — — — — — — —".split(" "),
+    "3.2998",
+    "-171.8002",
+  ]);
+  await expect(cell(page, "Amazon.com", "01").getByRole("button")).toHaveAccessibleName(
+    "Amazon.com, January 2025: 1 difference record, -0.0002 USD",
+  );
+  await expect(cell(page, "Amazon.de", "03").getByRole("button")).toHaveCount(0);
+  await expect(cell(page, "Amazon.de", "03").locator(".muted-value")).toHaveText("0");
+  // A reload keeps both reasons.
+  await page.reload();
+  await expect(reasonChips(page).getByRole("button")).toHaveCount(3);
+  await reasonChips(page)
+    .getByRole("button", { name: "Remove Reason: Rounding errors", exact: true })
+    .click();
+  await expect(page).toHaveURL(/year=2025&reason=NOT_IN_LEDGER$/);
+  await expect(summary(page).locator(".ui-tile-value")).toHaveText(["1 of 3 marketplaces", "1"]);
+  await reasonChips(page).getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(reasonChips(page)).toHaveCount(0);
+  await expect(summary(page).locator(".ui-tile-value")).toHaveText(["2 of 3 marketplaces", "6"]);
+  await expect(page).toHaveURL(/tab=financial-review&year=2025$/);
+});
+
+test("a count under the filter lists exactly its records; a reason row changes the filter", async ({
+  page,
+}) => {
+  await openOverview(page);
+  await chooseReasons(page, ["Rounding errors"]);
+  await cell(page, "Amazon.com", "01").getByRole("button").click();
+  const january = reviewDrawer(page, "January 2025");
+  const records = january.getByRole("table", { name: "Difference records", exact: true });
+  await expect(records.locator("tbody tr")).toHaveCount(1);
+  await expect(january.getByText("Page 1 · 1 record", { exact: true })).toBeVisible();
+  const reasons = january.getByRole("table", { name: "Differences by reason", exact: true });
+  await expect(reasons.getByRole("row", { name: /Rounding errors/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  // A second reason row joins the filter; the records and the page's chips follow.
+  await reasons.getByRole("row", { name: /No assignment/ }).click();
+  await expect(records.locator("tbody tr")).toHaveCount(3);
+  await expect(page).toHaveURL(/reason=NO_ASSIGNMENT&reason=ROUNDING/);
+  await january.getByRole("button", { name: "Next month", exact: true }).click();
+  const february = reviewDrawer(page, "February 2025");
+  await expect(
+    february.getByRole("table", { name: "Difference records", exact: true }).locator("tbody tr"),
+  ).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(february).toBeHidden();
+  // The reasons stay when the month closes: they are the page's filter.
+  await expect(reasonChips(page).getByRole("button")).toHaveText([
+    "Reason: No assignment×",
+    "Reason: Rounding errors×",
+    "Clear filters",
+  ]);
+  await expect(summary(page).locator(".ui-tile-value")).toHaveText(["2 of 3 marketplaces", "5"]);
+});

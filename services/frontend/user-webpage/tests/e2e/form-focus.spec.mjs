@@ -119,11 +119,14 @@ test("phone fee fields have room for their values and keep actions reachable", a
     "Effective from 1 (inclusive)",
     "Effective until 1 (exclusive)",
   ];
-  const fields = await Promise.all(
-    labels.map((label) => editor(page).getByLabel(label, { exact: true }).boundingBox()),
-  );
-  expect(new Set(fields.map((bounds) => Math.round(bounds.x))).size).toBe(1);
-  for (const field of fields) expect(field.width).toBeGreaterThan(280);
+  // The drawer slides in from the side: measure once the fields have stopped moving.
+  await expect(async () => {
+    const fields = await Promise.all(
+      labels.map((label) => editor(page).getByLabel(label, { exact: true }).boundingBox()),
+    );
+    expect(new Set(fields.map((bounds) => Math.round(bounds.x))).size).toBe(1);
+    for (const field of fields) expect(field.width).toBeGreaterThan(280);
+  }).toPass();
   await editor(page).getByLabel(labels[0], { exact: true }).scrollIntoViewIfNeeded();
   await expect(
     editor(page).getByRole("button", { name: "Add fee period", exact: true }),

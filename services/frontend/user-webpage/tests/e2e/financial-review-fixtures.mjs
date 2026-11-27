@@ -127,7 +127,8 @@ export async function openFinancialReview(
   await page.getByLabel("Year", { exact: true }).selectOption(year);
   await expect(page.getByText("Updating…", { exact: true })).toHaveCount(0);
   if (marketplace) {
-    await marketplaceRow(page, marketplace).click();
+    // The name cell: the middle of a wide row can be a month's count, which opens that month.
+    await marketplaceRow(page, marketplace).getByRole("rowheader").click();
     await expect(marketplacePanel(page, marketplace)).toBeVisible();
   }
   return fixture;

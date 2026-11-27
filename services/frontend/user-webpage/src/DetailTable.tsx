@@ -38,7 +38,8 @@ export function DetailTable<Row extends CanonicalRow>({
   rowKey: (row: Row) => string;
   className?: string;
   opensDialog?: boolean;
-  selectedRowKey?: string | null;
+  /** The selected row, or several rows where each toggles its own selection. */
+  selectedRowKey?: string | readonly string[] | null;
   renderCell?: (row: Row, column: DetailColumn) => ReactNode;
   onSelectRow?: (row: Row) => void;
 }) {
@@ -80,7 +81,10 @@ export function DetailTable<Row extends CanonicalRow>({
         <Table.Tbody>
           {rows.map((row) => {
             const key = rowKey(row);
-            const selected = selectedRowKey === key;
+            const selected =
+              typeof selectedRowKey === "string" || selectedRowKey === null
+                ? selectedRowKey === key
+                : (selectedRowKey?.includes(key) ?? false);
             return (
               <Table.Tr
                 key={key}

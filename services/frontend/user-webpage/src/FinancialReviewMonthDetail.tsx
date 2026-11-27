@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { recordKey, recordsPageQuery } from "./financial-review-records.ts";
 import { useEffect } from "react";
-import { asReviewReason, asSelboxGroup } from "./api/financial-review.ts";
+import { REVIEW_REASONS, SELBOX_GROUPS, type ReviewReason } from "./api/financial-review.ts";
 import { decodeFinancialSourceSelection, reviewAmounts } from "./api/financial-source.ts";
 import { isJsonObject } from "./api/validation.ts";
 import type { Identity } from "./auth-session.ts";
@@ -20,11 +20,15 @@ import { PayoutReadiness } from "./PayoutReadiness.tsx";
 import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
 import { useWorkspacePreference } from "./use-workspace-preference.ts";
 
-/** List names: "<outcome>:<marketplace>:<month>:<reason or group>". */
-function reviewLists(marketplace: string, { month, reason, selboxGroup }: ReviewSelection) {
+/** List names: "<outcome>:<marketplace>:<month>:<reasons or groups, or all>". */
+function reviewLists(
+  marketplace: string,
+  { month, selboxGroups }: ReviewSelection,
+  reasons: readonly ReviewReason[],
+) {
   return {
-    difference: `DIFFERENCE:${marketplace}:${month}:${reason ?? "all"}`,
-    selbox: `SELBOX:${marketplace}:${month}:${selboxGroup ?? "all"}`,
+    difference: `DIFFERENCE:${marketplace}:${month}:${reasons.join(",") || "all"}`,
+    selbox: `SELBOX:${marketplace}:${month}:${selboxGroups.join(",") || "all"}`,
   };
 }
 
@@ -110,6 +114,8 @@ export function FinancialReviewMonthDetail({
   review,
   selection,
   onSelect,
+  reasons,
+  onReasonsChange,
   onClose,
   onExitTransitionEnd,
 }: {
@@ -121,13 +127,20 @@ export function FinancialReviewMonthDetail({
   review: ReviewYear | null;
   selection: ReviewSelection;
   onSelect: (selection: ReviewSelection) => void;
+  /** The tab's Reason filter, which the Differences rows toggle. */
+  reasons: readonly ReviewReason[];
+  onReasonsChange: (reasons: ReviewReason[]) => void;
   onClose: () => void;
   onExitTransitionEnd: () => void;
 }) {
   const months = review?.months ?? [];
   const index = months.findIndex(({ month }) => month === selection.month);
   const month = index >= 0 ? months[index] : null;
-  const lists = reviewLists(marketplace, selection);
+  // The records list the chosen reasons this month has; none chosen is all.
+  const monthReasons = reasons.filter((reason) =>
+    month?.reasons.some(({ code }) => code === reason),
+  );
+  const lists = reviewLists(marketplace, selection, monthReasons);
   const [record, setRecord] = useOpenedRecord(lists);
   const recordFocus = useDrawerFocusReturn({ opened: record !== null });
   const listPages = useListPages(lists);
@@ -139,8 +152,8 @@ export function FinancialReviewMonthDetail({
         outcome: "DIFFERENCE",
         marketplace,
         month: selection.month,
-        reason: selection.reason,
-        selboxGroup: null,
+        reasons: monthReasons,
+        selboxGroups: [],
       },
       listPages.difference.pageIndex,
     ),
@@ -206,9 +219,9 @@ export function FinancialReviewMonthDetail({
               monthLabel={label}
               currency={review.currency}
               breakdowns={month.reasons}
-              selected={selection.reason}
-              onSelect={(code) => {
-                onSelect({ ...selection, reason: asReviewReason(code) });
+              selected={reasons}
+              onSelect={(codes) => {
+                onReasonsChange(REVIEW_REASONS.filter((reason) => codes.includes(reason)));
               }}
               {...listPages.difference}
               openedKey={record?.key.row ?? null}
@@ -222,9 +235,12 @@ export function FinancialReviewMonthDetail({
               monthLabel={label}
               currency={review.currency}
               breakdowns={month.groups}
-              selected={selection.selboxGroup}
-              onSelect={(code) => {
-                onSelect({ ...selection, selboxGroup: asSelboxGroup(code) });
+              selected={selection.selboxGroups}
+              onSelect={(codes) => {
+                onSelect({
+                  ...selection,
+                  selboxGroups: SELBOX_GROUPS.filter((group) => codes.includes(group)),
+                });
               }}
               {...listPages.selbox}
               collapsible

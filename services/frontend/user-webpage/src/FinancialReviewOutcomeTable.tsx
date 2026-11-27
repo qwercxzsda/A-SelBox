@@ -77,15 +77,16 @@ export function FinancialReviewOutcomeTable({
     enabled: outcome === "DIFFERENCE" && rows.some((row) => row.reference_id),
   });
   const byKey = new Map(assignments.data?.map((item) => [assignmentKey(item), item]));
-  function referenceName(row: CanonicalRow) {
-    // Outcome rows carry seller and region, but omit the route.
+  /** The one assignment the reference ID names; outcome rows carry seller and region, not the route. */
+  function referenceAssignment(row: CanonicalRow) {
     const matches = ASSIGNMENT_KINDS.flatMap((route) => {
       const reference = transactionReference(row, route);
       const match = reference && byKey.get(assignmentKey(reference));
       return match ? [match] : [];
     });
-    return matches.length === 1 ? matches[0].name : null;
+    return matches.length === 1 ? matches[0] : null;
   }
+  const referenceName = (row: CanonicalRow) => referenceAssignment(row)?.name ?? null;
   const fixable = navigate !== null && rows.some((row) => assignmentDestination(row) !== null);
   const columns =
     outcome === "SELBOX"
@@ -116,7 +117,7 @@ export function FinancialReviewOutcomeTable({
             );
         }
         if (column.key === "action") {
-          const target = assignmentDestination(row);
+          const target = assignmentDestination(row, referenceAssignment(row)?.kind);
           return target && navigate ? (
             <Button
               size="compact-sm"
@@ -124,7 +125,7 @@ export function FinancialReviewOutcomeTable({
               aria-label={`Assign ${referenceName(row) ?? target.search}`}
               disabled={placeholder}
               onClick={() => {
-                navigate(target.dataset, target.search);
+                navigate(target.dataset, target.search, undefined, target.exact);
               }}
             >
               Assign

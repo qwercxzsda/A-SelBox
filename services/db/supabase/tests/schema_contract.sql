@@ -81,7 +81,7 @@ begin
     if exists (
         select 1 from unnest(array[
             'public.financial_review_months(integer)',
-            'public.financial_outcome_page(text,date,text,text,text,integer,bigint)',
+            'public.financial_outcome_page(text,date,text,text[],text[],integer,bigint)',
             'public.source_import_times()',
             'public.financial_document_charges(uuid,uuid)'
         ]) as api(signature)
@@ -91,7 +91,7 @@ begin
     ) or exists (
         select 1 from unnest(array[
             'private.financial_review_months(integer)',
-            'private.financial_outcome_page(text,date,text,text,text,integer,bigint)',
+            'private.financial_outcome_page(text,date,text,text[],text[],integer,bigint)',
             'private.source_import_times()',
             'private.financial_document_charges(uuid,uuid)'
         ]) as reader(signature)
@@ -102,7 +102,7 @@ begin
         raise exception 'Financial review must be read through its administrator-gated RPCs';
     end if;
     if pg_get_functiondef(
-        'private.financial_outcome_page(text,date,text,text,text,integer,bigint)'::regprocedure
+        'private.financial_outcome_page(text,date,text,text[],text[],integer,bigint)'::regprocedure
     ) not like '%private.difference_reason%private.selbox_group%' then
         raise exception 'Financial review pages must reject reason and group codes the database does not define';
     end if;

@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
+import type { SelectionMenu } from "./selection-filters.ts";
 import { Text, Title } from "@mantine/core";
 import type { ReviewYears } from "./financial-review-model.ts";
 import { reviewCount } from "./financial-review-view.ts";
@@ -51,6 +52,8 @@ export function FinancialReviewOverview({
   isPlaceholderData,
   onOpenMarketplace,
   onOpenMonth,
+  reasonMenu,
+  appliedFilters,
 }: {
   year: number;
   years: ReviewYears | null;
@@ -58,6 +61,8 @@ export function FinancialReviewOverview({
   isPlaceholderData: boolean;
   onOpenMarketplace: (marketplace: string) => void;
   onOpenMonth: (marketplace: string, month: string) => void;
+  reasonMenu: SelectionMenu;
+  appliedFilters: ReactNode;
 }) {
   const titleId = useId();
   const inactive = years ? marketplaces.length - years.marketplaces.length : 0;
@@ -80,6 +85,8 @@ export function FinancialReviewOverview({
           isPlaceholderData={isPlaceholderData}
           onOpenMarketplace={onOpenMarketplace}
           onOpenMonth={onOpenMonth}
+          reasonMenu={reasonMenu}
+          appliedFilters={appliedFilters}
         />
       </section>
       {years?.marketplaces.length && inactive ? (

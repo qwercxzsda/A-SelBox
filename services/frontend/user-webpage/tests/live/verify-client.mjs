@@ -37,7 +37,7 @@ const api = Object.fromEntries(
 const denied = (action) => assert.rejects(action, (error) => error.status === 403);
 const month = "2026-08";
 const REVIEW_YEAR = { year: 2026 };
-const REVIEW_RECORDS = { marketplace: "Amazon.com", month, reason: null, selboxGroup: null };
+const REVIEW_RECORDS = { marketplace: "Amazon.com", month, reasons: [], selboxGroups: [] };
 const dateFrom = month + "-01";
 const dateTo = month + "-31";
 const scope = (token, id) =>
@@ -201,14 +201,18 @@ async function verifyFinancialReview(token) {
     const counts = months.filter((row) => row.measure === outcome);
     const total = counts.reduce((sum, row) => sum + row.count, 0);
     assert.equal(rows.length, Math.min(total, 50));
-    const [first] = counts;
-    if (!first) continue;
-    const narrowed = await api.fetchFinancialOutcomes(
-      token,
-      { ...scope, reason: first.reason, selboxGroup: first.selboxGroup },
-      0,
-    );
-    assert.equal(narrowed.length, Math.min(first.count, 50));
+    // One code, then two: the page holds the records of the listed reasons or groups.
+    for (const chosen of [counts.slice(0, 1), counts.slice(0, 2)]) {
+      if (!chosen.length) continue;
+      const codes = chosen.map((row) => row.reason ?? row.selboxGroup);
+      const narrowed = await api.fetchFinancialOutcomes(
+        token,
+        outcome === "DIFFERENCE" ? { ...scope, reasons: codes } : { ...scope, selboxGroups: codes },
+        0,
+      );
+      const count = chosen.reduce((sum, row) => sum + row.count, 0);
+      assert.equal(narrowed.length, Math.min(count, 50));
+    }
   }
 }
 

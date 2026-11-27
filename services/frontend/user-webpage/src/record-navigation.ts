@@ -18,10 +18,25 @@ export const RecordNavigation = createContext<
   | null
 >(null);
 
-export function assignmentDestination(row: CanonicalRow) {
+/**
+ * Where an unassigned record is fixed, and the exact record to open there: the assignment of its
+ * reference ID, or the SKU's fees. Outcome rows omit the route, so the reference's kind comes from
+ * the caller (the assignment it matched); an advertising invoice's reference is a campaign.
+ */
+export function assignmentDestination(row: CanonicalRow, kind?: string) {
   if (row.reason !== "NO_ASSIGNMENT") return null;
-  if (row.reference_id) return { dataset: "assignments", search: row.reference_id } as const;
-  if (row.sku) return { dataset: "fees", search: row.sku } as const;
+  if (row.reference_id) {
+    const reference = transactionReference(
+      row,
+      kind ?? (row.source === "AD_INVOICE" ? "CAMPAIGN" : undefined),
+    );
+    return {
+      dataset: "assignments",
+      search: row.reference_id,
+      exact: reference ? { key: assignmentKey(reference) } : undefined,
+    } as const;
+  }
+  if (row.sku) return { dataset: "fees", search: row.sku, exact: { key: row.sku } } as const;
   return null;
 }
 

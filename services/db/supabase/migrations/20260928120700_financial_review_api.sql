@@ -140,13 +140,13 @@ language sql stable security invoker set search_path = '' as $$
     select * from private.financial_review_months(p_year);
 $$;
 
--- The month drawer lists one marketplace-month of differences or SelBox types. Every
--- filter applies before the ordered page, so its row count equals the months RPC's
--- amount_count for the same outcome, reason and group. An unknown reason or group
--- code fails instead of reading nothing.
+-- The month drawer lists one marketplace-month of differences or SelBox types, of the chosen
+-- reasons or groups (null is all). Every filter applies before the ordered page, so its row
+-- count equals the months RPC's amount_count summed over the same outcome, reasons and groups.
+-- An empty list, or an unknown or null code, fails instead of reading nothing.
 create function private.financial_outcome_page(
-    p_outcome text, p_month date, p_marketplace text, p_reason text, p_selbox_group text,
-    p_limit integer, p_offset bigint
+    p_outcome text, p_month date, p_marketplace text, p_reasons text[],
+    p_selbox_groups text[], p_limit integer, p_offset bigint
 ) returns setof public.financial_outcome
 language plpgsql stable security definer set search_path = ''
 set plan_cache_mode = 'force_custom_plan' as $$
@@ -159,16 +159,15 @@ begin
         'Unknown review marketplace');
     perform private.require_value(p_month::text, 'private.month_start', invalid_scope);
     if p_outcome is null or p_outcome not in ('DIFFERENCE', 'SELBOX')
-        or (p_reason is not null and p_outcome <> 'DIFFERENCE')
-        or (p_selbox_group is not null and p_outcome <> 'SELBOX') then
+        or (p_reasons is not null and p_outcome <> 'DIFFERENCE')
+        or (p_selbox_groups is not null and p_outcome <> 'SELBOX')
+        or cardinality(p_reasons) = 0 or cardinality(p_selbox_groups) = 0 then
         raise exception '%', invalid_scope using errcode = '22023';
     end if;
-    if p_reason is not null then
-        perform private.require_value(p_reason, 'private.difference_reason', invalid_scope);
-    end if;
-    if p_selbox_group is not null then
-        perform private.require_value(p_selbox_group, 'private.selbox_group', invalid_scope);
-    end if;
+    perform private.require_value(code, 'private.difference_reason', invalid_scope)
+    from unnest(p_reasons) as code;
+    perform private.require_value(code, 'private.selbox_group', invalid_scope)
+    from unnest(p_selbox_groups) as code;
     return query
     select f.source, f.source_row_id, f.source_version_id, f.seller_namespace, f.amazon_scope,
         f.marketplace_name, f.currency, f.posted_date, f.amount_type, f.outcome, f.selbox_group,
@@ -178,20 +177,20 @@ begin
         null, null, p_month, (p_month + interval '1 month')::date, p_marketplace
     ) as f
     where f.outcome = p_outcome
-        and (p_reason is null or f.reason = p_reason)
-        and (p_selbox_group is null or f.selbox_group = p_selbox_group)
+        and (p_reasons is null or f.reason = any(p_reasons))
+        and (p_selbox_groups is null or f.selbox_group = any(p_selbox_groups))
     order by f.posted_date desc, f.source_row_id, f.reason
     limit p_limit offset p_offset;
 end;
 $$;
 
 create function public.financial_outcome_page(
-    p_outcome text, p_month date, p_marketplace text, p_reason text default null,
-    p_selbox_group text default null, p_limit integer default 50, p_offset bigint default 0
+    p_outcome text, p_month date, p_marketplace text, p_reasons text[] default null,
+    p_selbox_groups text[] default null, p_limit integer default 50, p_offset bigint default 0
 ) returns setof public.financial_outcome
 language sql stable security invoker set search_path = '' as $$
     select * from private.financial_outcome_page(
-        p_outcome, p_month, p_marketplace, p_reason, p_selbox_group, p_limit, p_offset
+        p_outcome, p_month, p_marketplace, p_reasons, p_selbox_groups, p_limit, p_offset
     );
 $$;
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createApiClient } from "../src/api/client.ts";
+import { assignmentKey } from "../src/api/assignment-types.ts";
 import { documentLinks } from "../src/document-links.ts";
 import {
   assignmentDestination,
@@ -99,10 +100,26 @@ test("every record source opens its source record, and saved selections keep the
 
 test("record links use the assignment ID before the SKU and require the matching reason or route", () => {
   const row = { reason: "NO_ASSIGNMENT", reference_id: "ABC", sku: "SKU-1" };
-  assert.deepEqual(assignmentDestination(row), { dataset: "assignments", search: "ABC" });
+  // The exact record opens: the reference's assignment once its kind is known, or the SKU.
+  assert.deepEqual(assignmentDestination(row), {
+    dataset: "assignments",
+    search: "ABC",
+    exact: undefined,
+  });
+  const scoped = { ...row, seller_namespace: "seller", amazon_scope: "NA" };
+  const key = (kind) =>
+    assignmentKey({ kind, sellerNamespace: "seller", amazonScope: "NA", nativeId: "ABC" });
+  assert.deepEqual(assignmentDestination({ ...scoped, source: "AD_INVOICE" }).exact, {
+    key: key("CAMPAIGN"),
+  });
+  assert.deepEqual(assignmentDestination({ ...scoped, source: "FINANCES" }, "PROMOTION").exact, {
+    key: key("PROMOTION"),
+  });
+  assert.equal(assignmentDestination({ ...scoped, source: "FINANCES" }).exact, undefined);
   assert.deepEqual(assignmentDestination({ ...row, reference_id: null }), {
     dataset: "fees",
     search: "SKU-1",
+    exact: { key: "SKU-1" },
   });
   assert.equal(assignmentDestination({ ...row, reason: "TOTALS_DIFFER" }), null);
   assert.equal(assignmentDestination({ ...row, reference_id: null, sku: null }), null);

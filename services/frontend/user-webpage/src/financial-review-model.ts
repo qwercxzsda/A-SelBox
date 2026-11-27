@@ -194,11 +194,50 @@ export function buildReviewYears(rows: readonly ReviewMonthRow[], year: number):
   const marketplaces = [...byMarketplace].map(([marketplace, marketplaceRows]) =>
     buildReviewYear(marketplaceRows, { marketplace, year }),
   );
+  return { year, marketplaces: byDifferenceCount(marketplaces) };
+}
+
+/** Most difference records first; marketplaces without differences follow, by name. */
+function byDifferenceCount(marketplaces: ReviewYear[]): ReviewYear[] {
+  return marketplaces.sort(
+    (a, b) =>
+      b.differenceCount - a.differenceCount || a.marketplace.localeCompare(b.marketplace, "en"),
+  );
+}
+
+/** A month or year's differences narrowed to the chosen reasons; Finances and the rest stay. */
+function narrowed<Item extends { reasons: ReviewBreakdown<ReviewReason>[]; totals: ReviewTotals }>(
+  item: Item,
+  reasons: readonly ReviewReason[],
+): Item & { differenceCount: number } {
+  const chosen = item.reasons.filter(({ code }) => reasons.includes(code));
   return {
-    year,
-    marketplaces: marketplaces.sort(
-      (a, b) =>
-        b.differenceCount - a.differenceCount || a.marketplace.localeCompare(b.marketplace, "en"),
+    ...item,
+    reasons: chosen,
+    differenceCount: countOf(chosen),
+    totals: { ...item.totals, difference: addAmounts(chosen) },
+  };
+}
+
+/**
+ * The year under the tab's Reason filter (none chosen is all): every month's and year's
+ * difference records and Differences count the chosen reasons only, and the marketplaces are
+ * ordered again. A marketplace with activity stays, with zeros.
+ */
+export function reviewYearsFor(years: ReviewYears, reasons: readonly ReviewReason[]): ReviewYears {
+  if (!reasons.length) return years;
+  return {
+    year: years.year,
+    marketplaces: byDifferenceCount(
+      years.marketplaces.map((review) => {
+        let running = "0";
+        const months = review.months.map((month) => {
+          const filtered = narrowed(month, reasons);
+          running = sum([running, filtered.totals.difference.amount]);
+          return { ...filtered, runningDifference: running };
+        });
+        return { ...narrowed(review, reasons), months };
+      }),
     ),
   };
 }

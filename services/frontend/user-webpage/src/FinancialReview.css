@@ -195,6 +195,12 @@
   grid-area: 1 / 1;
 }
 
+/* Chosen filters take the status row; the title then stands on its own line above it. */
+.financial-review-months-section:has(.applied-filters)
+  > :is(.financial-review-months-title, .table-status-row) {
+  grid-area: auto;
+}
+
 .financial-review-months-title {
   z-index: 1;
   align-self: start;
@@ -295,6 +301,11 @@
   tr[aria-selected="true"]
   [data-column="amount"] {
   background: var(--ui-accent-soft);
+}
+
+/* A type wraps between words, never inside one; a narrow drawer scrolls the table instead. */
+.financial-review-records td[data-column="amount_type"] {
+  overflow-wrap: normal;
 }
 
 /* Separate the year's cards from the chart in the marketplace's panel. */

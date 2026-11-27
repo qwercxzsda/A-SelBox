@@ -9,6 +9,8 @@ import "./ColumnMenu.css";
 
 interface ColumnMenuProps {
   label: string;
+  /** Names the filter where it differs from the column, such as Reason on Difference records. */
+  filterLabel?: string;
   filter?: ColumnMenuFilter;
   sort?: ColumnMenuSort;
 }
@@ -26,7 +28,7 @@ function activeColumnFilterCount(filter?: ColumnMenuFilter): number {
   }
 }
 
-export function ColumnMenu({ label, filter, sort }: ColumnMenuProps) {
+export function ColumnMenu({ label, filterLabel = label, filter, sort }: ColumnMenuProps) {
   const [opened, setOpened] = useState(false);
   const titleId = useId();
   const dropdown = useRef<HTMLDivElement>(null);
@@ -131,7 +133,7 @@ export function ColumnMenu({ label, filter, sort }: ColumnMenuProps) {
               <TransactionTypeFilter filter={filter} onResetScroll={resetScroll} />
             ) : (
               <SelectionFilter
-                label={label}
+                label={filterLabel}
                 filter={filter}
                 onResetScroll={resetScroll}
                 onClearFocusFallback={() => closeButton.current?.focus()}

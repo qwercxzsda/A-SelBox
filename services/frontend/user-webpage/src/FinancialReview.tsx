@@ -4,7 +4,16 @@ import { apiClient } from "./api/client.ts";
 import type { Identity } from "./auth-session.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { Drawer } from "@mantine/core";
-import { buildReviewYears, type ReviewYear, type ReviewYears } from "./financial-review-model.ts";
+import { REVIEW_REASONS, type ReviewReason } from "./api/financial-review.ts";
+import { AppliedFilterChips } from "./AppliedFilterChips.tsx";
+import { REVIEW_REASON_LABELS } from "./categories.ts";
+import { codeMenu, selectionChips } from "./selection-filters.ts";
+import {
+  buildReviewYears,
+  reviewYearsFor,
+  type ReviewYear,
+  type ReviewYears,
+} from "./financial-review-model.ts";
 import {
   CLOSED_REVIEW,
   CLOSED_REVIEW_MONTH,
@@ -67,6 +76,13 @@ function useReviewYears(identity: Identity, year: number) {
   });
 }
 
+/** The reasons the year has in any marketplace, in their constant order: the filter's options. */
+function yearReasons(years: ReviewYears | null): ReviewReason[] {
+  return REVIEW_REASONS.filter((reason) =>
+    years?.marketplaces.some((review) => review.reasons.some(({ code }) => code === reason)),
+  );
+}
+
 /**
  * A linked or restored marketplace, month, reason or group that the loaded year lacks leaves the
  * URL. The correction replaces the history entry: Back from it must not return to the stale link.
@@ -77,7 +93,14 @@ function useViewCorrection(
   [view, , correctView]: ReviewProps["preference"],
 ) {
   useEffect(() => {
-    if (!years || view.marketplace === null) return;
+    if (!years) return;
+    const available = yearReasons(years);
+    if (view.reasons.some((reason) => !available.includes(reason)))
+      correctView((current) => ({
+        ...current,
+        reasons: current.reasons.filter((reason) => available.includes(reason)),
+      }));
+    if (view.marketplace === null) return;
     const shown = review
       ? selectionFor(
           review.months.find(({ month }) => month === view.month),
@@ -86,11 +109,7 @@ function useViewCorrection(
       : CLOSED_REVIEW_MONTH;
     if (!review || (!view.panel && !shown.month))
       correctView((current) => ({ ...current, ...CLOSED_REVIEW }));
-    else if (
-      shown.month !== view.month ||
-      shown.reason !== view.reason ||
-      shown.selboxGroup !== view.selboxGroup
-    )
+    else if (shown.month !== view.month || shown.selboxGroups.length !== view.selboxGroups.length)
       correctView((current) => ({ ...current, ...shown }));
   }, [years, review, view, correctView]);
 }
@@ -115,6 +134,9 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
     [loaded, view.marketplace],
   );
   useViewCorrection(loaded, review, preference);
+  // The list and the panels' steps follow the Reason filter; the panels show every reason.
+  const shown = useMemo(() => years && reviewYearsFor(years, view.reasons), [years, view.reasons]);
+  const reasonOptions = useMemo(() => yearReasons(loaded), [loaded]);
   // Closing the panel returns to the row of the marketplace it shows, also after stepping.
   const panelRowRef = useRef<HTMLElement | null>(null);
   const panelFocus = useDrawerFocusReturn({
@@ -125,12 +147,17 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
     opened: review?.months.some(({ month }) => month === view.month) ?? false,
     fallbackRef: scopeRef,
   });
-  const order = loaded?.marketplaces.map(({ marketplace }) => marketplace) ?? [];
+  const order =
+    (placeholder ? null : shown)?.marketplaces.map(({ marketplace }) => marketplace) ?? [];
   const position = review ? order.indexOf(review.marketplace) : -1;
 
   function openMonth(marketplace: string, selection: Partial<FinancialReviewView>) {
     monthFocus.rememberOpener();
     setView((current) => ({ ...current, ...CLOSED_REVIEW_MONTH, ...selection, marketplace }));
+  }
+
+  function changeReasons(reasons: ReviewReason[]) {
+    setView((current) => ({ ...current, reasons }));
   }
 
   function openMarketplace(marketplace: string) {
@@ -148,7 +175,7 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
         ref={scopeRef}
         year={view.year}
         onChange={(year) => {
-          setView({ year, ...CLOSED_REVIEW });
+          setView((current) => ({ ...current, year, ...CLOSED_REVIEW }));
         }}
       />
       {query.isError ? (
@@ -165,7 +192,24 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
       ) : null}
       <FinancialReviewOverview
         year={view.year}
-        years={years}
+        years={shown}
+        reasonMenu={codeMenu(reasonOptions, REVIEW_REASON_LABELS, view.reasons, changeReasons)}
+        appliedFilters={
+          <AppliedFilterChips
+            label="Applied review filters"
+            focusTarget={scopeRef}
+            onChange={changeReasons}
+            onClearAll={() => {
+              changeReasons([]);
+            }}
+            chips={selectionChips(
+              "Reason",
+              view.reasons,
+              (reason) => REVIEW_REASON_LABELS[reason],
+              (reasons) => reasons,
+            )}
+          />
+        }
         openMarketplace={view.marketplace}
         isPlaceholderData={placeholder}
         onOpenMarketplace={openMarketplace}
@@ -181,7 +225,9 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
           next={position >= 0 ? order[position + 1] : undefined}
           selectedMonth={view.month}
           onOpenMonth={(month, reason) => {
-            if (review) openMonth(review.marketplace, { month, reason });
+            // A reason segment sets the filter to its reason, as it selects it in the month.
+            if (review)
+              openMonth(review.marketplace, { month, ...(reason ? { reasons: [reason] } : {}) });
           }}
           onStep={openMarketplace}
           onClose={() => {
@@ -200,6 +246,8 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
           onSelect={(selection) => {
             setView((current) => ({ ...current, ...selection }));
           }}
+          reasons={view.reasons}
+          onReasonsChange={changeReasons}
           onClose={() => {
             setView((current) => ({
               ...current,

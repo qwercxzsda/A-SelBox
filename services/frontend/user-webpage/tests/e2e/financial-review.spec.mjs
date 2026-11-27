@@ -2,6 +2,7 @@ import { expectDrawerTableFit } from "./drawer-table-layout.mjs";
 import { referenceAssignment } from "./assignment-fixtures.mjs";
 import { expect, test } from "./accessibility-fixture.mjs";
 import { deferred } from "./fixtures.mjs";
+import { item } from "./sku-configuration-fixtures.mjs";
 import {
   adInvoiceLines,
   adInvoiceRow,
@@ -217,15 +218,15 @@ test("a reason segment opens its month with that reason selected", async ({ page
   const chip = drawer.getByRole("button", { name: "Remove Reason: Not in ledger", exact: true });
   await expect(chip).toBeVisible();
   await expect
-    .poll(() => latestRequest(fixture, "financial_outcome_page")?.get("p_reason"))
-    .toBe("NOT_IN_LEDGER");
+    .poll(() => latestRequest(fixture, "financial_outcome_page")?.get("p_reasons"))
+    .toBe("{NOT_IN_LEDGER}");
   const records = drawer.getByRole("table", { name: "Difference records", exact: true });
   await expect(records.locator("tbody tr")).toHaveCount(1);
   await expect(records.getByRole("columnheader", { name: "Reason" })).toHaveCount(0);
   await chip.click();
   await expect(records.locator("tbody tr")).toHaveCount(2);
   await expect(records.getByRole("columnheader", { name: "Reason" })).toBeVisible();
-  expect(latestRequest(fixture, "financial_outcome_page").has("p_reason")).toBe(false);
+  expect(latestRequest(fixture, "financial_outcome_page").has("p_reasons")).toBe(false);
   await drawer
     .getByRole("table", { name: "Differences by reason", exact: true })
     .getByRole("row", { name: /No assignment/ })
@@ -294,6 +295,10 @@ test("the month drawer shows totals, differences, SelBox types and payout readin
   await expectDrawerTableFit(drawer.getByRole("table", { name: "SelBox types by group" }));
   await expect(selboxRecords).toContainText("-5.50");
   await expect(selboxRecords).toContainText("Subscription fees");
+  // A type wraps between words, never inside one: its longest word fits its cell.
+  const type = selboxRecords.locator('tbody td[data-column="amount_type"]').first();
+  await expect(type).toHaveCSS("overflow-wrap", "normal");
+  expect(await type.evaluate((cell) => cell.scrollWidth <= cell.clientWidth + 1)).toBe(true);
   const readiness = drawer.getByRole("button", { name: "Payout readiness", exact: true });
   await expect(readiness).toHaveAttribute("aria-expanded", "false");
   await readiness.click();
@@ -471,14 +476,15 @@ test("Back from a corrected link returns to the page before it", async ({ page }
   await expect(reviewDrawer(page, "January 2025")).toBeVisible();
   // March has no activity: the link is corrected in place, not by a new history entry.
   await page.goto(reviewLink("row=2025-03&reason=ROUNDING"));
-  await expect(page).not.toHaveURL(/row=|reason=/);
+  await expect(page).not.toHaveURL(/row=/);
+  await expect(page).toHaveURL(/reason=ROUNDING/);
   await page.goBack();
   await expect(page).toHaveURL(/row=2025-01/);
   await expect(reviewDrawer(page, "January 2025")).toBeVisible();
-  // February lacks rounding errors: only reason= leaves, and Back reaches January again.
-  await page.goto(reviewLink("row=2025-02&reason=ROUNDING"));
+  // The year has no split ownership: only that reason leaves, and Back reaches January again.
+  await page.goto(reviewLink("row=2025-02&reason=SPLIT_OWNERSHIP&reason=NOT_IN_LEDGER"));
   await expect(reviewDrawer(page, "February 2025")).toBeVisible();
-  await expect(page).not.toHaveURL(/reason=/);
+  await expect(page).toHaveURL(/row=2025-02&reason=NOT_IN_LEDGER$/);
   await page.goBack();
   await expect(page).toHaveURL(/row=2025-01/);
   await expect(reviewDrawer(page, "January 2025")).toBeVisible();
@@ -600,7 +606,7 @@ test("another month or reason starts its records on page 1", async ({ page }) =>
     .click();
   await expect(june.getByText("Page 1 · 55 records", { exact: true })).toBeVisible();
   expect(latestRequest(fixture, "financial_outcome_page").get("p_offset")).toBe("0");
-  expect(latestRequest(fixture, "financial_outcome_page").get("p_reason")).toBe("TOTALS_DIFFER");
+  expect(latestRequest(fixture, "financial_outcome_page").get("p_reasons")).toBe("{TOTALS_DIFFER}");
 });
 
 test("a linked SelBox group opens its section; collapsing it clears the group", async ({
@@ -624,16 +630,22 @@ test("a linked SelBox group opens its section; collapsing it clears the group", 
 
 test("a stale month, reason or group in a link leaves the URL", async ({ page }) => {
   await openFinancialReview(page);
-  // March has no activity, so nothing opens.
-  await page.goto(reviewLink("row=2025-03&reason=ROUNDING"));
+  // March has no activity, so nothing opens; the year has no split ownership.
+  await page.goto(reviewLink("row=2025-03&reason=SPLIT_OWNERSHIP"));
   await expect(monthsTable(page).locator("tbody tr")).toHaveCount(3);
   await expect(page).not.toHaveURL(/row=|reason=/);
   await expect(page.getByRole("dialog")).toHaveAccessibleName("Amazon.com");
-  // February has no rounding errors or SelBox types: the month opens without them.
+  // February has no SelBox types: the month opens without the group. Rounding errors are the
+  // tab's filter, so they stay although February has none.
   await page.goto(reviewLink("row=2025-02&reason=ROUNDING&group=ACCOUNT_FEE"));
-  await expect(reviewDrawer(page, "February 2025")).toBeVisible();
-  await expect(page).toHaveURL(/row=2025-02/);
-  await expect(page).not.toHaveURL(/reason=|group=/);
+  const february = reviewDrawer(page, "February 2025");
+  await expect(february).toBeVisible();
+  await expect(page).toHaveURL(/row=2025-02&reason=ROUNDING$/);
+  await expect(february.getByText("No matching difference records", { exact: true })).toBeVisible();
+  const reset = february.getByRole("button", { name: "Clear reasons", exact: true });
+  await reset.click();
+  await expect(differenceRecords(february).locator("tbody tr")).toHaveCount(2);
+  await expect(page).not.toHaveURL(/reason=/);
 });
 
 test("removing the reason by keyboard returns focus to its row", async ({ page }) => {
@@ -774,6 +786,7 @@ for (const reference of ["CAMPAIGN-123", null]) {
           reference_id: reference,
           source: "AD_INVOICE",
         });
+        fixture.skuConfigurationItems = [item("SKU-01")];
         if (reference) {
           fixture.referenceAssignments = [
             referenceAssignment(reference, { name: "Wrong region", amazon_scope: "EU" }),
@@ -805,6 +818,14 @@ for (const reference of ["CAMPAIGN-123", null]) {
       name: reference ? "Search assignments" : "Search SKUs",
     });
     await expect(search).toHaveValue(reference ?? "SKU-01");
+    // The exact record opens: the campaign's assignment, or the SKU's fees.
+    const opened = page.getByRole("dialog", {
+      name: reference ? "Assignment details" : "Fee details",
+      exact: true,
+    });
+    await expect(opened).toBeVisible();
+    await expect(opened).toContainText(reference ? "Fall launch" : "SKU-01");
+    await page.keyboard.press("Escape");
     await expect(sourceDetail(page)).toHaveCount(0);
     await page.getByRole("tab", { name: "Financial review", exact: true }).click();
     await expect(drawer).toBeVisible();

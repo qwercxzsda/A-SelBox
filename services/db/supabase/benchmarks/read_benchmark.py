@@ -248,7 +248,13 @@ def _review_cases(connection: Connection) -> list[Case]:
         for outcome, month, reason, group in connection.execute(
             _BUSIEST_REVIEW_MONTHS, (scope[1], scope[0])
         ):
-            busiest[outcome] = (outcome, month, scope[0], reason, group)
+            busiest[outcome] = (
+                outcome,
+                month,
+                scope[0],
+                [reason] if reason else None,
+                [group] if group else None,
+            )
     cases = [
         Case(
             "review_months",
@@ -268,7 +274,7 @@ def _review_cases(connection: Connection) -> list[Case]:
             ),
             Case(
                 f"review_{outcome.lower()}_filtered",
-                "select * from public.financial_outcome_page(%s,%s,%s,%s,%s)",
+                "select * from public.financial_outcome_page(%s,%s,%s,%s::text[],%s::text[])",
                 found,
                 missing,
             ),

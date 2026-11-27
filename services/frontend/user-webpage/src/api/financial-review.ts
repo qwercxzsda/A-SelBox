@@ -59,8 +59,14 @@ export interface OutcomeFilters {
   marketplace: string;
   /** YYYY-MM */
   month: string;
-  reason: ReviewReason | null;
-  selboxGroup: SelboxGroup | null;
+  /** The chosen reasons or groups of the outcome; none is all. */
+  reasons: readonly ReviewReason[];
+  selboxGroups: readonly SelboxGroup[];
+}
+
+/** A PostgreSQL array literal of codes, which never need quoting. */
+function codeArray(codes: readonly string[]) {
+  return `{${codes.join(",")}}`;
 }
 
 const MONTH_COLUMNS = [
@@ -146,7 +152,7 @@ function decodeMonthRow(row: CanonicalRow, year: number): ReviewMonthRow {
 }
 
 function requireOutcomeRow(row: CanonicalRow, filters: OutcomeFilters) {
-  const { outcome, marketplace, month, reason, selboxGroup } = filters;
+  const { outcome, marketplace, month, reasons, selboxGroups } = filters;
   if (row.outcome !== outcome || row.marketplace_name !== marketplace)
     throw new Error("Financial review returned a record outside the selected scope");
   requireMarketplaceCurrency(row, marketplace);
@@ -159,10 +165,11 @@ function requireOutcomeRow(row: CanonicalRow, filters: OutcomeFilters) {
   knownCode(RECORD_SOURCES, row.source, "record source");
   if (outcome === "DIFFERENCE") {
     const code = knownCode(REVIEW_REASONS, row.reason, "difference reason");
-    if (reason && code !== reason) throw new Error("Financial review returned another reason");
+    if (reasons.length && !reasons.includes(code))
+      throw new Error("Financial review returned another reason");
   } else {
     const code = knownCode(SELBOX_GROUPS, row.selbox_group, "SelBox group");
-    if (selboxGroup && code !== selboxGroup)
+    if (selboxGroups.length && !selboxGroups.includes(code))
       throw new Error("Financial review returned another SelBox group");
   }
   requireAmount(row.base_amount, "base amount");
@@ -217,8 +224,25 @@ export function createFinancialReviewApi(transport: ApiTransport) {
         p_limit: String(DETAIL_PAGE_SIZE),
         p_offset: String(pageIndex * DETAIL_PAGE_SIZE),
       });
-      if (filters.reason) params.set("p_reason", filters.reason);
-      if (filters.selboxGroup) params.set("p_selbox_group", filters.selboxGroup);
+      // The database refuses an empty list: none chosen is all, sent as no list.
+      if (filters.reasons.length) {
+        if (filters.outcome !== "DIFFERENCE") throw new Error("Only differences have reasons");
+        params.set(
+          "p_reasons",
+          codeArray(
+            filters.reasons.map((code) => knownCode(REVIEW_REASONS, code, "difference reason")),
+          ),
+        );
+      }
+      if (filters.selboxGroups.length) {
+        if (filters.outcome !== "SELBOX") throw new Error("Only SelBox types have groups");
+        params.set(
+          "p_selbox_groups",
+          codeArray(
+            filters.selboxGroups.map((code) => knownCode(SELBOX_GROUPS, code, "SelBox group")),
+          ),
+        );
+      }
       const { rows } = await transport.readCsvPage(
         token,
         "rpc/financial_outcome_page",

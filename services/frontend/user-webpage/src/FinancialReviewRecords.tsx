@@ -40,8 +40,9 @@ export function FinancialReviewRecords({
   openedKey: string | null;
   onOpenRecord: (opened: OpenedOutcome) => void;
 }) {
-  const { outcome, reason, selboxGroup } = filters;
-  const code = reason ?? selboxGroup;
+  const { outcome, reasons, selboxGroups } = filters;
+  // One chosen code is every row's: its column is left out.
+  const oneCode = reasons.length + selboxGroups.length === 1;
   const options = recordsPageQuery(identity, filters, pageIndex);
   const query = useQuery({
     ...options,
@@ -72,7 +73,7 @@ export function FinancialReviewRecords({
             rows={rows}
             currency={currency}
             placeholder={query.isPlaceholderData}
-            showCode={code === null}
+            showCode={!oneCode}
             openedKey={openedKey}
             onOpenRecord={onOpenRecord}
           />

@@ -1,6 +1,6 @@
 import {
-  asReviewReason,
-  asSelboxGroup,
+  REVIEW_REASONS,
+  SELBOX_GROUPS,
   type ReviewReason,
   type SelboxGroup,
 } from "./api/financial-review.ts";
@@ -18,36 +18,42 @@ export interface FinancialReviewView {
   panel: boolean;
   /** The open month drawer (YYYY-MM within `year`), or "". */
   month: string;
-  /** The drawer's selected difference reason and SelBox group. */
-  reason: ReviewReason | null;
-  selboxGroup: SelboxGroup | null;
+  /** The tab's Reason filter: the difference reasons under review, none for all. */
+  reasons: ReviewReason[];
+  /** The open month's SelBox groups, none for all; closing the month clears them. */
+  selboxGroups: SelboxGroup[];
 }
 
-export type ReviewSelection = Pick<FinancialReviewView, "month" | "reason" | "selboxGroup">;
+/** What the open month shows: the month and its chosen SelBox groups. */
+export type ReviewSelection = Pick<FinancialReviewView, "month" | "selboxGroups">;
 
-export const CLOSED_REVIEW_MONTH: ReviewSelection = { month: "", reason: null, selboxGroup: null };
+export const CLOSED_REVIEW_MONTH: ReviewSelection = { month: "", selboxGroups: [] };
 
-/** Nothing open: the marketplaces list alone. */
-export const CLOSED_REVIEW: Omit<FinancialReviewView, "year"> = {
+/** Nothing open: the marketplaces list alone, still under its Reason filter. */
+export const CLOSED_REVIEW: Omit<FinancialReviewView, "year" | "reasons"> = {
   marketplace: null,
   panel: false,
   ...CLOSED_REVIEW_MONTH,
 };
 
 /**
- * The selection a month can show: it keeps the reason and group only where the month has them.
- * Without a month (none open, or one without activity) the drawer closes.
+ * The selection a month can show: it keeps the groups the month has. Without a month (none open,
+ * or one without activity) the drawer closes.
  */
 export function selectionFor(
   target: ReviewMonth | undefined,
-  { reason, selboxGroup }: ReviewSelection,
+  { selboxGroups }: ReviewSelection,
 ): ReviewSelection {
   if (!target) return CLOSED_REVIEW_MONTH;
   return {
     month: target.month,
-    reason: target.reasons.some(({ code }) => code === reason) ? reason : null,
-    selboxGroup: target.groups.some(({ code }) => code === selboxGroup) ? selboxGroup : null,
+    selboxGroups: selboxGroups.filter((group) => target.groups.some(({ code }) => code === group)),
   };
+}
+
+/** Codes of a saved or linked list in their constant order; anything else is dropped. */
+function decodeCodes<Code extends string>(codes: readonly Code[], value: unknown): Code[] {
+  return Array.isArray(value) ? codes.filter((code) => value.includes(code)) : [];
 }
 
 function currentReviewYear(now = new Date()): number {
@@ -111,7 +117,8 @@ function decodeYear(value: unknown, now: Date): number {
 export function decodeFinancialReviewView(value: unknown, now = new Date()): FinancialReviewView {
   const data = isJsonObject(value) ? value : {};
   const year = decodeYear(data.year, now);
-  if (!isMarketplace(data.marketplace)) return { year, ...CLOSED_REVIEW };
+  const reasons = decodeCodes(REVIEW_REASONS, data.reasons);
+  if (!isMarketplace(data.marketplace)) return { year, reasons, ...CLOSED_REVIEW };
   const month =
     typeof data.month === "string" &&
     /^\d{4}-(0[1-9]|1[0-2])$/.test(data.month) &&
@@ -119,13 +126,13 @@ export function decodeFinancialReviewView(value: unknown, now = new Date()): Fin
       ? data.month
       : "";
   const panel = data.panel === true;
-  if (!panel && !month) return { year, ...CLOSED_REVIEW };
+  if (!panel && !month) return { year, reasons, ...CLOSED_REVIEW };
   return {
     year,
+    reasons,
     marketplace: data.marketplace,
     panel,
     month,
-    reason: month ? asReviewReason(data.reason) : null,
-    selboxGroup: month ? asSelboxGroup(data.selboxGroup) : null,
+    selboxGroups: month ? decodeCodes(SELBOX_GROUPS, data.selboxGroups) : [],
   };
 }

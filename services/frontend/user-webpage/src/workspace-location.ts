@@ -118,8 +118,8 @@ export function locationPreference(
       marketplace: marketplace ?? p.get("in"),
       year: p.get("year"),
       month: p.get("row"),
-      reason: p.get("reason"),
-      selboxGroup: p.get("group"),
+      reasons: p.getAll("reason"),
+      selboxGroups: p.getAll("group"),
     });
   }
   return saved;
@@ -200,11 +200,13 @@ export function workspaceLocation(url: URL, account: AppAccount, preferences: Pr
     );
     if (review.panel && review.marketplace) p.set("marketplace", review.marketplace);
     p.set("year", String(review.year));
-    if (review.month && review.marketplace) {
-      p.set("row", review.month);
-      if (review.reason) p.set("reason", review.reason);
-      if (review.selboxGroup) p.set("group", review.selboxGroup);
-      if (!review.panel) p.set("in", review.marketplace);
+    const month = review.marketplace ? review.month : "";
+    if (month) p.set("row", month);
+    // The Reason filter is the tab's; groups belong to the open month.
+    for (const reason of review.reasons) p.append("reason", reason);
+    if (month) {
+      for (const group of review.selboxGroups) p.append("group", group);
+      if (!review.panel && review.marketplace) p.set("in", review.marketplace);
     }
   }
   if (selected) {

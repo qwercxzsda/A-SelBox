@@ -17,7 +17,7 @@ export function recordKey(row: CanonicalRow) {
 }
 
 export function recordsPageQuery(identity: Identity, filters: OutcomeFilters, pageIndex: number) {
-  const { outcome, marketplace, month, reason, selboxGroup } = filters;
+  const { outcome, marketplace, month, reasons, selboxGroups } = filters;
   return queryOptions({
     queryKey: [
       "financial-review",
@@ -26,8 +26,8 @@ export function recordsPageQuery(identity: Identity, filters: OutcomeFilters, pa
       outcome,
       marketplace,
       month,
-      reason,
-      selboxGroup,
+      reasons,
+      selboxGroups,
       pageIndex,
     ],
     queryFn: ({ signal }): Promise<CanonicalRow[]> =>

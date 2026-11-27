@@ -22,7 +22,7 @@ const SIGNATURES = {
   financial_review_months: { required: ["p_year"] },
   financial_outcome_page: {
     required: ["p_outcome", "p_month", "p_marketplace"],
-    optional: ["p_reason", "p_selbox_group", ...PAGE],
+    optional: ["p_reasons", "p_selbox_groups", ...PAGE],
   },
   sku_configuration: {},
   sku_configuration_history: { required: ["p_key_id"], optional: PAGE },
