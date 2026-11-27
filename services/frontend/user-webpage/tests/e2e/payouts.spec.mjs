@@ -47,6 +47,16 @@ for (const role of ["administrator", "member"]) {
     );
     await expect(page.getByRole("button", { name: /generate|refresh|reload/i })).toHaveCount(0);
     expect(fixture.events.some(({ endpoint }) => endpoint.includes("generate"))).toBe(false);
+    // Closing the report returns keyboard focus to its row.
+    const reportRow = page
+      .getByRole("table", { name: "Payout reports", exact: true })
+      .locator("tbody tr")
+      .first();
+    await reportRow.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: "Payout report details" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(reportRow).toBeFocused();
     await captureResponsiveReview(page, testInfo, `${role}-payout-reports`);
   });
 }

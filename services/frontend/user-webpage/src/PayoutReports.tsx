@@ -77,6 +77,7 @@ export function PayoutReports({
     versionQuery,
     selectReport,
     selectVersion,
+    restoreSelectionFocus,
   } = usePayoutReportSelection({
     identity,
     rows,
@@ -86,7 +87,6 @@ export function PayoutReports({
     onSelect: (selectedRowId) => {
       onViewStateChange((current) => ({ ...current, selectedRowId }));
     },
-    restoreFocus: false,
     fallbackRef: controlsRef,
   });
   const today = new Date();
@@ -292,6 +292,8 @@ export function PayoutReports({
             dataset="payouts"
             row={selected}
             onClose={closeAmountDrawer}
+            // The stack cancels Mantine's own focus return: focus goes back to the report's row.
+            onExitTransitionEnd={restoreSelectionFocus}
             headerActions={
               selected ? (
                 <PayoutReportExport

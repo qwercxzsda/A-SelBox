@@ -16,7 +16,6 @@ export function usePayoutReportSelection({
   history,
   setHistory,
   onSelect,
-  restoreFocus,
   fallbackRef,
 }: {
   identity: Identity;
@@ -25,7 +24,7 @@ export function usePayoutReportSelection({
   history: PayoutHistoryState;
   setHistory: Dispatch<SetStateAction<PayoutHistoryState>>;
   onSelect: (id: string | null) => void;
-  restoreFocus: boolean;
+  /** Takes focus when the opening row is gone as the drawer closes. */
   fallbackRef: RefObject<HTMLElement | null>;
 }) {
   const client = useQueryClient();
@@ -36,7 +35,6 @@ export function usePayoutReportSelection({
   const selected = selectedLatest ?? (selectedScope ? (versionQuery.data ?? null) : null);
   const { rememberOpener, restoreFocus: restoreSelectionFocus } = useDrawerFocusReturn({
     opened: selected !== null,
-    enabled: restoreFocus,
     fallbackRef,
   });
   const latestOnPage = selected
