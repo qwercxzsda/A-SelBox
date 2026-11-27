@@ -10,6 +10,7 @@ import {
 import {
   buildReviewYear,
   buildReviewYears,
+  reviewYearFor,
   reviewYearsFor,
 } from "../src/financial-review-model.ts";
 import {
@@ -654,4 +655,41 @@ test("each marketplace balances on its own and names itself when it does not", (
       2026,
     ),
   );
+});
+
+test("the panel's chart counts the chosen reasons only; the cards and months stay whole", () => {
+  const review = buildReviewYear(
+    [
+      measure("2026-01", "FINANCES", "-6"),
+      measure("2026-01", "DIFFERENCE", "-4", "0", "NO_ASSIGNMENT", 2),
+      measure("2026-01", "DIFFERENCE", "-2", "0", "ROUNDING"),
+      measure("2026-02", "FINANCES", "3"),
+      measure("2026-02", "DIFFERENCE", "3", "0", "NOT_IN_LEDGER"),
+    ],
+    SCOPE,
+  );
+  const reasonsOf = (chart) =>
+    chart.points.map((point) => point && point.segments.map(({ reason }) => reason));
+  const one = reviewYearFor(review, ["NO_ASSIGNMENT"]);
+  assert.equal(reviewYearFor(review, []), review);
+  assert.deepEqual(one.totals.finances, review.totals.finances);
+  const oneChart = projectDifferenceChart(one, 2);
+  assert.deepEqual(oneChart.reasons, ["NO_ASSIGNMENT"]);
+  assert.deepEqual(reasonsOf(oneChart), [["NO_ASSIGNMENT"], []]);
+  assert.deepEqual(
+    oneChart.points.map((point) => point.runningDifference),
+    ["-4", "-4"],
+  );
+  const two = projectDifferenceChart(reviewYearFor(review, ["ROUNDING", "NOT_IN_LEDGER"]), 2);
+  assert.deepEqual(two.reasons, ["ROUNDING", "NOT_IN_LEDGER"]);
+  assert.deepEqual(reasonsOf(two), [["ROUNDING"], ["NOT_IN_LEDGER"]]);
+  assert.deepEqual(
+    two.points.map((point) => [point.difference, point.runningDifference]),
+    [
+      ["-2", "-2"],
+      ["3", "1"],
+    ],
+  );
+  // A year without the chosen reasons keeps the empty frame.
+  assert.equal(projectDifferenceChart(reviewYearFor(review, ["TOTALS_DIFFER"]), 2), null);
 });

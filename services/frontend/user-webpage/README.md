@@ -429,7 +429,8 @@ inbound shipment, invoice, removal order or storage month) from the loaded rows.
   Closing returns to the row; the row stays selected while its panel or a month is open.
 - Differences by month: bars stack by reason in fixed colors, with a running-difference line from
   January; the legend lists each reason's year total, largest first. Months without activity are
-  gaps.
+  gaps. Under the Reason filter the chart counts the chosen reasons only and shows their chips under
+  its title; the panel's cards and Months table stay whole.
 - A month (bar, Enter, arrow keys, or a Months table row) opens its drawer over the panel, and
   closing it returns there; a reason segment sets the Reason filter to that reason. Previous/Next
   month step through months with activity.

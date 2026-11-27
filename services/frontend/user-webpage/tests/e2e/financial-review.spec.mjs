@@ -996,3 +996,35 @@ test("a report record that fails to load offers Retry, and a replaced version sa
   await page.reload();
   await expect(detail.getByText("This record version is no longer available")).toBeVisible();
 });
+
+test("the panel's chart follows the Reason filter under its chips; the cards stay whole", async ({
+  page,
+}) => {
+  await openFinancialReview(page, { marketplace: null });
+  await page.goto("/?tab=financial-review&year=2025&reason=NO_ASSIGNMENT");
+  await marketplaceRow(page, "Amazon.com").getByRole("rowheader").click();
+  const panel = marketplacePanel(page);
+  const chips = panel.getByRole("group", { name: "Applied chart filters", exact: true });
+  await expect(chips.getByRole("button")).toHaveText(["Reason: No assignment×", "Clear filters"]);
+  const legend = chart(page).getByRole("list", { name: "Reasons with year totals" });
+  await expect(legend.getByRole("listitem")).toHaveText(["No assignment -6.60 USD"]);
+  // The cards keep every reason: they add up to Finances.
+  const differences = totals(page)
+    .locator(".financial-review-total")
+    .filter({ hasText: "Differences" });
+  await expect(differences.locator(".financial-review-total-value")).toHaveText("-3.3002 USD");
+  // Removing the chip by keyboard clears the page's filter and continues at the chart's month.
+  const chip = chips.getByRole("button", { name: "Remove Reason: No assignment", exact: true });
+  await chip.focus();
+  await page.keyboard.press("Enter");
+  await expect(chips).toHaveCount(0);
+  await expect(page).not.toHaveURL(/reason=/);
+  await expect(legend.getByRole("listitem")).toHaveCount(3);
+  await expect(chart(page).locator(".amount-trend-period[data-inspected]")).toBeFocused();
+  await expect(differences.locator(".financial-review-total-value")).toHaveText("-3.3002 USD");
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(
+    page.getByRole("group", { name: "Applied review filters", exact: true }),
+  ).toHaveCount(0);
+});

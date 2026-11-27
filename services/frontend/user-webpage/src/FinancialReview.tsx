@@ -5,9 +5,8 @@ import type { Identity } from "./auth-session.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { Drawer } from "@mantine/core";
 import { REVIEW_REASONS, type ReviewReason } from "./api/financial-review.ts";
-import { AppliedFilterChips } from "./AppliedFilterChips.tsx";
 import { REVIEW_REASON_LABELS } from "./categories.ts";
-import { codeMenu, selectionChips } from "./selection-filters.ts";
+import { codeMenu } from "./selection-filters.ts";
 import {
   buildReviewYears,
   reviewYearsFor,
@@ -21,6 +20,7 @@ import {
   type FinancialReviewView,
 } from "./financial-review-view.ts";
 import { FinancialReviewMarketplace } from "./FinancialReviewMarketplace.tsx";
+import { FinancialReviewReasonChips } from "./FinancialReviewReasonChips.tsx";
 import { FinancialReviewMonthDetail } from "./FinancialReviewMonthDetail.tsx";
 import { FinancialReviewOverview } from "./FinancialReviewOverview.tsx";
 import { FinancialReviewScope } from "./FinancialReviewScope.tsx";
@@ -195,19 +195,11 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
         years={shown}
         reasonMenu={codeMenu(reasonOptions, REVIEW_REASON_LABELS, view.reasons, changeReasons)}
         appliedFilters={
-          <AppliedFilterChips
+          <FinancialReviewReasonChips
             label="Applied review filters"
-            focusTarget={scopeRef}
+            reasons={view.reasons}
             onChange={changeReasons}
-            onClearAll={() => {
-              changeReasons([]);
-            }}
-            chips={selectionChips(
-              "Reason",
-              view.reasons,
-              (reason) => REVIEW_REASON_LABELS[reason],
-              (reasons) => reasons,
-            )}
+            focusTarget={scopeRef}
           />
         }
         openMarketplace={view.marketplace}
@@ -224,6 +216,8 @@ function AdministratorFinancialReview({ identity, preference, onShowTransactions
           previous={order[position - 1]}
           next={position >= 0 ? order[position + 1] : undefined}
           selectedMonth={view.month}
+          reasons={view.reasons}
+          onReasonsChange={changeReasons}
           onOpenMonth={(month, reason) => {
             // A reason segment sets the filter to its reason, as it selects it in the month.
             if (review)

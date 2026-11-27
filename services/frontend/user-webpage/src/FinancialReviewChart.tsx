@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Group, Paper, Title } from "@mantine/core";
 import { REVIEW_REASONS, type ReviewReason } from "./api/financial-review.ts";
 import { REVIEW_REASON_LABELS } from "./categories.ts";
@@ -8,6 +8,7 @@ import { reviewMonthCount } from "./financial-review-view.ts";
 import { EmptyState } from "./EmptyState.tsx";
 import { FinancialReviewChartLegend } from "./FinancialReviewChartLegend.tsx";
 import { FinancialReviewChartPlot } from "./FinancialReviewChartPlot.tsx";
+import { FinancialReviewReasonChips } from "./FinancialReviewReasonChips.tsx";
 import { HelpPopover } from "./HelpPopover.tsx";
 
 const REASON_HELP: Record<ReviewReason, string> = {
@@ -30,6 +31,7 @@ function ChartHelp() {
         Bars: each month&apos;s differences by reason. Line: running total since January. Select a
         month or bar for its records.
       </p>
+      <p>The Reason filter narrows the chart to the chosen reasons.</p>
       <ul className="financial-review-reason-help">
         {REVIEW_REASONS.map((reason) => (
           <li key={reason}>
@@ -47,12 +49,32 @@ function ChartHelp() {
  */
 export function FinancialReviewChart({
   review,
+  reasons,
+  onReasonsChange,
   onSelect,
 }: {
+  /** The year under the Reason filter. */
   review: ReviewYear;
+  /** The chosen reasons, shown as chips under the title. */
+  reasons: readonly ReviewReason[];
+  onReasonsChange: (reasons: ReviewReason[]) => void;
   onSelect: (month: string, reason: ReviewReason | null) => void;
 }) {
   const titleId = useId();
+  const card = useRef<HTMLElement>(null);
+  // A chip removed by keyboard continues at the chart's month target, or the card without one.
+  const focusTarget = useMemo(
+    () => ({
+      get current() {
+        return (
+          card.current?.querySelector<HTMLElement>(".amount-trend-period[data-inspected]") ??
+          card.current ??
+          null
+        );
+      },
+    }),
+    [],
+  );
   const [inspected, setInspected] = useState<string | null>(null);
   const chart = projectDifferenceChart(review, reviewMonthCount(review.year));
   const months = chart?.points.filter((point) => point !== null) ?? [];
@@ -61,11 +83,13 @@ export function FinancialReviewChart({
     months.find((point) => point.month === inspected)?.month ?? months.at(-1)?.month ?? "";
   return (
     <Paper
+      ref={card}
       component="section"
       withBorder
       p="md"
       className="financial-review-chart"
       aria-labelledby={titleId}
+      tabIndex={-1}
     >
       <Group justify="space-between" gap="sm">
         <Group gap={6} wrap="nowrap">
@@ -90,6 +114,14 @@ export function FinancialReviewChart({
           </span>
         </Group>
       </Group>
+      <div className="financial-review-chart-filters">
+        <FinancialReviewReasonChips
+          label="Applied chart filters"
+          reasons={reasons}
+          onChange={onReasonsChange}
+          focusTarget={focusTarget}
+        />
+      </div>
       <div className="financial-review-chart-body">
         {chart ? (
           <FinancialReviewChartPlot

@@ -220,24 +220,28 @@ function narrowed<Item extends { reasons: ReviewBreakdown<ReviewReason>[]; total
 }
 
 /**
- * The year under the tab's Reason filter (none chosen is all): every month's and year's
- * difference records and Differences count the chosen reasons only, and the marketplaces are
- * ordered again. A marketplace with activity stays, with zeros.
+ * One marketplace's year under the tab's Reason filter (none chosen is all): every month's and
+ * the year's difference records, Differences and running difference count the chosen reasons
+ * only. Finances, Company amounts and SelBox types stay whole.
  */
+export function reviewYearFor(review: ReviewYear, reasons: readonly ReviewReason[]): ReviewYear {
+  if (!reasons.length) return review;
+  let running = "0";
+  const months = review.months.map((month) => {
+    const filtered = narrowed(month, reasons);
+    running = sum([running, filtered.totals.difference.amount]);
+    return { ...filtered, runningDifference: running };
+  });
+  return { ...narrowed(review, reasons), months };
+}
+
+/** Every marketplace under the Reason filter, ordered again; one with activity stays, with zeros. */
 export function reviewYearsFor(years: ReviewYears, reasons: readonly ReviewReason[]): ReviewYears {
   if (!reasons.length) return years;
   return {
     year: years.year,
     marketplaces: byDifferenceCount(
-      years.marketplaces.map((review) => {
-        let running = "0";
-        const months = review.months.map((month) => {
-          const filtered = narrowed(month, reasons);
-          running = sum([running, filtered.totals.difference.amount]);
-          return { ...filtered, runningDifference: running };
-        });
-        return { ...narrowed(review, reasons), months };
-      }),
+      years.marketplaces.map((review) => reviewYearFor(review, reasons)),
     ),
   };
 }

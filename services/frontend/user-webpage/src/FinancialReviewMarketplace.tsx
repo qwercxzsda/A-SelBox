@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Title } from "@mantine/core";
 import type { ReviewReason } from "./api/financial-review.ts";
 import { DetailDrawer } from "./DetailDrawer.tsx";
-import type { ReviewYear } from "./financial-review-model.ts";
+import { reviewYearFor, type ReviewYear } from "./financial-review-model.ts";
 import { FinancialReviewChart } from "./FinancialReviewChart.tsx";
 import { FinancialReviewMonthTable } from "./FinancialReviewMonthTable.tsx";
 import { FinancialReviewTotals } from "./FinancialReviewTotals.tsx";
@@ -18,6 +18,8 @@ export function FinancialReviewMarketplace({
   previous,
   next,
   selectedMonth,
+  reasons,
+  onReasonsChange,
   onOpenMonth,
   onStep,
   onClose,
@@ -30,6 +32,9 @@ export function FinancialReviewMarketplace({
   previous: string | undefined;
   next: string | undefined;
   selectedMonth: string;
+  /** The tab's Reason filter, which narrows the chart only: the cards and months stay whole. */
+  reasons: readonly ReviewReason[];
+  onReasonsChange: (reasons: ReviewReason[]) => void;
   onOpenMonth: (month: string, reason: ReviewReason | null) => void;
   onStep: (marketplace: string) => void;
   onClose: () => void;
@@ -61,7 +66,12 @@ export function FinancialReviewMarketplace({
       {review ? (
         <>
           <FinancialReviewTotals label="Totals" totals={review.totals} currency={review.currency} />
-          <FinancialReviewChart review={review} onSelect={onOpenMonth} />
+          <FinancialReviewChart
+            review={reviewYearFor(review, reasons)}
+            reasons={reasons}
+            onReasonsChange={onReasonsChange}
+            onSelect={onOpenMonth}
+          />
           <section className="financial-review-months-section" aria-labelledby={monthsTitle}>
             <Title
               order={3}
