@@ -87,6 +87,13 @@ class PayoutMarketplaceScopeTests(SourceModelFixture):
                     },
                     {(marketplace, currency)},
                 )
+                # A scope calculated alone pins what it pinned among the month's scopes.
+                self.assertEqual(
+                    publish_scope(
+                        self, inputs.company, marketplace_name=marketplace, currency=currency
+                    ),
+                    report,
+                )
         member, other = self.member(inputs.company), self.member(self.owner("OTHER")[0])
         self.assertCountEqual(
             self.as_user(member, "select id::text from public.latest_company_payout_reports"),

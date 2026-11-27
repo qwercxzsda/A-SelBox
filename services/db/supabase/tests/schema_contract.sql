@@ -134,6 +134,9 @@ begin
             'private.write_assignment_version(text,text,text,text,uuid,uuid,text,text,jsonb)','EXECUTE')
         or has_function_privilege('authenticated',
             'private.publish_company_payout_report(uuid,date,text,text)','EXECUTE')
+        or has_function_privilege('authenticated','private.payout_report_inputs(uuid,date,boolean,text,text)','EXECUTE')
+        or has_function_privilege('authenticated','private.write_payout_reports(uuid,date,boolean,text,text)','EXECUTE')
+        or has_function_privilege('authenticated','private.payout_finances_coverage(date,text)','EXECUTE')
         or has_function_privilege('authenticated','private.generate_company_payout_reports(uuid,date)','EXECUTE')
         or has_function_privilege('authenticated','private.refresh_company_payout_reports(integer)','EXECUTE')
         or has_table_privilege('authenticated','private.payout_report_refresh_state','SELECT')
@@ -183,7 +186,7 @@ begin
     if exists (
         select 1 from unnest(array[
             'private.reference_rows(uuid[],date,date,text,text[],text[],text[],boolean)',
-            'private.publish_company_payout_report(uuid,date,text,text)'
+            'private.payout_report_inputs(uuid,date,boolean,text,text)'
         ]) as caller(signature)
         where to_regprocedure(caller.signature) is null
             or pg_get_functiondef(to_regprocedure(caller.signature))

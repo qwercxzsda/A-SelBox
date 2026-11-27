@@ -253,39 +253,198 @@ begin
 end;
 $$;
 
--- Accounts are a declared source scope. An absent day is unknown even if every
--- reference is already assigned; a successful empty Finances day is evidence.
-create function private.require_finances_coverage(p_month date, p_marketplace text)
-returns void language plpgsql stable set search_path = '' as $$
-declare month_end date := (p_month + interval '1 month - 1 day')::date;
+-- Whether every day of a month is reconciled, per marketplace (one marketplace, or all when
+-- p_marketplace is null). Accounts are a declared source scope. An absent day is unknown even
+-- if every reference is already assigned; a successful empty Finances day is evidence. A
+-- marketplace without a row has no evidence at all.
+create function private.payout_finances_coverage(p_month date, p_marketplace text)
+returns table (marketplace_name text, complete boolean) language sql stable as $$
+    with month as (
+        select (p_month + interval '1 month - 1 day')::date as last_day
+    ), marketplaces as (
+        select distinct a.seller_namespace::text,
+            m.value->>'marketplace_name' as marketplace_name
+        from private.source_acquisitions a
+        cross join lateral jsonb_array_elements(a.api_metadata->'coverage_marketplaces') m
+        where a.reconciliation_start_date <= (select last_day from month)
+        union
+        select distinct f.seller_namespace, f.marketplace_name
+            from private.finances_amount_details f
+        where f.is_activity and f.is_current
+            and f.posted_date between p_month and (select last_day from month)
+    ), covered as (
+        select m.seller_namespace, m.marketplace_name, count(d.day) as days
+        from marketplaces m
+        left join private.reconciled_finances_days(
+            p_month, (select last_day from month), p_marketplace
+        ) d
+            on (d.seller_namespace, d.marketplace_name)
+                = (m.seller_namespace, m.marketplace_name)
+        where p_marketplace is null or m.marketplace_name = p_marketplace
+        group by 1, 2
+    )
+    select c.marketplace_name, bool_and(c.days = (select last_day from month) - p_month + 1)
+    from covered c group by c.marketplace_name;
+$$;
+
+-- What the reports of a company month pin and total, one row per scope (marketplace and
+-- currency), calculated once for the company month. With p_all_scopes the scopes are those of
+-- the company's amounts and of its earlier reports of the month, or the empty scope (no
+-- marketplace and currency) when there are none; without it, the one scope given.
+-- A document's rows take the date of its earliest charge, which can be in another month, so
+-- the reference calculation is not bounded. Every scope reads it, the month's amounts and the
+-- coverage from the same materialized results: a company month costs one calculation, not one
+-- per scope.
+create function private.payout_report_inputs(
+    p_company_id uuid, p_month date, p_all_scopes boolean, p_marketplace text, p_currency text
+) returns table (
+    marketplace_name text,
+    currency text,
+    sources uuid[],
+    assignments uuid[],
+    record_count integer,
+    source_amount numeric,
+    fee_amount numeric,
+    company_amount numeric,
+    missing_fee boolean,
+    coverage_complete boolean
+) language sql stable as $$
+    with indirect as materialized (
+        select * from private.indirect_financial_amounts(null, null)
+    ), amounts as materialized (
+        -- Direct amounts are bounded by the month: their identity is a Finances transaction,
+        -- never a document that another month names.
+        select f.marketplace_name, f.currency, f.company_id, f.outcome, f.source_amount,
+            f.fee_amount, f.company_amount, f.fee_status, f.source_versions, f.assignment_versions
+        from (
+            select * from private.direct_financial_amounts(null, null)
+            union all select * from indirect
+        ) f
+        where f.posted_date >= p_month and f.posted_date < (p_month + interval '1 month')::date
+            and (p_marketplace is null or (f.marketplace_name, f.currency)
+                = (p_marketplace, p_currency))
+    ), scopes as (
+        select marketplace_name, currency from amounts
+        where p_all_scopes and company_id = p_company_id and outcome in ('COMPANY', 'SELBOX')
+        union
+        select marketplace_name, currency from public.company_payout_reports
+        where p_all_scopes and company_id = p_company_id and month = p_month
+            and currency is not null
+    ), requested as (
+        -- The one scope given, or the empty scope of a company month without amounts.
+        select * from scopes
+        union all select p_marketplace, p_currency where not exists (select from scopes)
+    ), documents as materialized (
+        -- All matching costs are dated to the earliest charge. A later month's
+        -- reconciliation still reads the invoice/report and its ownership.
+        select distinct u.id, u.current_version_id, c.marketplace_name, c.currency,
+            case when c.route in ('STORAGE', 'AGED_STORAGE') then c.marketplace_name end
+                as marketplace_key
+        from private.finances_amount_details c join private.source_units u
+            on u.source = c.route and u.seller_namespace = c.seller_namespace
+                and u.amazon_scope = c.amazon_scope
+            and u.unit_key = private.document_unit_key(
+                c.route, c.reference_id, c.covered_month
+            ) collate "default"
+        where c.is_current and c.is_activity
+            and c.posted_date >= p_month
+            and c.posted_date < (p_month + interval '1 month')::date
+    ), coverage as materialized (
+        select * from private.payout_finances_coverage(p_month, p_marketplace)
+    )
+    select s.marketplace_name, s.currency, i.*,
+        (select bool_and(c.complete) from coverage c
+            where s.marketplace_name is null or c.marketplace_name = s.marketplace_name)
+    from requested s cross join lateral (
+        with scoped as materialized (
+            select * from amounts f where s.marketplace_name is null
+                or (f.marketplace_name, f.currency) = (s.marketplace_name, s.currency)
+        ), reference_units as (
+            select * from documents d where s.marketplace_name is null
+                or (d.marketplace_name, d.currency) = (s.marketplace_name, s.currency)
+        ), dependencies as (
+            select source_versions, assignment_versions from scoped
+            union all select f.source_versions, f.assignment_versions
+            from indirect f join reference_units u on u.id = f.unit_id and u.currency = f.currency
+                and (u.marketplace_key is null or u.marketplace_key = f.marketplace_name)
+        ), source_ids as (
+            select unnest(source_versions) id from dependencies
+            union select current_version_id from reference_units
+            union select u.current_version_id from private.source_units u
+                join private.finances_transactions f on f.version_id = u.current_version_id
+                where f.posted_date >= p_month
+                    and f.posted_date < (p_month + interval '1 month')::date
+                    and (s.marketplace_name is null or f.marketplace_name = s.marketplace_name)
+        ), assignment_ids as (
+            select unnest(assignment_versions) id from dependencies
+            union select k.current_version_id from public.assignment_keys k
+                join public.assignment_versions v on v.id = k.current_version_id
+                where s.currency is null and v.company_id = p_company_id
+        )
+        select array(select id from source_ids where id is not null order by id) as sources,
+            array(select id from assignment_ids where id is not null order by id) as assignments,
+            count(*)::integer as record_count, coalesce(sum(source_amount), 0) as source_amount,
+            coalesce(sum(fee_amount), 0) as fee_amount,
+            coalesce(sum(company_amount), 0) as company_amount,
+            bool_or(fee_status = 'MISSING_FEE') as missing_fee
+        from scoped where company_id = p_company_id and outcome = 'COMPANY'
+    ) i;
+$$;
+
+-- Write the reports of a company month from its inputs, scope by scope: reuse the latest
+-- report of a scope when it pinned the same versions, issue a new one otherwise. The callers
+-- hold the inputs lock and have checked the company month.
+create function private.write_payout_reports(
+    p_company_id uuid, p_month date, p_all_scopes boolean, p_marketplace text, p_currency text
+) returns table (report_id uuid, created boolean)
+language plpgsql set search_path = '' as $$
+declare previous public.company_payout_reports; scope record;
 begin
-    if not (
-        with marketplaces as (
-            select distinct a.seller_namespace::text,
-                m.value->>'marketplace_name' as marketplace_name
-            from private.source_acquisitions a
-            cross join lateral jsonb_array_elements(a.api_metadata->'coverage_marketplaces') m
-            where a.reconciliation_start_date <= month_end
-            union
-            select distinct f.seller_namespace, f.marketplace_name
-                from private.finances_amount_details f
-            where f.is_activity and f.is_current
-                and f.posted_date between p_month and month_end
-        ), covered as (
-            select m.seller_namespace, m.marketplace_name, count(d.day) as days
-            from marketplaces m
-            left join private.reconciled_finances_days(p_month, month_end, p_marketplace) d
-                on (d.seller_namespace, d.marketplace_name)
-                    = (m.seller_namespace, m.marketplace_name)
-            where p_marketplace is null or m.marketplace_name = p_marketplace
-            group by 1, 2
-        ) select coalesce(bool_and(days = month_end - p_month + 1), false) from covered
-    ) then
-        raise exception 'Incomplete reconciled Finances source coverage'
-            using errcode = '23514', detail = 'SOURCE_REQUIRED';
-    end if;
+    for scope in select * from private.payout_report_inputs(
+        p_company_id, p_month, p_all_scopes, p_marketplace, p_currency
+    ) order by marketplace_name, currency loop
+        if scope.coverage_complete is not true then
+            raise exception 'Incomplete reconciled Finances source coverage'
+                using errcode = '23514', detail = 'SOURCE_REQUIRED';
+        end if;
+        if scope.missing_fee then raise exception 'Company is missing service fee coverage'
+            using errcode = '23514', detail = 'SETUP_REQUIRED'; end if;
+        if scope.currency is null and scope.record_count > 0
+            then raise exception 'Monetary reports require a marketplace and currency'
+                using errcode = '23514'; end if;
+        select * into previous from public.company_payout_reports h
+            where h.company_id = p_company_id and h.month = p_month
+                and h.marketplace_name is not distinct from scope.marketplace_name
+                and h.currency is not distinct from scope.currency
+            order by h.created_at desc, h.id desc limit 1;
+        if previous.id is not null and scope.sources = array(select version_id::uuid
+            from private.payout_report_source_versions p where p.report_id = previous.id order by 1)
+            and scope.assignments = array(select version_id::uuid
+                from private.payout_report_assignment_versions p
+                where p.report_id = previous.id order by 1)
+        then
+            return query select previous.id::uuid, false;
+            continue;
+        end if;
+        report_id := private.uuid7();
+        insert into public.company_payout_reports (
+            id, company_id, marketplace_name, currency, month, record_count, source_version_count,
+            assignment_version_count, source_amount, fee_amount, company_amount
+        ) values (
+            report_id, p_company_id, scope.marketplace_name, scope.currency, p_month,
+            scope.record_count, cardinality(scope.sources), cardinality(scope.assignments),
+            scope.source_amount, scope.fee_amount, scope.company_amount
+        );
+        insert into private.payout_report_source_versions select report_id, v.unit_id, v.id
+            from private.source_unit_versions v where v.id = any(scope.sources);
+        insert into private.payout_report_assignment_versions select report_id, v.key_id, v.id
+            from public.assignment_versions v where v.id = any(scope.assignments);
+        created := true;
+        return next;
+    end loop;
 end;
 $$;
+
 -- Publish the report of one company month, marketplace and currency from the current
 -- versions, or reuse the latest report of that scope when it pinned the same versions.
 -- A scope without marketplace and currency is the empty report of a company month.
@@ -293,11 +452,6 @@ create function private.publish_company_payout_report(
     p_company_id uuid, p_month date, p_marketplace text, p_currency text
 ) returns table (report_id uuid, created boolean)
 language plpgsql set search_path = '' as $$
-declare
-    month_end date := (p_month + interval '1 month - 1 day')::date;
-    previous public.company_payout_reports;
-    sources uuid[]; assignments uuid[]; missing_fee boolean;
-    record_count integer; source_amount numeric; fee_amount numeric; company_amount numeric;
 begin
     perform private.require_read_committed();
     perform private.lock_payout_inputs_exclusive();
@@ -311,96 +465,9 @@ begin
         raise exception 'Provide both marketplace and currency for a monetary scope'
             using errcode = '23514';
     end if;
-    perform private.require_finances_coverage(p_month, p_marketplace);
-    with indirect as materialized (
-        -- A document's rows take the date of its earliest charge, which can be in another
-        -- month, so the reference calculation is not bounded. Direct amounts are: their
-        -- identity is a Finances transaction, never a document that another month names.
-        select * from private.indirect_financial_amounts(null, null)
-    ), scoped as materialized (
-        select * from private.direct_financial_amounts(null, null) f
-        where f.posted_date between p_month and month_end
-            and (p_marketplace is null or (f.marketplace_name,
-                f.currency) = (p_marketplace, p_currency))
-        union all
-        select * from indirect f where f.posted_date between p_month and month_end
-            and (p_marketplace is null or (f.marketplace_name,
-                f.currency) = (p_marketplace, p_currency))
-    ), owned as (
-        select * from scoped where outcome = 'COMPANY' and company_id = p_company_id
-    ), reference_units as (
-        -- All matching costs are dated to the earliest charge. A later month's
-        -- reconciliation still reads the invoice/report and its ownership.
-        select distinct u.id, u.current_version_id, c.currency,
-            case when c.route in ('STORAGE', 'AGED_STORAGE') then c.marketplace_name end
-                as marketplace_key
-        from private.finances_amount_details c join private.source_units u
-            on u.source = c.route and u.seller_namespace = c.seller_namespace
-                and u.amazon_scope = c.amazon_scope
-            and u.unit_key = private.document_unit_key(
-                c.route, c.reference_id, c.covered_month
-            ) collate "default"
-        where c.is_current and c.is_activity
-            and c.posted_date between p_month and month_end
-            and (p_marketplace is null or (c.marketplace_name,
-                c.currency) = (p_marketplace, p_currency))
-    ), dependencies as (
-        select source_versions, assignment_versions from scoped
-        union all select f.source_versions, f.assignment_versions
-            from indirect f join reference_units u on u.id = f.unit_id
-                and u.currency = f.currency
-                and (u.marketplace_key is null or u.marketplace_key = f.marketplace_name)
-    ), source_ids as (
-        select unnest(source_versions) id from dependencies
-        union select current_version_id from reference_units
-        union select u.current_version_id from private.source_units u
-            join private.finances_transactions f on f.version_id = u.current_version_id
-            where f.posted_date between p_month and month_end
-                and (p_marketplace is null or f.marketplace_name = p_marketplace)
-    ), assignment_ids as (
-        select unnest(assignment_versions) id from dependencies
-        union select k.current_version_id from public.assignment_keys k
-            join public.assignment_versions v on v.id = k.current_version_id
-            where p_currency is null and v.company_id = p_company_id
-    ) select array(select id from source_ids where id is not null order by id),
-        array(select id from assignment_ids where id is not null order by id),
-        count(*), coalesce(sum(o.source_amount), 0), coalesce(sum(o.fee_amount), 0),
-        coalesce(sum(o.company_amount), 0), bool_or(o.fee_status = 'MISSING_FEE')
-    into sources, assignments, record_count, source_amount, fee_amount, company_amount,
-        missing_fee from owned o;
-    if missing_fee then raise exception 'Company is missing service fee coverage'
-        using errcode = '23514', detail = 'SETUP_REQUIRED'; end if;
-    if p_currency is null and record_count > 0
-        then raise exception 'Monetary reports require a marketplace and currency'
-            using errcode = '23514'; end if;
-    select * into previous from public.company_payout_reports h
-        where h.company_id = p_company_id and h.month = p_month
-            and h.marketplace_name is not distinct from p_marketplace
-            and h.currency is not distinct from p_currency
-        order by h.created_at desc, h.id desc limit 1;
-    if previous.id is not null and sources = array(select version_id::uuid
-        from private.payout_report_source_versions p where p.report_id = previous.id order by 1)
-        and assignments = array(select version_id::uuid
-            from private.payout_report_assignment_versions p
-            where p.report_id = previous.id order by 1)
-    then
-        return query select previous.id::uuid, false;
-        return;
-    end if;
-    report_id := private.uuid7();
-    insert into public.company_payout_reports (
-        id, company_id, marketplace_name, currency, month, record_count, source_version_count,
-        assignment_version_count, source_amount, fee_amount, company_amount
-    ) values (
-        report_id, p_company_id, p_marketplace, p_currency, p_month, record_count,
-        cardinality(sources), cardinality(assignments), source_amount, fee_amount, company_amount
+    return query select * from private.write_payout_reports(
+        p_company_id, p_month, false, p_marketplace, p_currency
     );
-    insert into private.payout_report_source_versions select report_id, v.unit_id, v.id
-        from private.source_unit_versions v where v.id = any(sources);
-    insert into private.payout_report_assignment_versions select report_id, v.key_id, v.id
-        from public.assignment_versions v where v.id = any(assignments);
-    created := true;
-    return next;
 end;
 $$;
 
@@ -475,7 +542,6 @@ $$;
 create function private.generate_company_payout_reports(p_company_id uuid, p_month date)
 returns table (report_id uuid, created boolean)
 language plpgsql volatile security invoker set search_path = '' as $$
-declare scope record;
 begin
     perform private.require_read_committed();
     perform private.require_mature_month(p_month);
@@ -483,28 +549,11 @@ begin
         then
         raise exception 'A valid company is required' using errcode = '22023';
     end if;
-    perform private.lock_payout_inputs_exclusive();
-    if not private.payout_month_eligible(p_company_id, p_month) then return; end if;
     -- The input guard keeps ownership and source selections stable across every
     -- report in this company/month, including an explicitly empty scope.
-    for scope in
-        with scopes as (
-            select distinct marketplace_name, currency
-            from private.company_outcomes(
-                p_month, (p_month + interval '1 month')::date, null, null
-            )
-            where company_id = p_company_id
-            union
-            select marketplace_name, currency from public.company_payout_reports
-            where company_id = p_company_id and month = p_month and currency is not null
-        ) select s.* from (values(1)) fallback(i) left join scopes s on true
-        order by marketplace_name, currency
-    loop
-        return query select p.report_id, p.created
-        from private.publish_company_payout_report(
-            p_company_id, p_month, scope.marketplace_name, scope.currency
-        ) p;
-    end loop;
+    perform private.lock_payout_inputs_exclusive();
+    if not private.payout_month_eligible(p_company_id, p_month) then return; end if;
+    return query select * from private.write_payout_reports(p_company_id, p_month, true, null, null);
 end;
 $$;
 
