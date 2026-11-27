@@ -224,7 +224,22 @@ test("a year without activity is one empty state", async ({ page }) => {
 
 test("on a phone the marketplace stays in view while the months scroll", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openOverview(page);
+  await openOverview(page, {
+    configure(fixture) {
+      otherMarketplaces(fixture);
+      // The longest kind of name: two words that could wrap in the pinned column.
+      const nonAmazon = { marketplace_name: "Non-Amazon DE", currency: "EUR" };
+      fixture.reviewMonths.push(
+        reviewMeasure("2025-02", "FINANCES", "40", "0", null, 1, nonAmazon),
+        reviewMeasure("2025-02", "COMPANY", "40", "0", null, 1, nonAmazon),
+      );
+    },
+  });
+  const rowHeights = await marketplacesTable(page)
+    .locator("tbody tr")
+    .evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height)));
+  expect(rowHeights).toHaveLength(4);
+  expect(new Set(rowHeights).size).toBe(1);
   const scroller = page.getByRole("region", { name: "Marketplaces table", exact: true });
   const name = row(page, "Amazon.de").locator("th");
   const before = await name.boundingBox();

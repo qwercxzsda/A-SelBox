@@ -223,8 +223,9 @@
   background: var(--ui-surface-subtle);
 }
 
-/* The marketplace stays in view while the months scroll sideways. */
-.financial-review-marketplaces [data-column="marketplace"] {
+/* The marketplace stays in view while the months scroll sideways. Its name stays on one line
+   (the selector outranks the column kinds' wrapping), so every row has one height. */
+.ui-table.financial-review-marketplaces [data-column="marketplace"] {
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
