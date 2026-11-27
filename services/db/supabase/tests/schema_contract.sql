@@ -182,10 +182,11 @@ begin
     -- collation; otherwise the index on source_units.unit_key cannot serve the comparison.
     if exists (
         select 1 from unnest(array[
-            'private.reference_rows(uuid[],date,date,text,text[],text[],text[])',
+            'private.reference_rows(uuid[],date,date,text,text[],text[],text[],boolean)',
             'private.publish_company_payout_report(uuid,date,text,text)'
         ]) as caller(signature)
-        where pg_get_functiondef(to_regprocedure(caller.signature))
+        where to_regprocedure(caller.signature) is null
+            or pg_get_functiondef(to_regprocedure(caller.signature))
             !~ 'private\.document_unit_key\([^)]*\)\s+collate "default"'
     ) then
         raise exception 'The document unit key must be compared under the default collation';

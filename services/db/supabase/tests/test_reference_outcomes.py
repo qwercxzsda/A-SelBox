@@ -338,6 +338,33 @@ class ReferenceOutcomeTests(ReferenceFixture):
                 amount,
             )
         self.assertEqual(self.one("select (public.transaction_count())::int"), 6)
+        # The account adjustment and the direct account charge are the two SelBox rows.
+        for sources, expected in (
+            (None, 2),
+            (["AD_INVOICE"], 1),
+            (["FINANCES"], 1),
+            (["STORAGE"], 0),
+        ):
+            with self.subTest(selbox_sources=sources):
+                self.assertEqual(
+                    self.one(
+                        "select count(*) from private.company_outcomes(null, null, null, null,"
+                        " p_sources => %s, p_selbox_only => true)",
+                        (sources,),
+                    ),
+                    expected,
+                )
+        # The SelBox-only read is a shortcut: it returns the SelBox outcomes of the full
+        # calculation, whatever sources they come from.
+        self.assertTrue(
+            self.one(
+                "select (select array_agg(source_row_id order by source_row_id)"
+                " from private.company_outcomes(null, null, null, null, p_selbox_only => true))"
+                " = (select array_agg(source_row_id order by source_row_id)"
+                " from private.company_outcomes(null, null, null, null)"
+                " where outcome = 'SELBOX')"
+            )
+        )
         self.assertEqual(
             self.one("select jsonb_array_length(public.transaction_page()->'rows')"), 6
         )

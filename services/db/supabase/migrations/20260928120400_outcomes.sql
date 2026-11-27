@@ -255,7 +255,8 @@ $$;
 -- calculated.
 create function private.reference_rows(
     p_source_versions uuid[], p_from date, p_until date, p_marketplace text,
-    p_amount_types text[], p_reference_ids text[], p_sources text[]
+    p_amount_types text[], p_reference_ids text[], p_sources text[],
+    p_include_dependencies boolean default true
 ) returns table (
     source text, source_row_id uuid, source_version_id uuid, unit_id uuid,
     preprocess_version text, seller_namespace text, amazon_scope text, marketplace_name text,
@@ -318,7 +319,10 @@ begin
                 and (p_marketplace is null or c.marketplace_name = p_marketplace)) over w
                     as in_scope,
             sum(base_amount) over w charge_base, sum(tax_amount) over w charge_tax,
-                array_agg(version_id::uuid) over w supporting
+                -- Payouts pin the charge versions. A list or aggregate would carry the
+                -- same array through the ownership sort once for every document line.
+                case when p_include_dependencies then array_agg(version_id::uuid) over w end
+                as supporting
         from activity c where ref_key is not null
         window w as (partition by seller_namespace, amazon_scope, route, ref_key, marketplace_key,
             currency
@@ -441,7 +445,8 @@ create function private.indirect_financial_amounts(
     p_source_versions uuid[], p_assignment_versions uuid[],
     p_from date default null, p_until date default null, p_marketplace text default null,
     p_amount_types text[] default null, p_reference_ids text[] default null,
-    p_sources text[] default null
+    p_sources text[] default null, p_selbox_only boolean default false,
+    p_include_dependencies boolean default true
 )
 returns setof private.outcome language sql stable as $$
     with inputs as materialized (
@@ -451,13 +456,17 @@ returns setof private.outcome language sql stable as $$
         ) end as lookup_id
         from private.reference_rows(
             p_source_versions, p_from, p_until, p_marketplace, p_amount_types,
-            p_reference_ids, p_sources
+            p_reference_ids, case when p_selbox_only then array['AD_INVOICE'] else p_sources end,
+            p_include_dependencies
         ) r
         cross join lateral (select
             r.variance is null and r.route in ('FNSKU', 'ASIN', 'CUSTOMER_ORDER') as needed,
             case r.route when 'FNSKU' then r.fnsku when 'ASIN' then r.asin
                 else r.reference_id end as code
         ) key
+        -- Only an invoice line without a campaign produces an indirect SelBox outcome.
+        where not p_selbox_only or (r.route = 'SELBOX' and r.variance is null
+            and (p_sources is null or r.source = any(p_sources)))
     ), lookup_keys as materialized (
         select distinct on (lookup_id) lookup_id, seller_namespace, amazon_scope, route,
             ledger_first_month, ledger_last_month, code
@@ -548,8 +557,9 @@ returns setof private.outcome language sql stable as $$
             else 'COMPANY' end,
         r.selbox_group, r.reason, r.owner, null::uuid, null::uuid, null::uuid, null::numeric,
         'NOT_APPLICABLE'::text, 0::numeric,
-        private.company_amount(r.base_amount + r.tax_amount, 0, r.reason is not null), r.deps,
-        r.owners
+        private.company_amount(r.base_amount + r.tax_amount, 0, r.reason is not null),
+        case when p_include_dependencies then r.deps end,
+        case when p_include_dependencies then r.owners end
     from resolved r;
 $$;
 
@@ -561,17 +571,20 @@ create function private.calculate_amounts(
     p_source_versions uuid[], p_assignment_versions uuid[],
     p_from date default null, p_until date default null, p_marketplace text default null,
     p_amount_types text[] default null, p_reference_ids text[] default null,
-    p_sources text[] default null
+    p_sources text[] default null, p_selbox_only boolean default false,
+    p_include_dependencies boolean default true
 )
 returns setof private.outcome language sql stable as $$
     select * from (
         -- A direct amount names no reference and its source is Finances. The test reads
         -- the arguments alone: tested per row, it misleads the planner about the union.
         select * from private.direct_financial_amounts(p_source_versions, p_assignment_versions)
-        where p_reference_ids is null and (p_sources is null or 'FINANCES' = any(p_sources))
+        where (not p_selbox_only or route = 'SELBOX')
+            and p_reference_ids is null and (p_sources is null or 'FINANCES' = any(p_sources))
         union all
         select * from private.indirect_financial_amounts(p_source_versions, p_assignment_versions,
-            p_from, p_until, p_marketplace, p_amount_types, p_reference_ids, p_sources)
+            p_from, p_until, p_marketplace, p_amount_types, p_reference_ids, p_sources,
+            p_selbox_only, p_include_dependencies)
     ) f
     where (p_from is null or f.posted_date >= p_from)
         and (p_until is null or f.posted_date < p_until)
@@ -583,10 +596,12 @@ $$;
 -- calculate_amounts.
 create function private.company_outcomes(
     p_from date, p_until date, p_marketplace text, p_amount_types text[],
-    p_reference_ids text[] default null, p_sources text[] default null
+    p_reference_ids text[] default null, p_sources text[] default null,
+    p_selbox_only boolean default false, p_include_dependencies boolean default true
 ) returns setof private.outcome language sql stable as $$
     select * from private.calculate_amounts(
-        null, null, p_from, p_until, p_marketplace, p_amount_types, p_reference_ids, p_sources
+        null, null, p_from, p_until, p_marketplace, p_amount_types, p_reference_ids, p_sources,
+        p_selbox_only, p_include_dependencies
     )
     where outcome in ('COMPANY', 'SELBOX');
 $$;

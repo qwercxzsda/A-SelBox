@@ -78,8 +78,9 @@ class TransactionCountTests(TransactionPageFixture):
             ).fetchall()[0][0]
             plan = self.connection.execute(
                 "explain (analyze, costs off) select count(*) "
-                "from private.direct_transaction_measures(%s::private.transaction_filter)",
-                (parsed,),
+                "from private.direct_transaction_measures(%s::private.transaction_filter, "
+                "private.transaction_owned_skus(%s::private.transaction_filter))",
+                (parsed, parsed),
             ).fetchall()
             self.assertEqual(
                 any(

@@ -110,7 +110,8 @@ or (p_has_fee_base and (p_fee_period_id is not null) is true and 'APPLIED' = any
 or (p_has_fee_base and p_fee_period_id is null and 'MISSING_FEE' = any(p_statuses));
 
 -- The one predicate of the Transactions and Raw data reads. A raw Finances row has no
--- company and the source FINANCES.
+-- company and the source FINANCES. Direct measures check scope on the amount route and
+-- permitted SKUs. Every other caller checks the company of the resolved row here.
 -- Each indexed column is compared under its own collation, in the selections and in the
 -- search. Otherwise every text parameter takes one collation from the arguments ("C" as
 -- soon as one is a vocabulary domain), and the SKU and type indexes, which use the
@@ -118,9 +119,10 @@ or (p_has_fee_base and p_fee_period_id is null and 'MISSING_FEE' = any(p_statuse
 create function private.matches_transaction(
     p_filter private.transaction_filter, p_posted_at timestamptz, p_company_id uuid, p_sku text,
     p_marketplace_name text, p_source text, p_amount_type text, p_currency text,
-    p_has_fee_base boolean, p_fee_period_id uuid, p_reference_id text
+    p_has_fee_base boolean, p_fee_period_id uuid, p_reference_id text,
+    p_direct_scope boolean default false
 ) returns boolean language sql immutable parallel safe as $$
-    select ((p_filter.company_ids is null and p_filter.selbox is null)
+    select (p_direct_scope or (p_filter.company_ids is null and p_filter.selbox is null)
         or p_company_id = any(p_filter.company_ids)
         or (p_filter.selbox is true and p_company_id is null))
         and private.within_utc_days(p_posted_at, p_filter.date_from, p_filter.date_to)
@@ -169,22 +171,35 @@ language sql stable as $$
     having (p_filter.date_from is null and p_filter.date_to is null) or count(*) > 0;
 $$;
 
--- Count and aggregate without batch provenance or display fields.
--- The direct amounts are their own function: a page seeks its edge among them alone.
--- Both union branches below state plain base types. PostgreSQL flattens a UNION ALL only
--- when its branches have identical column types, and only then can it drop unused columns
--- and count from the direct-amount index alone.
-create function private.direct_transaction_measures(p_filter private.transaction_filter)
+-- Translate the permitted companies to SKU values once. With the list in the custom
+-- plan PostgreSQL can estimate how many amounts those companies own from SKU frequencies.
+-- Fee-only reads already have a selective SKU index. Null keeps the ownership join.
+create function private.transaction_owned_skus(p_filter private.transaction_filter)
+returns text[] language sql stable as $$
+    select case when (p_filter.company_ids is not null or p_filter.selbox is true)
+        and (p_filter.fee_statuses is null or 'NOT_APPLICABLE' = any(p_filter.fee_statuses))
+        then array(
+            select sku from private.current_sku_assignments
+            where company_id = any(p_filter.company_ids)
+        ) end;
+$$;
+
+-- Pages seek their edge among direct amounts. Counts and totals use the same measures
+-- without fetching display fields or batch provenance.
+create function private.direct_transaction_measures(
+    p_filter private.transaction_filter, p_owned_skus text[]
+)
 returns table (
     marketplace_name text, currency text, amount_type text, posted_at timestamptz,
-    posted_date date, company_id uuid, assignment_version_id uuid, source_amount numeric,
+    posted_date date, assignment_version_id uuid, source_amount numeric,
     fee_base numeric
 ) language sql stable as $$
     select t.marketplace_name::text, t.currency::text, a.amount_type::text, t.posted_at,
-        t.posted_date, owner.company_id::uuid, owner.assignment_version_id::uuid,
+        t.posted_date, owner.assignment_version_id::uuid,
         a.amount::numeric, a.fee_base::numeric
     from private.finances_transactions t
-    join private.source_units u on u.current_version_id = t.version_id and u.source = 'FINANCES'
+    -- A finance header and its unit share a source through the version foreign keys.
+    join private.source_units u on u.current_version_id = t.version_id
     join private.finances_amounts a on a.version_id = t.version_id
     -- A filter without NOT_APPLICABLE selects only amounts that have a fee base, and the
     -- table allows a fee base on SKU amounts alone. The route then needs no test, and the
@@ -197,35 +212,41 @@ returns table (
     -- Fee periods are read only when the filter must tell an applied fee from a missing
     -- rate, that is, when it selects exactly one of the two. Otherwise the condition is a
     -- constant false in the custom plan. No period is scanned because its presence
-    -- cannot change the selection.
+    -- cannot change the selection. With mixed statuses, a null join key skips all
+    -- candidate periods for amounts without a fee base.
     left join public.sku_fee_periods p
         on p_filter.fee_statuses is not null
         and ('APPLIED' = any(p_filter.fee_statuses)) <> ('MISSING_FEE' = any(p_filter.fee_statuses))
-        and (selection.fees_only or a.fee_base is not null)
-        and p.assignment_version_id = owner.assignment_version_id
+        and p.assignment_version_id = case when selection.fees_only or a.fee_base is not null
+            then owner.assignment_version_id end
         and p.marketplace_name = t.marketplace_name and t.posted_date >= lower(p.valid_period)
         and (upper(p.valid_period) is null or t.posted_date < upper(p.valid_period))
-    where t.is_activity and case when selection.fees_only then owner.company_id is not null
-        else a.route = 'SELBOX' or (a.route = 'SKU' and owner.company_id is not null) end
+    where t.is_activity and (
+            (not selection.fees_only and a.route = 'SELBOX'
+                and (p_filter.company_ids is null or p_filter.selbox is true))
+            or ((selection.fees_only or a.route = 'SKU') and case
+                when p_owned_skus is null then owner.company_id is not null
+                when cardinality(p_owned_skus) = 0 then false
+                else a.sku = any(p_owned_skus) end)
+        )
         and private.matches_transaction(p_filter, t.posted_at, owner.company_id, a.sku,
             t.marketplace_name, 'FINANCES', a.amount_type, t.currency, a.fee_base is not null,
-            p.assignment_version_id, null);
+            p.assignment_version_id, null, p_direct_scope => p_owned_skus is not null);
 $$;
 
-create function private.filtered_transaction_measures(p_filter private.transaction_filter)
+create function private.indirect_transaction_measures(p_filter private.transaction_filter)
 returns table (
     marketplace_name text, currency text, amount_type text, posted_at timestamptz,
-    posted_date date, company_id uuid, assignment_version_id uuid, source_amount numeric,
-    fee_base numeric, direct boolean
+    posted_date date, assignment_version_id uuid, source_amount numeric,
+    fee_base numeric
 ) language sql stable as $$
-    select m.*, true
-    from private.direct_transaction_measures(p_filter) m
-    union all
     select r.marketplace_name, r.currency, r.amount_type, r.posted_at, r.posted_date,
-        r.company_id, null::uuid, r.source_amount, null::numeric, false
+        null::uuid, r.source_amount, null::numeric
     from private.posting_day_envelope(p_filter) d
     cross join lateral private.indirect_financial_amounts(null, null, d.first_day, d.until_day,
-        d.marketplace, p_filter.amount_types, p_filter.reference_ids, p_filter.sources) r
+        d.marketplace, p_filter.amount_types, p_filter.reference_ids, p_filter.sources,
+        p_selbox_only => p_filter.selbox is true and p_filter.company_ids is null,
+        p_include_dependencies => false) r
     where r.outcome in ('COMPANY', 'SELBOX') and private.matches_transaction(
         p_filter, r.posted_at, r.company_id, r.sku, r.marketplace_name, r.source, r.amount_type,
         r.currency, false, null, r.reference_id);
@@ -237,14 +258,21 @@ set search_path = ''
 set plan_cache_mode = 'force_custom_plan' as $$
 declare
     filter private.transaction_filter := private.transaction_filter(p_filter);
+    owned_skus text[];
     direct_rows bigint;
 begin
     if cardinality(filter.company_ids) = 0 then return '0'; end if;
+    -- A dated count probes the covering amount index by header. A large SKU list
+    -- in that index condition can make a heap probe look cheaper.
+    if filter.date_from is null and filter.date_to is null then
+        owned_skus := private.transaction_owned_skus(filter);
+    end if;
     -- Give the direct scan its own aggregate plan, without the reference CTEs.
     select count(*) into direct_rows
-    from private.filtered_transaction_measures(filter) where direct;
-    return (direct_rows + (select count(*) from private.filtered_transaction_measures(filter)
-        where not direct))::text;
+    from private.direct_transaction_measures(filter, owned_skus);
+    return (direct_rows + (
+        select count(*) from private.indirect_transaction_measures(filter)
+    ))::text;
 end;
 $$;
 
@@ -321,18 +349,19 @@ begin
     -- Reference rows only add rows, so a page in date order ends at or before the
     -- (limit + offset)-th direct amount the caller can see. The whole UTC days up to that
     -- amount hold every row of the page; with fewer direct amounts the requested range does.
-    if p_order_by = 'date' and p_offset < 10000 then
+    if p_order_by = 'date' then
         -- Without NOT_APPLICABLE every matching row has a fee base and is a direct amount.
         -- A short page then has an exact edge too, and an empty one is the whole answer.
         fees_only := filter.fee_statuses is not null
             and not ('NOT_APPLICABLE' = any(filter.fee_statuses));
         execute format($edge$
             select (%s(page.posted_at) at time zone 'UTC')::date
-            from (select m.posted_at from private.direct_transaction_measures($1) m
+            from (select m.posted_at from private.direct_transaction_measures($1, $5) m
                 order by m.posted_at %s limit $2 offset $3) page
             having count(*) = $2 or $4
         $edge$, case p_direction when 'desc' then 'min' else 'max' end, p_direction)
-        into edge using filter, p_limit, p_offset, fees_only;
+        into edge using filter, p_limit, p_offset, fees_only,
+            private.transaction_owned_skus(filter);
         if fees_only and edge is null then return jsonb_build_object('rows', '[]'::jsonb); end if;
         if p_direction = 'desc' then
             filter.date_from := greatest(filter.date_from, edge);
@@ -345,7 +374,9 @@ begin
             select c.* from private.posting_day_envelope($1) d
             cross join lateral private.company_outcomes(
                 d.first_day, d.until_day, d.marketplace, ($1).amount_types,
-                ($1).reference_ids, ($1).sources
+                ($1).reference_ids, ($1).sources,
+                p_selbox_only => ($1).selbox is true and ($1).company_ids is null,
+                p_include_dependencies => false
             ) c
             where private.matches_transaction($1, c.posted_at, c.company_id, c.sku,
                 c.marketplace_name, c.source, c.amount_type, c.currency, c.fee_base is not null,
@@ -389,6 +420,7 @@ set plan_cache_mode = 'force_custom_plan'
 as $$
 declare
     filter private.transaction_filter := private.transaction_filter(p_filter);
+    owned_skus text[];
     result jsonb;
 begin
     if filter.date_from is null and filter.date_to is null then
@@ -403,10 +435,15 @@ begin
     if cardinality(filter.company_ids) = 0 then
         return jsonb_build_object('rows', '[]'::jsonb);
     end if;
+    owned_skus := private.transaction_owned_skus(filter);
     result := (
         -- Within a rate version, marketplace and local day, the exact percentage is
         -- linear. Groups with a fee base retain their pricing day and assignment.
-        with basis as (
+        with measures as (
+            select * from private.direct_transaction_measures(filter, owned_skus)
+            union all
+            select * from private.indirect_transaction_measures(filter)
+        ), basis as (
             select c.marketplace_name, c.currency,
                 case when p_group_by_type or p_granularity is not null then c.amount_type end
                     as amount_type,
@@ -415,7 +452,7 @@ begin
                 case when c.fee_base is not null then c.posted_date end as rate_day,
                 sum(c.source_amount) as source_amount, sum(c.fee_base) as fee_base, count(*)
                     as row_count
-            from private.filtered_transaction_measures(filter) c group by 1, 2, 3, 4, 5, 6
+            from measures c group by 1, 2, 3, 4, 5, 6
         ), totals as (
             select case when not p_group_by_type or p_granularity is not null
                 then c.marketplace_name end as marketplace_name,

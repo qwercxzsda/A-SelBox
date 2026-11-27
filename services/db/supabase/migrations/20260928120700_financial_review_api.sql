@@ -94,7 +94,8 @@ contributions as (
         base_amount,
         tax_amount,
         1 as amount_count
-    from private.indirect_financial_amounts(null, null, p_from, p_until, null)
+    from private.indirect_financial_amounts(null, null, p_from, p_until, null,
+        p_include_dependencies => false)
 )
 
 select
