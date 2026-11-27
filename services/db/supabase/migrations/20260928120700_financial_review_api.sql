@@ -175,7 +175,8 @@ begin
         f.reason, f.reference_id, f.sku, to_jsonb(f.skus), f.fnsku, f.asin, f.base_amount,
         f.tax_amount, f.company_id
     from private.calculate_amounts(
-        null, null, p_month, (p_month + interval '1 month')::date, p_marketplace
+        null, null, p_month, (p_month + interval '1 month')::date, p_marketplace,
+        p_selbox_only => p_outcome = 'SELBOX', p_include_dependencies => false
     ) as f
     where f.outcome = p_outcome
         and (p_reasons is null or f.reason = any(p_reasons))

@@ -464,7 +464,7 @@ begin
         f.fee_base, f.fee_rate_percent, f.fee_amount, f.company_amount, f.fee_status
     from private.calculate_amounts(source_ids, assignment_ids, greatest(r.month, p_from),
         (r.month + interval '1 month')::date, r.marketplace_name,
-        nullif(p_amount_types, '{}')) f
+        nullif(p_amount_types, '{}'), p_include_dependencies => false) f
     where f.company_id = r.company_id
         and (f.marketplace_name, f.currency) = (r.marketplace_name, r.currency);
 end;

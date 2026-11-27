@@ -238,7 +238,7 @@ with keys as (
         seller_namespace,
         amazon_scope,
         native_id
-    from private.reference_id_requests
+    from private.reference_charges
     where source in ('PROMOTION', 'CAMPAIGN', 'SHIPMENT')
     union
     select
@@ -256,8 +256,8 @@ with keys as (
     from private.current_reference_assignments
 ),
 
-l as (
-    select
+ledger_products as (
+    select distinct
         u.seller_namespace,
         u.amazon_scope,
         r.asin,
@@ -287,7 +287,7 @@ products as (
         on
             (i.kind, i.seller_namespace, i.amazon_scope, i.native_id)
             = (k.kind, k.seller_namespace, k.amazon_scope, k.native_id)
-    left join l on
+    left join ledger_products as l on
         i.sku is null and i.asin = l.asin
         and (l.seller_namespace, l.amazon_scope) = (k.seller_namespace, k.amazon_scope)
 ),

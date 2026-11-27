@@ -81,14 +81,14 @@ class PayoutSourceParityTests(SourceModelFixture):
             [(latest,)],
         )
 
-    def test_dense_payout_pages_keep_exact_counts_across_sparse_final_day_and_type(self) -> None:
+    def test_dense_payout_pages_keep_exact_counts_across_sparse_edge_days_and_type(self) -> None:
         inputs = prepare_payout(self)
         self.finances(
             [
                 self.transaction(
                     "1",
                     index + 3,
-                    posted_date="2026-06-30" if index == 60 else "2026-06-15",
+                    posted_date={1: "2026-06-01", 60: "2026-06-30"}.get(index, "2026-06-15"),
                     kind="Refund" if index == 60 else "Shipment",
                 )
                 for index in range(61)
@@ -99,6 +99,8 @@ class PayoutSourceParityTests(SourceModelFixture):
         for offset, types, expected_day, count in (
             (0, None, "2026-06-30", 61),
             (1, None, "2026-06-15", 61),
+            (59, None, "2026-06-15", 61),
+            (60, None, "2026-06-01", 61),
             (61, None, None, 61),
             (0, ["PRODUCT_REFUNDS"], "2026-06-30", 1),
             (1, ["PRODUCT_REFUNDS"], None, 1),
