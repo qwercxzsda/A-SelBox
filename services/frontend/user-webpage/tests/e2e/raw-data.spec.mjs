@@ -76,6 +76,37 @@ test("Raw data replaces Finances with Amazon's sources, Finances first", async (
   await expect(help).toContainText("The removal fee includes tax.");
 });
 
+const DATE_HELP = {
+  Finances: "Date (UTC) is Amazon's posted date and time.",
+  "Advertising invoice":
+    "Invoice date and Billing period are Amazon Ads' calendar dates, with no time zone.",
+  "Monthly storage report": "Month of charge is the month as Amazon reports it, with no time zone.",
+  "Aged storage report": "Snapshot month (UTC) is the month of Amazon's snapshot time.",
+  "Removal order report":
+    "Request date (UTC) is the day of Amazon's request time, so it can differ from the day Amazon printed.",
+};
+
+for (const width of [1440, 390]) {
+  test(`the help says what each source's dates are at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await administrator(page);
+    await page.goto("/?tab=raw-data&raw=finances");
+    const sources = page.getByRole("tablist", { name: "Raw data sources", exact: true });
+    const button = page.getByRole("button", { name: "Raw data help", exact: true });
+    const help = page.getByRole("dialog", { name: "Raw data help", exact: true });
+    for (const [source, text] of Object.entries(DATE_HELP)) {
+      await sources.getByRole("tab", { name: source, exact: true }).click();
+      await button.click();
+      await expect(help).toContainText(text);
+      const box = await help.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      await page.keyboard.press("Escape");
+      await expect(help).toBeHidden();
+    }
+  });
+}
+
 test("each source's page summary counts what one of its rows is, in Amazon's terms", async ({
   page,
 }) => {

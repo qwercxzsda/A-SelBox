@@ -407,6 +407,9 @@ inbound shipment, invoice, removal order or storage month) from the loaded rows.
 - A report row's drawer lists Amazon's fields in report order, then "Calculated by SelBox"
   (marketplace, base and tax, inventory ledger months, invoice tax rate). An invoice also lists its
   lines.
+- The help names what each view's dates are: Finances posting dates, aged storage snapshots and
+  removal order dates are moments Amazon reports with an offset, shown in UTC; invoice dates,
+  billing periods and the month of charge are Amazon's calendar dates, with no time zone.
 - An unknown code or an inconsistent amount fails the page with an error instead of showing it.
 
 ### Financial review
