@@ -58,21 +58,40 @@ function roundAmount(parts: DecimalParts): DecimalParts {
   };
 }
 
-export function formatAmount(value: string | null): string {
-  const parts = parseDecimal(value);
-  return parts === null ? EM_DASH : formatParts(roundAmount(parts));
-}
-
 /** A zero needs no currency: Amazon prints some zero fees, such as a removal fee, without one. */
 const isZero = (parts: DecimalParts) => parts.integer === "0" && parts.fraction === "";
 
+/** The smallest amount two decimals show; anything closer to zero, but not zero, reads below it. */
+const BELOW_ONE_CENT = "<0.01";
+
+/** Two decimals; an amount that rounds to zero but is not zero reads "<0.01" or "-<0.01". */
+function formatRounded(parts: DecimalParts): string {
+  const rounded = roundAmount(parts);
+  if (rounded.integer === "0" && rounded.fraction === "00" && !isZero(parts))
+    return `${parts.negative ? "-" : ""}${BELOW_ONE_CENT}`;
+  return formatParts(rounded);
+}
+
+/** The screen's amount: two decimals, rounded once, with ties away from zero. */
+export function formatAmount(value: string | null): string {
+  const parts = parseDecimal(value);
+  return parts === null ? EM_DASH : formatRounded(parts);
+}
+
+/** formatAmount followed by the currency code. */
 export function formatMoney(value: string | null, currency: string | null): string {
   const parts = parseDecimal(value);
   if (parts !== null && currency === null && isZero(parts)) return "0.00";
   const currencyCode = normalizeCurrency(currency);
   return parts === null || currencyCode === null
     ? EM_DASH
-    : `${formatParts(roundAmount(parts))} ${currencyCode}`;
+    : `${formatRounded(parts)} ${currencyCode}`;
+}
+
+/** True when the stored amount has more decimals than the screen's two. */
+export function hasHiddenDecimals(value: string | null): boolean {
+  const parts = parseDecimal(value);
+  return parts !== null && parts.fraction.length > 2;
 }
 
 const minorUnitsByCurrency = new Map<string, number>();
@@ -90,17 +109,46 @@ function currencyMinorUnits(code: string): number {
   return maximumFractionDigits;
 }
 
-/**
- * The exact amount, padded to the currency's minor units and never rounded, so sub-cent
- * values stay visible ("-1,000.50", "-0.0002"). Financial review and Raw data use it. A zero
- * without a currency is "0"; any other amount without a valid currency is unknown ("—").
- */
-export function formatExactAmount(value: string | null, currency: string | null): string {
+/** The stored amount padded to the currency's minor units, or to `scale` when that is larger. */
+function exactParts(
+  value: string | null,
+  currency: string | null,
+  scale: number,
+): DecimalParts | typeof EM_DASH | "0" {
   const parts = parseDecimal(value);
   if (parts === null) return EM_DASH;
   const code = normalizeCurrency(currency);
   if (code === null) return currency === null && isZero(parts) ? "0" : EM_DASH;
-  return formatParts({ ...parts, fraction: parts.fraction.padEnd(currencyMinorUnits(code), "0") });
+  const digits = Math.max(currencyMinorUnits(code), scale);
+  return { ...parts, fraction: parts.fraction.padEnd(digits, "0") };
+}
+
+/**
+ * The exact amount, padded to the currency's minor units (or to `scale`, so a printed column
+ * lines up) and never rounded, so sub-cent values stay visible ("-1,000.50", "-0.0002"). Print
+ * views use it, and a record's details show it beneath the rounded amount. A zero without a
+ * currency is "0"; any other amount without a valid currency is unknown ("—").
+ */
+export function formatExactAmount(
+  value: string | null,
+  currency: string | null,
+  scale = 0,
+): string {
+  const parts = exactParts(value, currency, scale);
+  return typeof parts === "string" ? parts : formatParts(parts);
+}
+
+/** formatExactAmount without digit grouping, so a spreadsheet reads a CSV cell as a number. */
+export function formatExactPlainAmount(value: string | null, currency: string | null): string {
+  const parts = exactParts(value, currency, 0);
+  if (typeof parts === "string") return parts;
+  const unsigned = parts.fraction ? `${parts.integer}.${parts.fraction}` : parts.integer;
+  return parts.negative ? `-${unsigned}` : unsigned;
+}
+
+/** How many decimals the stored amount has. */
+export function decimalScale(value: string | null): number {
+  return parseDecimal(value)?.fraction.length ?? 0;
 }
 
 /** formatExactAmount followed by the currency code, for rows that do not share one currency. */

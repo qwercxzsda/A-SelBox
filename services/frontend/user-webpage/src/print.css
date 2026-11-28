@@ -1,5 +1,17 @@
-/* Cmd/Ctrl+P prints the open drawer alone; Export > Summary (PDF) prints its statement alone. */
+/*
+ * Cmd/Ctrl+P prints the open drawer alone; Export > Summary (PDF) prints its statement alone.
+ * Printed amounts are exact: a rounded amount prints its stored value instead (RoundedAmount).
+ */
 @media print {
+  .rounded-amount[data-exact] > span,
+  .rounded-amount-stack > .stacked-cell-secondary {
+    display: none;
+  }
+
+  .rounded-amount[data-exact]::after {
+    content: attr(data-exact);
+  }
+
   body[data-print-summary] > :not(.summary-print) {
     display: none !important;
   }

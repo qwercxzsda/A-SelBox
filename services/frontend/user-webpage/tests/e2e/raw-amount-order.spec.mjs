@@ -51,8 +51,8 @@ for (const [dataset, tab, dateColumn, amountColumn] of [
       await expect(firstRow.getByRole("cell", { name: sku, exact: true })).toBeVisible();
       const amount = firstRow.locator(`[data-column="${amountColumn}"]`);
       await expect(amount.locator(".stacked-cell-primary")).toHaveText(
-        // Transactions rounds to cents; Raw data shows the exact amount.
-        `${direction === "asc" ? "-" : ""}9,007,199,254,740,993.${dataset === "live" ? "00" : "000000000000000002"} USD`,
+        // Both lists round to cents; the order still follows the exact amounts.
+        `${direction === "asc" ? "-" : ""}9,007,199,254,740,993.00 USD`,
       );
       expect(fixture.requests.at(-1).transport).toBe("rpc");
       expect(fixture.requests.at(-1).args).toMatchObject({

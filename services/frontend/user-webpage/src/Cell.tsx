@@ -5,7 +5,9 @@ import { invoiceStatusLabel, regionLabel } from "./amazon-codes.ts";
 import { humanizeCode } from "./categories.ts";
 import { ColumnValue } from "./column-kinds.tsx";
 import { parseCsvBoolean } from "./api/csv.ts";
-import type { ColumnDefinition } from "./table-columns.ts";
+import { formatAmount, formatExactAmount } from "./decimal.ts";
+import { ExactInPrint } from "./RoundedAmount.tsx";
+import type { AmountNote, ColumnDefinition } from "./table-columns.ts";
 import { companyLabel } from "./view-model.ts";
 
 interface TableCellValueProps {
@@ -24,7 +26,7 @@ export function TableCellValue(props: TableCellValueProps) {
       {secondary.label}: <SingleCellValue {...props} column={secondary} />
     </>
   ) : (
-    (note?.(props.row) ?? null)
+    noteContent(note?.(props.row) ?? null, props.row.currency ?? null)
   );
   if (!secondary && beneath === null) return <SingleCellValue {...props} />;
   return (
@@ -34,6 +36,20 @@ export function TableCellValue(props: TableCellValueProps) {
       </span>
       {beneath === null ? null : <span className="stacked-cell-secondary">{beneath}</span>}
     </div>
+  );
+}
+
+/** A note's amount reads rounded on screen and prints exact. */
+function noteContent(note: string | AmountNote | null, currency: string | null) {
+  if (note === null || typeof note === "string") return note;
+  const rounded = formatAmount(note.amount);
+  return (
+    <>
+      {note.label}:{" "}
+      <ExactInPrint value={note.amount} exact={formatExactAmount(note.amount, currency)}>
+        {rounded}
+      </ExactInPrint>
+    </>
   );
 }
 
@@ -59,12 +75,5 @@ function SingleCellValue({ column, companies, row }: TableCellValueProps) {
       if (end) value = `${raw} – ${end}`;
     }
   }
-  return (
-    <ColumnValue
-      kind={column.kind}
-      value={value}
-      currency={row.currency ?? null}
-      exact={column.exact}
-    />
-  );
+  return <ColumnValue kind={column.kind} value={value} currency={row.currency ?? null} />;
 }

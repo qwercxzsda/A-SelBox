@@ -1,5 +1,4 @@
 import { financesVersion, humanizeCode } from "./categories.ts";
-import { formatExactAmount } from "./decimal.ts";
 import { POSTING_INSTANT_LABEL } from "./date-display.ts";
 import type { CanonicalRow, TableDatasetKey } from "./api/types.ts";
 import { DATASET_CONFIG } from "./api/config.ts";
@@ -8,7 +7,6 @@ import { removalQuantityNote, reportTaxNote } from "./raw-report-rows.ts";
 import type { ColumnKind } from "./column-kinds.tsx";
 
 export interface ColumnDefinition {
-  exact?: boolean;
   key: string;
   kind: ColumnKind;
   label: string;
@@ -18,7 +16,13 @@ export interface ColumnDefinition {
   /** Last day of a printed billing period. */
   endKey?: string;
   /** A line beneath the value worked out from the whole row, when `secondary` cannot say it. */
-  note?: (row: CanonicalRow) => string | null;
+  note?: (row: CanonicalRow) => string | AmountNote | null;
+}
+
+/** "Tax due: 5.00": a labelled amount in the row's currency, printed exact. */
+export interface AmountNote {
+  label: string;
+  amount: string | null;
 }
 
 function column(key: string, label: string, kind: ColumnKind): ColumnDefinition {
@@ -30,7 +34,7 @@ const earlierVersionNote = (row: CanonicalRow) =>
 
 /** A report fee with SelBox's tax beneath, saying whether the fee includes it. */
 function reportFeeColumn(label: string): ColumnDefinition {
-  return { ...column("fee_amount", label, "money"), exact: true, note: reportTaxNote };
+  return { ...column("fee_amount", label, "money"), note: reportTaxNote };
 }
 
 export const TABLE_COLUMNS: Record<TableDatasetKey, readonly ColumnDefinition[]> = {
@@ -64,7 +68,6 @@ export const TABLE_COLUMNS: Record<TableDatasetKey, readonly ColumnDefinition[]>
     column("amount_type", "Type", "type"),
     {
       ...column("amount", "Amount", "money"),
-      exact: true,
       secondary: column("quantity", "Quantity", "quantity"),
     },
   ],
@@ -93,11 +96,7 @@ export const TABLE_COLUMNS: Record<TableDatasetKey, readonly ColumnDefinition[]>
     column("line_count", "Lines", "quantity"),
     {
       ...column("amount_due", "Amount due", "money"),
-      exact: true,
-      note: (row) =>
-        row.tax_amount_due
-          ? `Tax due: ${formatExactAmount(row.tax_amount_due, row.currency)}`
-          : null,
+      note: (row) => (row.tax_amount_due ? { label: "Tax due", amount: row.tax_amount_due } : null),
     },
   ],
   storage: [

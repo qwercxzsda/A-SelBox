@@ -1,6 +1,7 @@
 import type { CanonicalRow } from "./api/types.ts";
 import { humanizeCode, sourceCodeLabel } from "./categories.ts";
 import type { CsvColumn } from "./csv-export.ts";
+import { EM_DASH, formatExactPlainAmount } from "./decimal.ts";
 import { POSTING_DAY_LABEL, POSTING_INSTANT_LABEL, parseRecordTimestamp } from "./date-display.ts";
 import { FINANCIAL_AMOUNTS } from "./financial-amounts.ts";
 import { transactionTypeGroup } from "./transaction-type-families.ts";
@@ -16,6 +17,19 @@ const field =
 const number = (header: string, key: string): RecordColumn => ({
   header,
   value: field(key),
+  kind: "number",
+});
+
+/** The stored amount padded to the currency's minor units, never rounded or grouped. */
+const money = (header: string, key: string): RecordColumn => ({
+  header,
+  value: (row) => {
+    const value = row[key] ?? null;
+    if (value === null) return null;
+    const text = formatExactPlainAmount(value, row.currency ?? null);
+    if (text === EM_DASH) throw new Error(`Cannot export ${header} without a currency`);
+    return text;
+  },
   kind: "number",
 });
 
@@ -46,7 +60,7 @@ export function financialRecordCsvColumns({
   companies?: Map<string, string>;
 }): RecordColumn[] {
   const amounts = Object.fromEntries(
-    FINANCIAL_AMOUNTS.map(([, header, key]) => [key, number(header, key)]),
+    FINANCIAL_AMOUNTS.map(([, header, key]) => [key, money(header, key)]),
   );
   return [
     timeline
@@ -73,8 +87,8 @@ export function financialRecordCsvColumns({
     },
     { header: "Type code", value: field("amount_type") },
     number("Quantity", "quantity"),
-    number("Base amount", "base_amount"),
-    number("Tax amount", "tax_amount"),
+    money("Base amount", "base_amount"),
+    money("Tax amount", "tax_amount"),
     amounts.source_amount,
     amounts.fee_amount,
     number("Fee rate (%)", "fee_rate_percent"),

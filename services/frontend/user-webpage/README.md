@@ -190,9 +190,14 @@ access-pending screen until an administrator assigns a company.
   <thing>" without Retry. A successful save closes the drawer and shows one green notice naming the
   record ("Fees saved", "Assignment saved: <name or reference ID> · <company>", "Membership saved",
   "Company added").
-- Money keeps exact decimal strings and displays two decimals with the currency (Raw data and
-  Financial review pad to the currency's minor units and show every digit). A missing value is a
-  muted dash; a known zero stays zero.
+- Money keeps exact decimal strings. Every tab shows two decimals, rounded once on screen (ties away
+  from zero); sums, differences and ordering use the exact values. An amount that rounds to zero but
+  is not zero reads "<0.01" or "-<0.01". In one record's details (Transaction, Finances, report row,
+  inventory sales, the difference a Financial review record opens), an amount stored with more
+  decimals shows its exact value beneath ("Exact: -0.0002 USD"). CSV and the Summary (PDF) carry the
+  stored amounts, padded to the currency's minor units and never rounded; the statement pads each
+  amount column to its longest scale. A printed drawer or page prints the stored amount wherever two
+  decimals hide part of it. A missing value is a muted dash; a known zero stays zero.
 - Dataset tables and their scroll regions use the dataset label. Lists fill their frame. The browser
   sizes columns to their contents and wraps at spaces, so a word or an identifier is never broken.
   In Raw data, dates, marketplaces, statuses, types, quantities and money keep one registry width in
@@ -308,12 +313,13 @@ access-pending screen until an administrator assigns a company.
 - Export, in the header of a report's drawer and of Transaction totals, offers Summary (PDF) and
   Details (CSV). The summary is a print-only statement (scope, the three totals, every group and
   type of Amounts by type) that the browser prints, so Save as PDF keeps every script; the document
-  title names the file. Cmd/Ctrl+P still prints the open drawer. The CSV reads the scope in pages of
-  1,000 in the drawer's order: one row per record, ISO dates (instants in UTC), exact amounts with
-  the currency in its own column, RFC 4180 quoting, CRLF, UTF-8 with a byte order mark, and an
-  apostrophe before text starting with `=`, `+`, `-` or `@`. Progress replaces the button with
-  Cancel; a failed page keeps what was read and offers Retry; closing the drawer cancels. An empty
-  scope disables Export, and a scope over 100,000 records refuses the CSV.
+  title names the file. Cmd/Ctrl+P still prints the open drawer, with exact amounts. The CSV reads
+  the scope in pages of 1,000 in the drawer's order: one row per record, ISO dates (instants in
+  UTC), exact amounts without digit grouping and with the currency in its own column, RFC 4180
+  quoting, CRLF, UTF-8 with a byte order mark, and an apostrophe before text starting with `=`, `+`,
+  `-` or `@`. Progress replaces the button with Cancel; a failed page keeps what was read and offers
+  Retry; closing the drawer cancels. An empty scope disables Export, and a scope over 100,000
+  records refuses the CSV.
 
 ### Current fees
 
@@ -402,7 +408,7 @@ inbound shipment, invoice, removal order or storage month) from the loaded rows.
   customer order IDs across current and earlier versions.
 - Finances shows one Amazon amount per row. Date (UTC) marks earlier versions. Transaction ID shows
   Amazon's transaction type and status beneath it, followed by Order ID, Marketplace, SKU, Amazon's
-  Breakdown, SelBox's Type and the exact Amount with currency and any quantity beneath.
+  Breakdown, SelBox's Type and the Amount with currency and any quantity beneath.
 - The drawer lists Amazon's transaction fields first. Classification shows how SelBox treats the
   amount, including activity, route, type and any reference ID. Additional details holds processing
   metadata, including Version (Current or Earlier). From the list or Financial review, the SKU opens

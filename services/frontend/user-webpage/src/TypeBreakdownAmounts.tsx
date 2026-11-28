@@ -1,5 +1,5 @@
 import type { CurrencyTotal } from "./api/types.ts";
-import { formatMoney } from "./decimal.ts";
+import { RoundedAmount } from "./RoundedAmount.tsx";
 import { FINANCIAL_AMOUNTS, financialAmountLabel } from "./financial-amounts.ts";
 
 /** Type group rows and their total expose the same amounts as the main total. */
@@ -12,7 +12,7 @@ export function TypeBreakdownAmounts({ total, id }: { total: CurrencyTotal; id?:
             {financialAmountLabel(field, total.missingFeeCount > 0)}
           </span>
           <span className="type-breakdown-group-value">
-            {formatMoney(total[field[0]], total.currency)}
+            <RoundedAmount value={total[field[0]]} currency={total.currency} showCurrency />
           </span>
         </span>
       ))}

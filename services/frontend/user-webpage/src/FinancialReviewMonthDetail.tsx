@@ -3,6 +3,7 @@ import { recordKey, recordsPageQuery } from "./financial-review-records.ts";
 import { useEffect } from "react";
 import { REVIEW_REASONS, SELBOX_GROUPS, type ReviewReason } from "./api/financial-review.ts";
 import { decodeFinancialSourceSelection, reviewAmounts } from "./api/financial-source.ts";
+import type { CanonicalRow } from "./api/types.ts";
 import { isJsonObject } from "./api/validation.ts";
 import type { Identity } from "./auth-session.ts";
 import { formatRecordMonth } from "./date-display.ts";
@@ -15,7 +16,7 @@ import type { OpenedOutcome } from "./FinancialReviewOutcomeTable.tsx";
 import { FinancialReviewBreakdown } from "./FinancialReviewBreakdown.tsx";
 import { MonthNavigation } from "./MonthNavigation.tsx";
 import { FinancialReviewTotals } from "./FinancialReviewTotals.tsx";
-import { FinancialSourceRecord } from "./FinancialSourceRecord.tsx";
+import { FinancialSourceRecord, type OpenedDifference } from "./FinancialSourceRecord.tsx";
 import { PayoutReadiness } from "./PayoutReadiness.tsx";
 import { useDrawerFocusReturn } from "./use-drawer-focus-return.ts";
 import { useWorkspacePreference } from "./use-workspace-preference.ts";
@@ -84,6 +85,16 @@ function decodeOpenedRecord(value: unknown): OpenedRecord | null {
   if (typeof list !== "string" || typeof row !== "string") return null;
   const source = decodeFinancialSourceSelection(value.source);
   return source ? { key: { list, row }, source } : null;
+}
+
+/** The opened difference record's amounts, which its source record's drawer states. */
+function openedDifference(
+  row: CanonicalRow | undefined,
+  currency: string | undefined,
+): OpenedDifference | null {
+  const amounts = row ? reviewAmounts(row) : null;
+  if (!row || !amounts || !currency) return null;
+  return { amounts, currency, totalsDiffer: row.reason === "TOTALS_DIFFER" };
 }
 
 /**
@@ -215,9 +226,9 @@ export function FinancialReviewMonthDetail({
               identity={identity}
               outcome="DIFFERENCE"
               marketplace={review.marketplace}
+              currency={review.currency}
               month={month.month}
               monthLabel={label}
-              currency={review.currency}
               breakdowns={month.reasons}
               selected={reasons}
               onSelect={(codes) => {
@@ -231,9 +242,9 @@ export function FinancialReviewMonthDetail({
               identity={identity}
               outcome="SELBOX"
               marketplace={review.marketplace}
+              currency={review.currency}
               month={month.month}
               monthLabel={label}
-              currency={review.currency}
               breakdowns={month.groups}
               selected={selection.selboxGroups}
               onSelect={(codes) => {
@@ -262,7 +273,7 @@ export function FinancialReviewMonthDetail({
       <FinancialSourceRecord
         onShowTransactions={onShowTransactions}
         identity={identity}
-        difference={matched?.reason === "TOTALS_DIFFER" ? reviewAmounts(matched) : null}
+        difference={openedDifference(matched, review?.currency)}
         selection={month ? (record?.source ?? null) : null}
         onClose={() => {
           setRecord(null);

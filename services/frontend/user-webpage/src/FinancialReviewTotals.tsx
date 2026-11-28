@@ -1,4 +1,4 @@
-import { formatExactAmount, formatExactMoney } from "./decimal.ts";
+import { RoundedAmount } from "./RoundedAmount.tsx";
 import type { ReviewTotalKey, ReviewTotals } from "./financial-review-model.ts";
 
 const TOTALS: readonly (readonly [ReviewTotalKey, string])[] = [
@@ -25,10 +25,11 @@ export function FinancialReviewTotals({
           <dt>{title}</dt>
           <dd>
             <span className="ui-tile-value financial-review-total-value">
-              {formatExactMoney(totals[key].amount, currency)}
+              <RoundedAmount value={totals[key].amount} currency={currency} showCurrency />
             </span>
             <span className="ui-tile-note financial-review-total-tax">
-              Tax: {formatExactAmount(totals[key].tax, currency)}
+              Tax:{" "}
+              <RoundedAmount value={totals[key].tax} currency={currency} showCurrency={false} />
             </span>
           </dd>
         </div>

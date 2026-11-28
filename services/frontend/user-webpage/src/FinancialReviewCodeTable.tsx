@@ -47,8 +47,8 @@ export function FinancialReviewCodeTable({
   codeName,
   breakdowns,
   selected,
-  currency,
   onSelect,
+  currency,
 }: {
   /** The table name, such as "Differences by reason". */
   label: string;
@@ -56,8 +56,8 @@ export function FinancialReviewCodeTable({
   codeName: string;
   breakdowns: readonly ReviewBreakdown<ReviewCode>[];
   selected: readonly ReviewCode[];
-  currency: string;
   onSelect: (codes: ReviewCode[]) => void;
+  currency: string;
 }) {
   const table = useRef<HTMLDivElement>(null);
   // A chip removed by keyboard returns focus to a row it selected.

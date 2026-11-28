@@ -71,9 +71,9 @@ export function FinancialReviewBreakdown({
   identity,
   outcome,
   marketplace,
+  currency,
   month,
   monthLabel,
-  currency,
   breakdowns,
   selected,
   onSelect,
@@ -86,9 +86,9 @@ export function FinancialReviewBreakdown({
   identity: Identity;
   outcome: ReviewOutcome;
   marketplace: string;
+  currency: string;
   month: string;
   monthLabel: string;
-  currency: string;
   breakdowns: readonly ReviewBreakdown<ReviewCode>[];
   /** The chosen codes, none for all; reasons the month lacks stay chosen. */
   selected: readonly ReviewCode[];
@@ -126,13 +126,14 @@ export function FinancialReviewBreakdown({
               codeName={copy.code}
               breakdowns={breakdowns}
               selected={selected}
-              currency={currency}
               onSelect={onSelect}
+              currency={currency}
             />
           </div>
           {listed.length ? (
             <FinancialReviewRecords
               identity={identity}
+              currency={currency}
               filters={{
                 outcome,
                 marketplace,
@@ -143,7 +144,6 @@ export function FinancialReviewBreakdown({
               pageIndex={pageIndex}
               onPageChange={onPageChange}
               totalCount={totalCount}
-              currency={currency}
               label={copy.recordsTable}
               items={copy.records}
               openedKey={openedKey}

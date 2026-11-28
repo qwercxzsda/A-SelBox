@@ -10,6 +10,9 @@ import {
 } from "./api/financial-source.ts";
 import type { Identity } from "./auth-session.ts";
 import { humanizeCode } from "./categories.ts";
+import { ColumnValue } from "./column-kinds.tsx";
+import { sumExactDecimals } from "./decimal.ts";
+import { DetailFields } from "./DetailFields.tsx";
 import { DetailData } from "./DetailData.tsx";
 import { DocumentActions } from "./DocumentActions.tsx";
 import { DocumentComparison } from "./DocumentComparison.tsx";
@@ -68,6 +71,36 @@ function useSourceRecord(identity: Identity, selection: FinancialSourceSelection
   };
 }
 
+/** The Financial review difference record that opened its source record. */
+export interface OpenedDifference {
+  amounts: ReviewAmounts;
+  currency: string;
+  /** Totals differ: the drawer compares the document's charges with the report. */
+  totalsDiffer: boolean;
+}
+
+/** The difference itself, with its exact value when it has more decimals than shown. */
+function DifferenceFields({ difference }: { difference: OpenedDifference }) {
+  const { amounts, currency } = difference;
+  const money = (value: string | null) => (
+    <ColumnValue kind="money" value={value} currency={currency} showCurrency />
+  );
+  return (
+    <div className="difference-fields">
+      <DetailFields
+        fields={[
+          {
+            key: "difference",
+            label: "Difference",
+            value: money(sumExactDecimals([amounts.base_amount, amounts.tax_amount])),
+          },
+          { key: "difference-tax", label: "Difference tax", value: money(amounts.tax_amount) },
+        ]}
+      />
+    </div>
+  );
+}
+
 /**
  * The record a review record or transaction comes from, stacked over the drawer that opened it: a
  * Finances record, or the report row (for an advertising invoice line, its invoice) as Raw data
@@ -84,7 +117,7 @@ export function FinancialSourceRecord({
   identity: Identity;
   selection: FinancialSourceSelection | null;
   onShowTransactions: (sku: string) => void;
-  difference?: ReviewAmounts | null;
+  difference?: OpenedDifference | null;
   onClose: () => void;
   onExitTransitionEnd?: () => void;
 }) {
@@ -93,6 +126,7 @@ export function FinancialSourceRecord({
   if (selection && selection.source !== source) setSource(selection.source);
   const { row, status, fallback } = useSourceRecord(identity, selection);
   if (identity.account.access_role !== "administrator") return null;
+  const differenceFields = difference && <DifferenceFields difference={difference} />;
   if (source !== "FINANCES")
     return (
       <RawRecordDrawer
@@ -104,7 +138,12 @@ export function FinancialSourceRecord({
         onShowTransactions={onShowTransactions}
         stackId={STACK_ID}
         onExitTransitionEnd={onExitTransitionEnd}
-        requestFeedback={status}
+        requestFeedback={
+          <>
+            {differenceFields}
+            {status}
+          </>
+        }
         fallbackContent={fallback}
       />
     );
@@ -130,11 +169,12 @@ export function FinancialSourceRecord({
       stackId={STACK_ID}
       requestFeedback={
         <>
-          {selection && difference && (
+          {differenceFields}
+          {selection && difference?.totalsDiffer && (
             <DocumentComparison
               identity={identity}
               selection={selection}
-              difference={difference}
+              difference={difference.amounts}
               report={row?.route ? humanizeCode(row.route) : undefined}
             />
           )}

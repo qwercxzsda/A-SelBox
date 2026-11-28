@@ -3,7 +3,7 @@ import { FinancialAmounts, MissingFeeRateNote } from "./FinancialAmounts.tsx";
 import { Accordion, Button, Group, Table, Text } from "@mantine/core";
 import type { TransactionTypeTotal } from "./api/types.ts";
 import { sourceCodeLabel } from "./categories.ts";
-import { formatMoney } from "./decimal.ts";
+import { RoundedAmount } from "./RoundedAmount.tsx";
 import type { TransactionTypeGroup } from "./type-breakdown-groups.ts";
 
 import { FINANCIAL_AMOUNTS, financialAmountLabel } from "./financial-amounts.ts";
@@ -34,7 +34,7 @@ function AmountRow({
       </Table.Th>
       {FINANCIAL_AMOUNTS.map(([field, , recordField]) => (
         <Table.Td key={field} data-column={recordField} data-kind="money">
-          {formatMoney(total[field], total.currency)}
+          <RoundedAmount value={total[field]} currency={total.currency} showCurrency />
         </Table.Td>
       ))}
       <Table.Td data-kind="quantity">

@@ -1,15 +1,19 @@
 import type { CanonicalRow, RawReportKey } from "./api/types.ts";
 import { invoiceStatusLabel, regionLabel } from "./amazon-codes.ts";
 import { formatRecordMonth } from "./date-display.ts";
-import { EM_DASH, formatExactDecimal, formatExactMoney } from "./decimal.ts";
-import { reportTaxLabel, storageFeeBasis, storageVolume } from "./raw-report-rows.ts";
+import { EM_DASH, formatExactDecimal } from "./decimal.ts";
+import {
+  reportTaxLabel,
+  storageFeeBasis,
+  storageVolume,
+  type RawRecordEntry as Entry,
+} from "./raw-report-rows.ts";
 import { sellerAccountLabel } from "./record-metadata.ts";
 
-interface RawRecordField {
-  key: string;
-  label: string;
-  value: string;
-}
+/** A field as text, or an amount as stored, which the drawer formats in the row's currency. */
+export type RawRecordField =
+  | { key: string; label: string; value: string }
+  | { key: string; label: string; amount: string | null };
 
 const EMPTY = EM_DASH;
 
@@ -21,8 +25,6 @@ export const RAW_RECORD_TITLES: Record<RawReportKey, string> = {
 };
 
 const text = (row: CanonicalRow, key: string) => row[key] ?? EMPTY;
-const money = (row: CanonicalRow, key: string) =>
-  formatExactMoney(row[key] ?? null, row.currency ?? null);
 const quantity = (row: CanonicalRow, key: string) => formatExactDecimal(row[key] ?? null);
 const month = (row: CanonicalRow, key: string) => {
   const value = row[key];
@@ -54,10 +56,15 @@ export function rawRecordContext(dataset: RawReportKey, row: CanonicalRow): stri
   return parts.filter(Boolean).join(" · ");
 }
 
-type Entry = [key: string, label: string, value: string];
+/** An amount Amazon printed or SelBox calculated, as stored. */
+function money(row: CanonicalRow, key: string, label: string): Entry {
+  return [key, label, { amount: row[key] ?? null }];
+}
 
 function toFields(entries: Entry[]): RawRecordField[] {
-  return entries.map(([key, label, value]) => ({ key, label, value }));
+  return entries.map(([key, label, value]) =>
+    typeof value === "string" ? { key, label, value } : { key, label, amount: value.amount },
+  );
 }
 
 /** The fields Amazon printed on one report row, in its column order. */
@@ -69,8 +76,8 @@ export function rawRecordFields(dataset: RawReportKey, row: CanonicalRow): RawRe
         ["invoice_status", "Status", invoiceStatusLabel(text(row, "invoice_status"))],
         ["invoice_date", "Invoice date", text(row, "invoice_date")],
         ["billing_period", "Billing period", span(text(row, "from_date"), text(row, "to_date"))],
-        ["amount_due", "Amount due", money(row, "amount_due")],
-        ["tax_amount_due", "Tax due", money(row, "tax_amount_due")],
+        money(row, "amount_due", "Amount due"),
+        money(row, "tax_amount_due", "Tax due"),
         ["tax_rate_stated", "Tax rate as stated", text(row, "tax_rate_stated")],
         ["tax_name", "Tax name", text(row, "tax_name")],
         ["tax_country", "Tax country", text(row, "tax_country")],
@@ -92,7 +99,7 @@ export function rawRecordFields(dataset: RawReportKey, row: CanonicalRow): RawRe
         ["estimated_total_item_volume", "Estimated total item volume", storageVolume(row)],
         ["month_of_charge", "Month of charge", month(row, "month_of_charge")],
         ...storageFeeBasis(row),
-        ["fee_amount", "Estimated monthly storage fee", money(row, "fee_amount")],
+        money(row, "fee_amount", "Estimated monthly storage fee"),
       ]);
     case "aged_storage":
       return toFields([
@@ -103,7 +110,7 @@ export function rawRecordFields(dataset: RawReportKey, row: CanonicalRow): RawRe
         ["condition", "Condition", text(row, "condition")],
         ["country_code", "Country code", text(row, "country_code")],
         ["quantity_charged", "Quantity charged", quantity(row, "quantity_charged")],
-        ["fee_amount", "Amount charged", money(row, "fee_amount")],
+        money(row, "fee_amount", "Amount charged"),
         ["age_tier", "Age tier", text(row, "age_tier")],
       ]);
     case "removal_orders":
@@ -121,7 +128,7 @@ export function rawRecordFields(dataset: RawReportKey, row: CanonicalRow): RawRe
         ["disposed_quantity", "Disposed quantity", quantity(row, "disposed_quantity")],
         ["shipped_quantity", "Shipped quantity", quantity(row, "shipped_quantity")],
         ["in_process_quantity", "In-process quantity", quantity(row, "in_process_quantity")],
-        ["fee_amount", "Removal fee", money(row, "fee_amount")],
+        money(row, "fee_amount", "Removal fee"),
       ]);
   }
 }
@@ -137,8 +144,8 @@ export function rawRecordCalculations(dataset: RawReportKey, row: CanonicalRow):
     return toFields([["tax_rate_percent", "Tax rate", value]]);
   }
   const entries: Entry[] = [
-    ["base_amount", "Base amount", money(row, "base_amount")],
-    ["tax_amount", reportTaxLabel(row) ?? "Tax amount", money(row, "tax_amount")],
+    money(row, "base_amount", "Base amount"),
+    money(row, "tax_amount", reportTaxLabel(row) ?? "Tax amount"),
     [
       "ledger_months",
       "Inventory ledger months",

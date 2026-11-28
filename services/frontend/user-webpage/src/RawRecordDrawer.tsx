@@ -13,6 +13,7 @@ import {
   rawRecordContext,
   rawRecordFields,
   rawRecordSource,
+  type RawRecordField,
 } from "./raw-record-fields.ts";
 import { ColumnValue } from "./column-kinds.tsx";
 import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
@@ -51,20 +52,36 @@ export function RawRecordDrawer({
   fallbackContent?: ReactElement | null;
 }) {
   const focus = useRecordFocusRecovery(row !== null, fallbackContent !== null);
+  // An amount shows its exact stored value beneath the rounded one when they differ.
+  const withAmount =
+    (record: CanonicalRow) =>
+    (field: RawRecordField): DetailField =>
+      "amount" in field
+        ? {
+            key: field.key,
+            label: field.label,
+            value: <ColumnValue kind="money" value={field.amount} currency={record.currency} />,
+          }
+        : field;
   // A printed SKU links to Transactions only when it is exactly a catalog SKU.
   const printedFields = (record: CanonicalRow): DetailField[] =>
-    rawRecordFields(dataset, record).map((field) =>
-      field.key === "sku_printed" && onShowTransactions && identity.skuOptions.includes(field.value)
-        ? {
-            ...field,
-            value: <SkuTransactionLink sku={field.value} onShowTransactions={onShowTransactions} />,
-          }
-        : ["snapshot_at", "requested_at", "last_updated_at"].includes(field.key)
-          ? { ...field, value: <ColumnValue kind="instant" value={record[field.key]} /> }
-          : ["invoice_status", "order_status"].includes(field.key)
-            ? { ...field, value: <ColumnValue kind="status" value={field.value} /> }
-            : field,
-    );
+    rawRecordFields(dataset, record).map((field) => {
+      if ("amount" in field) return withAmount(record)(field);
+      if (
+        field.key === "sku_printed" &&
+        onShowTransactions &&
+        identity.skuOptions.includes(field.value)
+      )
+        return {
+          ...field,
+          value: <SkuTransactionLink sku={field.value} onShowTransactions={onShowTransactions} />,
+        };
+      if (["snapshot_at", "requested_at", "last_updated_at"].includes(field.key))
+        return { ...field, value: <ColumnValue kind="instant" value={record[field.key]} /> };
+      if (["invoice_status", "order_status"].includes(field.key))
+        return { ...field, value: <ColumnValue kind="status" value={field.value} /> };
+      return field;
+    });
   return (
     <DetailDrawer
       id={stackId ?? "selected-row-details"}
@@ -101,7 +118,7 @@ export function RawRecordDrawer({
               title="Calculated by SelBox"
               help="SelBox works these out from Amazon's values. Amazon does not print them."
             >
-              <DetailFields fields={rawRecordCalculations(dataset, row)} />
+              <DetailFields fields={rawRecordCalculations(dataset, row).map(withAmount(row))} />
             </DetailSection>
             <AdditionalDetails
               key={row.id}

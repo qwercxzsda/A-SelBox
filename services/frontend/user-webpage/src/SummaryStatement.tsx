@@ -1,10 +1,11 @@
 import "./SummaryStatement.css";
 import type { CurrencyTotal, TransactionTypeTotal } from "./api/types.ts";
 import { sourceCodeLabel } from "./categories.ts";
-import { formatAmount } from "./decimal.ts";
+import { decimalScale, formatExactAmount } from "./decimal.ts";
 import { formatRecordDate } from "./date-display.ts";
 import {
   FINANCIAL_AMOUNTS,
+  type FinancialAmountField,
   financialAmountLabel,
   missingFeeRateCount,
 } from "./financial-amounts.ts";
@@ -25,9 +26,23 @@ export interface SummaryStatementData {
   types: TransactionTypeTotal[];
 }
 
-/** The drawer's two-decimal amount, with a typeset minus that keeps the figures together. */
-function Amount({ value }: { value: string | null }) {
-  const text = formatAmount(value);
+/** Decimals per amount column: the most any of its exact values has, so the points line up. */
+type ColumnScales = Record<FinancialAmountField, number>;
+
+/**
+ * The exact stored amount, never rounded, with a typeset minus that keeps the figures together.
+ * Trailing zeros pad it to its column's scale.
+ */
+function Amount({
+  value,
+  currency,
+  scale = 0,
+}: {
+  value: string | null;
+  currency: string;
+  scale?: number;
+}) {
+  const text = formatExactAmount(value, currency, scale);
   return text.startsWith("-") ? (
     <>
       <span className="summary-statement-sign">{"\u2212"}</span>
@@ -38,12 +53,30 @@ function Amount({ value }: { value: string | null }) {
   );
 }
 
-function AmountCells({ total }: { total: CurrencyTotal }) {
+function columnScales(totals: readonly CurrencyTotal[]): ColumnScales {
+  const scale = (key: FinancialAmountField) =>
+    Math.max(0, ...totals.map((total) => decimalScale(total[key])));
+  return {
+    sourceAmount: scale("sourceAmount"),
+    feeAmount: scale("feeAmount"),
+    companyAmount: scale("companyAmount"),
+  };
+}
+
+function AmountCells({
+  total,
+  currency,
+  scales,
+}: {
+  total: CurrencyTotal;
+  currency: string;
+  scales: ColumnScales;
+}) {
   return (
     <>
       {FINANCIAL_AMOUNTS.map(([key]) => (
         <td key={key}>
-          <Amount value={total[key]} />
+          <Amount value={total[key]} currency={currency} scale={scales[key]} />
         </td>
       ))}
       <td>{total.rowCount.toLocaleString("en-US")}</td>
@@ -61,6 +94,10 @@ export function SummaryStatement({
   const groups = groupTransactionTypes(data.types, data.currency);
   const typeTotal = totalTransactionTypes(data.types, data.currency);
   const missing = data.total.missingFeeCount;
+  const scales = columnScales([
+    typeTotal,
+    ...groups.flatMap((group) => [group.totals, ...group.types]),
+  ]);
   return (
     <article className="summary-statement" aria-label={`${data.title} summary`}>
       <header className="summary-statement-header">
@@ -84,13 +121,13 @@ export function SummaryStatement({
             <div key={amount[0]} data-amount={amount[0]}>
               <dt>{financialAmountLabel(amount, missing > 0)}</dt>
               <dd>
-                <Amount value={data.total[amount[0]]} />
+                <Amount value={data.total[amount[0]]} currency={data.currency} />
               </dd>
             </div>
           ))}
         </dl>
         <p className="summary-statement-note">
-          Amounts in {data.currency}, rounded to cents; totals use full precision.
+          Amounts in {data.currency}, exact as stored.
           {missing > 0
             ? ` Company amount leaves out ${countLabel(missing, "records")} without a fee rate.`
             : null}
@@ -114,7 +151,7 @@ export function SummaryStatement({
             <tbody key={group.id}>
               <tr className="summary-statement-group">
                 <th scope="rowgroup">{group.label}</th>
-                <AmountCells total={group.totals} />
+                <AmountCells total={group.totals} currency={data.currency} scales={scales} />
               </tr>
               {group.types.map((type) => (
                 <tr key={type.type}>
@@ -126,7 +163,7 @@ export function SummaryStatement({
                       </span>
                     ) : null}
                   </th>
-                  <AmountCells total={type} />
+                  <AmountCells total={type} currency={data.currency} scales={scales} />
                 </tr>
               ))}
             </tbody>
@@ -134,7 +171,7 @@ export function SummaryStatement({
           <tfoot>
             <tr>
               <th scope="row">Total</th>
-              <AmountCells total={typeTotal} />
+              <AmountCells total={typeTotal} currency={data.currency} scales={scales} />
             </tr>
           </tfoot>
         </table>

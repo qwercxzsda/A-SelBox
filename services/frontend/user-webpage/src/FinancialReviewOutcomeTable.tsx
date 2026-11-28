@@ -52,8 +52,8 @@ export function FinancialReviewOutcomeTable({
   identity,
   label,
   outcome,
-  rows,
   currency,
+  rows,
   showCode,
   placeholder,
   openedKey,
@@ -62,8 +62,8 @@ export function FinancialReviewOutcomeTable({
   identity: Identity;
   label: string;
   outcome: ReviewOutcome;
-  rows: CanonicalRow[];
   currency: string;
+  rows: CanonicalRow[];
   /** False when one reason or group is selected, so every row shares it. */
   showCode: boolean;
   placeholder: boolean;

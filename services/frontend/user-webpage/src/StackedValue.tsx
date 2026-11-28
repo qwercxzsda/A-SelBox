@@ -10,15 +10,17 @@ export function MutedValue({ children = EM_DASH }: { children?: ReactNode }) {
 export function StackedValue({
   value,
   details,
+  className,
 }: {
   value: ReactNode;
-  details: readonly (readonly [label: string, value: string | null])[];
+  details: readonly (readonly [label: string, value: ReactNode])[];
+  className?: string;
 }) {
   return (
-    <div className="stacked-cell-value">
+    <div className={className ? `stacked-cell-value ${className}` : "stacked-cell-value"}>
       <span>{value ?? <MutedValue />}</span>
       {details.map(([label, detail]) =>
-        detail === null ? null : (
+        detail === null || detail === undefined ? null : (
           <span key={label} className="stacked-cell-secondary">
             {label}: {detail}
           </span>

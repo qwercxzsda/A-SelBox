@@ -23,6 +23,7 @@ const TRANSACTION_AMOUNT_ORDER = [
   "base_amount",
   "tax_amount",
   "source_amount",
+  "fee_base",
   "fee_amount",
   "company_amount",
 ];
@@ -36,6 +37,8 @@ function recordColumns(dataset: TableDatasetKey, isAdministrator: boolean): Colu
     { key: "base_amount", label: "Base amount", kind: "money" },
     { key: "tax_amount", label: "Tax amount", kind: "money" },
   );
+  // The amount the fee rate applies to, which administrators check.
+  if (isAdministrator) columns.push({ key: "fee_base", label: "Fee base", kind: "money" });
   const position = (column: ColumnDefinition) => TRANSACTION_AMOUNT_ORDER.indexOf(column.key);
   return [
     ...columns.filter((column) => position(column) < 0),

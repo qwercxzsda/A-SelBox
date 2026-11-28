@@ -8,7 +8,6 @@ import {
   sourceCodeLabel,
 } from "./categories.ts";
 import { POSTING_DAY_LABEL, parseRecordTimestamp } from "./date-display.ts";
-import { formatExactMoney, formatMoney } from "./decimal.ts";
 
 /** The account all data belongs to until a second seller account is connected. */
 const DEFAULT_SELLER_NAMESPACE = "__DEFAULT__";
@@ -33,13 +32,8 @@ function metadataLabel(key: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-export function recordFieldValue(
-  row: CanonicalRow,
-  key: string,
-  exactAmounts = false,
-): string | null {
+export function recordFieldValue(row: CanonicalRow, key: string): string | null {
   const value = row[key] ?? null;
-  const currency = row.currency ?? null;
   if (value === null) return null;
   if (key === "seller_namespace") return sellerAccountLabel(value);
   if (key === "is_current") return financesVersion(value);
@@ -47,8 +41,6 @@ export function recordFieldValue(
   if (key === "amount_part") return sourceCodeLabel(value);
   if (key === "selbox_group")
     return SELBOX_GROUP_LABELS[knownCode(SELBOX_GROUPS, value, "SelBox group")];
-  if (key === "fee_base")
-    return exactAmounts ? formatExactMoney(value, currency) : formatMoney(value, currency);
   if (key.startsWith("is_") || key === "email_confirmed") {
     if (value === "true" || value === "t") return "Yes";
     if (value === "false" || value === "f") return "No";

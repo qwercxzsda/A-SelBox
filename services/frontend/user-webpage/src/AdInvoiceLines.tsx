@@ -22,7 +22,6 @@ function lineCell(row: CanonicalRow, column: DetailColumn, currency: string) {
     return (
       <ColumnValue
         kind="money"
-        exact
         showCurrency={false}
         currency={currency}
         value={row[column.key] ?? null}

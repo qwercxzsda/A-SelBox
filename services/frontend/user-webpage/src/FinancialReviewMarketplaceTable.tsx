@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import { Table, UnstyledButton, VisuallyHidden } from "@mantine/core";
 import { ColumnMenu } from "./ColumnMenu.tsx";
 import { formatRecordMonth } from "./date-display.ts";
-import { compareDecimals, formatExactAmount, formatExactMoney } from "./decimal.ts";
+import { compareDecimals, formatMoney } from "./decimal.ts";
 import { EmptyState } from "./EmptyState.tsx";
 import type { ReviewYear, ReviewYears } from "./financial-review-model.ts";
 import { MONTH_ABBREVIATIONS, reviewCount, reviewMonths } from "./financial-review-view.ts";
 import { inspectableRowProps } from "./inspectable-row.ts";
 import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
+import { RoundedAmount } from "./RoundedAmount.tsx";
 import type { SelectionMenu } from "./selection-filters.ts";
 import { MutedValue } from "./StackedValue.tsx";
 
@@ -76,7 +77,7 @@ function MonthCell({
         <MutedValue>{found ? "0" : undefined}</MutedValue>
       </Table.Td>
     );
-  const label = `${review.marketplace}, ${formatRecordMonth(month)}: ${reviewCount(found.differenceCount, "difference record")}, ${formatExactMoney(found.totals.difference.amount, review.currency)}`;
+  const label = `${review.marketplace}, ${formatRecordMonth(month)}: ${reviewCount(found.differenceCount, "difference record")}, ${formatMoney(found.totals.difference.amount, review.currency)}`;
   return (
     <Table.Td data-column={monthColumn(month)} data-kind="quantity">
       <UnstyledButton
@@ -174,10 +175,18 @@ export function FinancialReviewMarketplaceTable({
             data-kind="money"
             data-zero={compareDecimals(review.totals.difference.amount, "0") === 0 || undefined}
           >
-            {formatExactAmount(review.totals.difference.amount, review.currency)}
+            <RoundedAmount
+              value={review.totals.difference.amount}
+              currency={review.currency}
+              showCurrency={false}
+            />
           </Table.Td>
           <Table.Td data-column="finances" data-kind="money">
-            {formatExactAmount(review.totals.finances.amount, review.currency)}
+            <RoundedAmount
+              value={review.totals.finances.amount}
+              currency={review.currency}
+              showCurrency={false}
+            />
           </Table.Td>
         </Table.Tr>
       ))}

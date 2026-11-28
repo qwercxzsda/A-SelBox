@@ -78,10 +78,10 @@ test("a marketplace's panel is its year, kept in the URL", async ({ page }) => {
 test("the year's totals and months include tax, with the running difference", async ({ page }) => {
   await openFinancialReview(page);
   for (const [name, amount, tax] of [
-    ["Finances", "-171.8002 USD", "Tax: -15.80"],
+    ["Finances", "-171.80 USD", "Tax: -15.80"],
     ["Company amounts", "-165.00 USD", "Tax: -15.00"],
     ["SelBox types", "-3.50 USD", "Tax: -0.50"],
-    ["Differences", "-3.3002 USD", "Tax: -0.30"],
+    ["Differences", "-3.30 USD", "Tax: -0.30"],
   ]) {
     const card = totals(page).locator(".financial-review-total").filter({ hasText: name });
     await expect(card.locator(".financial-review-total-value")).toHaveText(amount);
@@ -95,11 +95,11 @@ test("the year's totals and months include tax, with the running difference", as
     monthsTable(page)
       .getByRole("row", { name: /^January 2025/ })
       .locator('[data-column="difference"]'),
-  ).toContainText("-4.4002Tax: -0.40");
-  await expect(running("January 2025")).toHaveText("-4.4002");
+  ).toContainText("-4.40Tax: -0.40");
+  await expect(running("January 2025")).toHaveText("-4.40");
   await expect(running("January 2025")).toHaveCSS("font-weight", "700");
-  await expect(running("February 2025")).toHaveText("-3.3002");
-  await expect(running("April 2025")).toHaveText("-3.3002");
+  await expect(running("February 2025")).toHaveText("-3.30");
+  await expect(running("April 2025")).toHaveText("-3.30");
   await expect(monthsTable(page).getByRole("row", { name: /^March 2025/ })).toHaveCount(0);
 });
 
@@ -183,11 +183,7 @@ test("the chart stacks each month's differences by reason with gaps and keyboard
   await expect(figure.locator(".amount-trend-family-line")).toHaveCount(0);
   await expect(
     figure.getByRole("list", { name: "Reasons with year totals" }).getByRole("listitem"),
-  ).toHaveText([
-    "No assignment -6.60 USD",
-    "Not in ledger 3.30 USD",
-    "Rounding errors -0.0002 USD",
-  ]);
+  ).toHaveText(["No assignment -6.60 USD", "Not in ledger 3.30 USD", "Rounding errors -<0.01 USD"]);
 
   const january = figure.getByRole("button", { name: "Jan: Open January 2025", exact: true });
   await january.focus();
@@ -254,7 +250,7 @@ test("the month drawer shows totals, differences, SelBox types and payout readin
   await help.getByRole("button", { name: "Close Differences help" }).click();
   const monthTotals = drawer.getByLabel("January 2025 totals", { exact: true });
   await expect(monthTotals.locator(".financial-review-total-value").first()).toHaveText(
-    "-108.9002 USD",
+    "-108.90 USD",
   );
   const reasons = reasonTable(drawer);
   // Amounts include tax with the tax beneath, like the totals and the records.
@@ -262,7 +258,7 @@ test("the month drawer shows totals, differences, SelBox types and payout readin
   await expect(
     reasons.getByRole("row", { name: /No assignment/ }).locator('[data-column="amount"]'),
   ).toHaveText("-4.40Tax: -0.40");
-  await expect(reasons.getByRole("row", { name: /Rounding errors/ })).toContainText("-0.0002");
+  await expect(reasons.getByRole("row", { name: /Rounding errors/ })).toContainText("-<0.01");
   const records = differenceRecords(drawer);
   await expect(records.locator("tbody tr")).toHaveCount(3);
   await expect(records.getByRole("row", { name: /SKU-01/ })).toHaveAttribute(
@@ -401,22 +397,18 @@ test("balancing records show Finances and open the charge's Finances record", as
   ]);
   const values = (label) =>
     comparison.getByRole("row", { name: new RegExp(label) }).getByRole("cell");
-  await expect(values("Amazon charged")).toHaveText([
-    "Amazon charged3 charges",
-    "530.3502",
-    "4.9998",
-  ]);
+  await expect(values("Amazon charged")).toHaveText(["Amazon charged3 charges", "530.35", "5.00"]);
   await expect(values("Advertising invoice")).toHaveText(["Advertising invoice", "19.50", "3.00"]);
   await page.setViewportSize({ width: 390, height: 844 });
   await expectDrawerTableFit(comparison);
-  await expect(values("Totals differ")).toHaveText(["Totals differ", "510.8502", "1.9998"]);
+  await expect(values("Totals differ")).toHaveText(["Totals differ", "510.85", "2.00"]);
   fixture.documentCharges[reviewRowId(3)][reviewRowId(1003)].charge_count = "1";
   await page.reload();
   await expect(values("Amazon charged").first()).toHaveText("Amazon charged");
   fixture.reviewOutcomes.find((row) => row.reason === "TOTALS_DIFFER").base_amount = "500.0002";
   fixture.revisions.finances = "changed-subtotal";
   await page.clock.fastForward(60_000);
-  await expect(values("Totals differ")).toHaveText(["Totals differ", "500.0002", "1.9998"]);
+  await expect(values("Totals differ")).toHaveText(["Totals differ", "500.00", "2.00"]);
   fixture.documentCharges = {};
 
   await page.reload();
@@ -745,11 +737,11 @@ test("a failed year refresh keeps the amounts and open month", async ({ page }) 
   await expect(page.getByText("Could not load financial review", { exact: true })).toBeVisible();
   await expect(page.getByText(/These amounts are not current/)).toBeVisible();
   await expect(drawer).toBeVisible();
-  await expect(drawer.locator(".financial-review-total-value").first()).toHaveText("-108.9002 USD");
+  await expect(drawer.locator(".financial-review-total-value").first()).toHaveText("-108.90 USD");
   await expect(page).toHaveURL(/row=2025-01/);
   await page.keyboard.press("Escape");
   await expect(totals(page).locator(".financial-review-total-value").first()).toHaveText(
-    "-171.8002 USD",
+    "-171.80 USD",
   );
 });
 
@@ -903,6 +895,30 @@ for (const [route, raw, reportRow] of [
   });
 }
 
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+]) {
+  test(`the difference cards keep the grid's gap above the source record at ${String(width)}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await openFinancialReview(page);
+    await sourceRoutes(page);
+    await page.goto(reviewLink("row=2025-01"));
+    await differenceRecords(reviewDrawer(page, "January 2025"))
+      .getByRole("row", { name: /SKU-01/ })
+      .click();
+    const cards = sourceDetail(page).locator(".detail-field");
+    await expect(cards.nth(2)).toBeVisible();
+    // The two difference cards, then the record's first card: the same 10 px as any other row.
+    const [difference, tax, record] = await cards.evaluateAll((elements) =>
+      elements.slice(0, 3).map((element) => element.getBoundingClientRect().toJSON()),
+    );
+    expect(record.top - Math.max(difference.bottom, tax.bottom)).toBeCloseTo(10, 0);
+  });
+}
+
 /** Each Amazon report source, the Raw data list and panel of its rows, and how a test opens it. */
 const REPORT_SOURCES = [
   ["STORAGE", "storage", "Monthly storage fee details", storageRow, "Enter"],
@@ -940,6 +956,9 @@ for (const [source, dataset, title, reportRow, activation] of REPORT_SOURCES) {
     const detail = page.getByRole("dialog", { name: title, exact: true });
     await expect(detail).toContainText(row.fnsku ?? row.invoice_id);
     await expect(detail.getByText("Calculated by SelBox", { exact: true })).toBeVisible();
+    // The difference leads the report's fields, as it leads a Finances record's.
+    await expect(detail.locator(".detail-field").first()).toHaveText("Difference-2.20 USD");
+    await expect(detail.locator(".detail-field").nth(1)).toHaveText("Difference tax-0.20 USD");
     const read = fixture.requests.findLast((request) => request.dataset === dataset);
     expect(read.params.get("version_id")).toBe(`eq.${row.version_id}`);
     expect(read.params.get("id")).toBe(source === "AD_INVOICE" ? null : `eq.${row.id}`);
@@ -1012,7 +1031,7 @@ test("the panel's chart follows the Reason filter under its chips; the cards sta
   const differences = totals(page)
     .locator(".financial-review-total")
     .filter({ hasText: "Differences" });
-  await expect(differences.locator(".financial-review-total-value")).toHaveText("-3.3002 USD");
+  await expect(differences.locator(".financial-review-total-value")).toHaveText("-3.30 USD");
   // Removing the chip by keyboard clears the page's filter and continues at the chart's month.
   const chip = chips.getByRole("button", { name: "Remove Reason: No assignment", exact: true });
   await chip.focus();
@@ -1021,7 +1040,7 @@ test("the panel's chart follows the Reason filter under its chips; the cards sta
   await expect(page).not.toHaveURL(/reason=/);
   await expect(legend.getByRole("listitem")).toHaveCount(3);
   await expect(chart(page).locator(".amount-trend-period[data-inspected]")).toBeFocused();
-  await expect(differences.locator(".financial-review-total-value")).toHaveText("-3.3002 USD");
+  await expect(differences.locator(".financial-review-total-value")).toHaveText("-3.30 USD");
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(

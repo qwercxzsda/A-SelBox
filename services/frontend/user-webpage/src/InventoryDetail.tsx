@@ -9,6 +9,7 @@ import {
   InventoryRecommendationLabel,
 } from "./InventoryMetrics.tsx";
 import { INVENTORY_METRICS } from "./inventory-metrics.ts";
+import { RecordDetailContext } from "./record-detail-context.ts";
 import { SkuTransactionLink } from "./SkuTransactionLink.tsx";
 import { InventorySourceDate } from "./InventorySourceDate.tsx";
 import { inventoryRowId } from "./inventory-view.ts";
@@ -61,7 +62,10 @@ export function InventoryDetail({
           />
           <div className="inventory-detail-grid">
             <DetailSection title="Sales · last 90 days">
-              <InventoryMetrics row={row} fields={INVENTORY_METRICS.sales} />
+              {/* One SKU's facts: its sales amount states its exact value. */}
+              <RecordDetailContext value>
+                <InventoryMetrics row={row} fields={INVENTORY_METRICS.sales} />
+              </RecordDetailContext>
             </DetailSection>
             <DetailSection title="Recommendation">
               <InventoryRecommendationLabel action={row.recommended_action} />

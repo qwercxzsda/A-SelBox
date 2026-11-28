@@ -82,7 +82,7 @@ test("missing ownership and fee configuration do not become zero or an assigned 
   assert.notEqual(humanizeCode("MISSING_FEE"), humanizeCode("APPLIED"));
 });
 
-test("Raw data tables show Amazon's columns, exact amounts and earlier Finances versions", () => {
+test("Raw data tables show Amazon's columns, rounded amounts and earlier Finances versions", () => {
   const headers = (dataset) =>
     TABLE_COLUMNS[dataset].map(({ label, secondary }) =>
       secondary ? `${label} / ${secondary.label}` : label,
@@ -141,7 +141,11 @@ test("Raw data tables show Amazon's columns, exact amounts and earlier Finances 
     TABLE_COLUMNS[dataset].find((column) => column.key === key).note(row);
   const fee = { currency: "JPY", fee_amount: "55", base_amount: "50", tax_amount: "5" };
   for (const dataset of ["storage", "aged_storage", "removal_orders"])
-    assert.equal(note(dataset, "fee_amount", fee), "Tax included: 5", dataset);
+    assert.deepEqual(
+      note(dataset, "fee_amount", fee),
+      { label: "Tax included", amount: "5" },
+      dataset,
+    );
   assert.equal(
     note("removal_orders", "requested_quantity", { order_type: "Return", shipped_quantity: "4" }),
     "Shipped: 4",
@@ -152,9 +156,6 @@ test("Raw data tables show Amazon's columns, exact amounts and earlier Finances 
       false,
       dataset,
     );
-    for (const column of TABLE_COLUMNS[dataset].flatMap((c) => [c, c.secondary ?? c]))
-      if (column.kind === "money")
-        assert.equal(column.exact, true, `${dataset}: ${column.key} hides sub-cent values`);
     assert.equal(
       displayColumns(dataset, true).find(({ sortable }) => sortable)?.key,
       DATASET_CONFIG[dataset].defaultSort.column,

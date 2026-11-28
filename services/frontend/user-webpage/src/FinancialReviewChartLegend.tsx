@@ -1,8 +1,9 @@
 import type { ReviewReason } from "./api/financial-review.ts";
 import { REVIEW_REASON_LABELS } from "./categories.ts";
-import { formatExactMoney } from "./decimal.ts";
+import { formatExactMoney, formatMoney } from "./decimal.ts";
 import { legendReasons, REASON_COLORS } from "./financial-review-chart.ts";
 import type { ReviewBreakdown } from "./financial-review-model.ts";
+import { ExactInPrint } from "./RoundedAmount.tsx";
 
 /** Each plotted reason with its year total, largest first; empty, it keeps its reserved rows. */
 export function FinancialReviewChartLegend({
@@ -24,10 +25,20 @@ export function FinancialReviewChartLegend({
           />
           <span className="financial-review-legend-label">{REVIEW_REASON_LABELS[code]}</span>{" "}
           <span className="financial-review-legend-total">
-            {formatExactMoney(amount, currency)}
+            <LegendTotal amount={amount} currency={currency} />
           </span>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The year total reads rounded and prints exact. */
+function LegendTotal({ amount, currency }: { amount: string; currency: string }) {
+  const rounded = formatMoney(amount, currency);
+  return (
+    <ExactInPrint value={amount} exact={formatExactMoney(amount, currency)}>
+      {rounded}
+    </ExactInPrint>
   );
 }

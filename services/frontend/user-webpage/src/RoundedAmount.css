@@ -1,0 +1,10 @@
+/* A currency code's letters are proportional; a box of one width keeps a column's points aligned. */
+[data-kind="money"] .money-currency {
+  display: inline-block;
+  min-width: 2.4em;
+  text-align: start;
+}
+
+[data-kind="money"] .money-text {
+  white-space: nowrap;
+}

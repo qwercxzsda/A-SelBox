@@ -1,13 +1,7 @@
 import type { CanonicalRow, RawReportKey } from "./api/types.ts";
+import type { AmountNote } from "./table-columns.ts";
 import { invoiceStatusLabel, regionLabel } from "./amazon-codes.ts";
-import {
-  compareDecimals,
-  formatExactAmount,
-  formatExactDecimal,
-  formatExactMoney,
-  isDecimal,
-  sumExactDecimals,
-} from "./decimal.ts";
+import { compareDecimals, formatExactDecimal, isDecimal, sumExactDecimals } from "./decimal.ts";
 
 /**
  * SelBox splits each printed report fee into base and tax. The tax is either inside the fee
@@ -27,10 +21,10 @@ export function reportTaxLabel(row: CanonicalRow): "Tax included" | "Tax added" 
   throw new Error(`Report fee ${fee} is neither base ${base} plus tax ${tax} nor the base alone`);
 }
 
-/** The line beneath a report fee: "Tax included: 5". */
-export function reportTaxNote(row: CanonicalRow): string | null {
+/** The line beneath a report fee: "Tax included: 5.00". */
+export function reportTaxNote(row: CanonicalRow): AmountNote | null {
   const label = reportTaxLabel(row);
-  return label && `${label}: ${formatExactAmount(row.tax_amount ?? null, row.currency ?? null)}`;
+  return label && { label, amount: row.tax_amount ?? null };
 }
 
 /**
@@ -84,7 +78,13 @@ export function storageVolume(row: CanonicalRow, key = "estimated_total_item_vol
 }
 
 type StorageField = readonly [key: string, label: string];
-type StorageEntry = [key: string, label: string, value: string];
+/** One field of a report row's details; an amount carries its stored value fourth. */
+/** A field as text, or an amount the drawer formats with the row's currency. */
+export type RawRecordEntry = [
+  key: string,
+  label: string,
+  value: string | { amount: string | null },
+];
 const ONE_RATE: readonly StorageField[] = [["storage_rate", "Storage rate"]];
 const TWO_RATES: readonly StorageField[] = [
   ["base_rate", "Base rate"],
@@ -114,7 +114,7 @@ function utilizationRatio(row: CanonicalRow): string {
  * fee split into a base fee and a surcharge. A rate is in the report currency per unit of volume:
  * "13.2 SGD per cubic meter".
  */
-export function storageFeeBasis(row: CanonicalRow): StorageEntry[] {
+export function storageFeeBasis(row: CanonicalRow): RawRecordEntry[] {
   const stated = (key: string) => (row[key] ?? null) !== null;
   const twoRates = !stated("storage_rate");
   const [form, other] = twoRates ? [TWO_RATES, ONE_RATE] : [ONE_RATE, TWO_RATES];
@@ -124,7 +124,7 @@ export function storageFeeBasis(row: CanonicalRow): StorageEntry[] {
     throw new Error("A monthly storage row states its rate in both forms");
   const per = `${row.currency ?? ""} per ${VOLUME_UNITS[volumeUnit(row)]}`;
   const rates = form.map(
-    ([key, label]): StorageEntry => [
+    ([key, label]): RawRecordEntry => [
       key,
       label,
       `${formatExactDecimal(storageFigure(row, key))} ${per}`,
@@ -140,11 +140,7 @@ export function storageFeeBasis(row: CanonicalRow): StorageEntry[] {
     ...rates,
     [SURCHARGE_VOLUME, "Estimated volume for surcharge", storageVolume(row, SURCHARGE_VOLUME)],
     ...FEE_SPLIT.map(
-      ([key, label]): StorageEntry => [
-        key,
-        label,
-        formatExactMoney(storageFigure(row, key), row.currency ?? null),
-      ],
+      ([key, label]): RawRecordEntry => [key, label, { amount: storageFigure(row, key) }],
     ),
   ];
 }

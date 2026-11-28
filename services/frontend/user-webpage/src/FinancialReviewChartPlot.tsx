@@ -2,7 +2,7 @@ import { AmountTrendPlot, type AmountTrendPoint } from "./AmountTrendPlot.tsx";
 import type { ReviewReason } from "./api/financial-review.ts";
 import { REVIEW_REASON_LABELS } from "./categories.ts";
 import { formatRecordMonth } from "./date-display.ts";
-import { formatExactMoney } from "./decimal.ts";
+import { formatMoney } from "./decimal.ts";
 import { REASON_COLORS, type DifferenceChart } from "./financial-review-chart.ts";
 import { MONTH_ABBREVIATIONS as MONTHS } from "./financial-review-view.ts";
 
@@ -20,7 +20,7 @@ export function FinancialReviewChartPlot({
   onInspect: (month: string) => void;
   onSelect: (month: string, reason: ReviewReason | null) => void;
 }) {
-  const money = (value: string) => formatExactMoney(value, currency);
+  const money = (value: string) => formatMoney(value, currency);
   const points = chart.points.map((point, index): AmountTrendPoint | null => {
     if (!point) return null;
     const label = formatRecordMonth(point.month);

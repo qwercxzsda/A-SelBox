@@ -67,8 +67,8 @@ test("the page is the year's marketplaces: where the year's differences are", as
     "USD",
     "5",
     ..."3 2 — 0 — — — — — — — —".split(" "),
-    "-3.3002",
-    "-171.8002",
+    "-3.30",
+    "-171.80",
   ]);
   await expect(row(page, "Amazon.ca").locator('[data-column="difference"]')).toHaveCSS(
     "font-weight",
@@ -307,11 +307,11 @@ test("two reasons narrow the counts, totals, cards and order; chips remove them"
     "USD",
     "2",
     ..."1 1 — 0 — — — — — — — —".split(" "),
-    "3.2998",
-    "-171.8002",
+    "3.30",
+    "-171.80",
   ]);
   await expect(cell(page, "Amazon.com", "01").getByRole("button")).toHaveAccessibleName(
-    "Amazon.com, January 2025: 1 difference record, -0.0002 USD",
+    "Amazon.com, January 2025: 1 difference record, -<0.01 USD",
   );
   await expect(cell(page, "Amazon.de", "03").getByRole("button")).toHaveCount(0);
   await expect(cell(page, "Amazon.de", "03").locator(".muted-value")).toHaveText("0");

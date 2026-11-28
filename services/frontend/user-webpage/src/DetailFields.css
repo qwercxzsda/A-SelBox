@@ -4,6 +4,11 @@
   gap: 10px;
 }
 
+/* A review difference reads as the first row of its source record's grid. */
+.difference-fields {
+  margin-bottom: 10px;
+}
+
 .detail-field {
   display: grid;
   align-content: start;

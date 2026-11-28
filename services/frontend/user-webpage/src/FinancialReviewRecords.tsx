@@ -17,10 +17,10 @@ function sameOutcomeRecords(left: QueryKey, right: QueryKey) {
 export function FinancialReviewRecords({
   identity,
   filters,
+  currency,
   pageIndex,
   onPageChange,
   totalCount,
-  currency,
   label,
   items,
   openedKey,
@@ -28,11 +28,11 @@ export function FinancialReviewRecords({
 }: {
   identity: Identity;
   filters: OutcomeFilters;
+  currency: string;
   /** Kept by the month drawer, which starts every other month, reason or group on page 1. */
   pageIndex: number;
   onPageChange: (pageIndex: number) => void;
   totalCount: number;
-  currency: string;
   /** The table name, such as "Difference records". */
   label: string;
   /** The same in running text, such as "difference records". */
@@ -70,8 +70,8 @@ export function FinancialReviewRecords({
             identity={identity}
             label={label}
             outcome={outcome}
-            rows={rows}
             currency={currency}
+            rows={rows}
             placeholder={query.isPlaceholderData}
             showCode={!oneCode}
             openedKey={openedKey}

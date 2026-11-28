@@ -1,7 +1,8 @@
 import { Fragment } from "react";
 import { Button, Skeleton, UnstyledButton, VisuallyHidden } from "@mantine/core";
 import type { MarketplaceCurrencyTotal } from "./api/types.ts";
-import { formatAmount, formatMoney } from "./decimal.ts";
+import { formatAmount, formatExactAmount, formatMoney } from "./decimal.ts";
+import { ExactInPrint } from "./RoundedAmount.tsx";
 import { DisclosureChevron } from "./DisclosureChevron.tsx";
 import { missingFeeRateCount } from "./financial-amounts.ts";
 import { countLabel } from "./pagination.ts";
@@ -14,20 +15,22 @@ import {
 import { inspectableRowProps } from "./inspectable-row.ts";
 
 function Amount({ value, currency }: { value: string | null; currency: string }) {
+  const rounded = formatAmount(value);
+  const parts = rounded.split(",").map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && (
+        <>
+          ,<wbr />
+        </>
+      )}
+      {part}
+    </Fragment>
+  ));
   return (
     <>
-      {formatAmount(value)
-        .split(",")
-        .map((part, index) => (
-          <Fragment key={index}>
-            {index > 0 && (
-              <>
-                ,<wbr />
-              </>
-            )}
-            {part}
-          </Fragment>
-        ))}
+      <ExactInPrint value={value} exact={formatExactAmount(value, currency)}>
+        {parts}
+      </ExactInPrint>
       {value !== null ? <VisuallyHidden> {currency}</VisuallyHidden> : null}
     </>
   );

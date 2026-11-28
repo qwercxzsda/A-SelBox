@@ -66,7 +66,6 @@ export function DocumentComparison({
                     kind="money"
                     value={row[column.key]}
                     currency={charges.currency}
-                    exact
                     showCurrency={false}
                   />
                 );

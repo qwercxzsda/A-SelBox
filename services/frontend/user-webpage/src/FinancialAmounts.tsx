@@ -1,7 +1,7 @@
 import "./FinancialAmounts.css";
 import { Text, type MantineSpacing } from "@mantine/core";
 import type { CurrencyTotal } from "./api/types.ts";
-import { formatMoney } from "./decimal.ts";
+import { RoundedAmount } from "./RoundedAmount.tsx";
 
 import {
   FINANCIAL_AMOUNTS,
@@ -15,7 +15,9 @@ export function FinancialAmounts({ total }: { total: CurrencyTotal }) {
       {FINANCIAL_AMOUNTS.map((field) => (
         <div key={field[0]}>
           <dt>{financialAmountLabel(field, total.missingFeeCount > 0)}</dt>
-          <dd>{formatMoney(total[field[0]], total.currency || null)}</dd>
+          <dd>
+            <RoundedAmount value={total[field[0]]} currency={total.currency || null} showCurrency />
+          </dd>
         </div>
       ))}
     </dl>

@@ -40,7 +40,7 @@ function recordField(row: CanonicalRow) {
   ): DetailField => ({
     key,
     label,
-    value: <ColumnValue kind={kind} value={value} currency={row.currency} exact />,
+    value: <ColumnValue kind={kind} value={value} currency={row.currency} />,
   });
 }
 
@@ -111,7 +111,7 @@ function classificationFields(row: CanonicalRow) {
     field("amount_type", "Type", "type"),
     field("amount_part", "Amount part", "text", recordFieldValue(row, "amount_part")),
     field("reference_id", "Reference ID", "id"),
-    field("fee_base", "Fee base", "text", recordFieldValue(row, "fee_base", true)),
+    field("fee_base", "Fee base", "money"),
     field("selbox_group", "SelBox group", "text", recordFieldValue(row, "selbox_group")),
     field("covered_month", "Covered month", "month"),
   ].filter(({ key }) => row[key] !== null);

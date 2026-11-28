@@ -1,6 +1,7 @@
-import { formatExactAmount } from "./decimal.ts";
+import { RoundedAmount } from "./RoundedAmount.tsx";
 import { StackedValue } from "./StackedValue.tsx";
 
+/** An amount including tax, with the tax beneath. */
 export function ReviewAmountValue({
   amount,
   tax,
@@ -8,12 +9,13 @@ export function ReviewAmountValue({
 }: {
   amount: string | null;
   tax: string | null;
+  /** The review's currency: the amounts print exact to its minor units. */
   currency: string;
 }) {
   return (
     <StackedValue
-      value={formatExactAmount(amount, currency)}
-      details={[["Tax", formatExactAmount(tax, currency)]]}
+      value={<RoundedAmount value={amount} currency={currency} showCurrency={false} />}
+      details={[["Tax", <RoundedAmount value={tax} currency={currency} showCurrency={false} />]]}
     />
   );
 }

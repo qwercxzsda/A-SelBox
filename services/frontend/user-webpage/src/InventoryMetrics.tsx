@@ -1,8 +1,9 @@
 import type { InventoryRow } from "./api/inventory.ts";
 import { DayValue } from "./column-kinds.tsx";
-import { formatExactDecimal, formatMoney } from "./decimal.ts";
+import { formatExactDecimal } from "./decimal.ts";
 import type { InventoryMetricDefinition } from "./inventory-metrics.ts";
 import { recommendationLabel, recommendationTone, healthTone } from "./inventory-options.ts";
+import { RoundedAmount } from "./RoundedAmount.tsx";
 import { MutedValue } from "./StackedValue.tsx";
 import { StatusBadge } from "./StatusBadge.tsx";
 
@@ -19,22 +20,23 @@ export function InventoryMetrics({
     <dl className={className}>
       {fields.map(([key, label]) => {
         const rawValue = row[key];
-        const value =
-          key === "sales_amount_90d" ? (
-            formatMoney(rawValue, row.currency)
-          ) : key === "recommended_ship_in_date" ? (
-            rawValue === null ? (
-              "—"
-            ) : (
-              <DayValue value={rawValue} />
-            )
+        const money = key === "sales_amount_90d";
+        const value = money ? (
+          <RoundedAmount value={rawValue} currency={row.currency} showCurrency />
+        ) : key === "recommended_ship_in_date" ? (
+          rawValue === null ? (
+            "—"
           ) : (
-            formatExactDecimal(rawValue)
-          );
+            <DayValue value={rawValue} />
+          )
+        ) : (
+          formatExactDecimal(rawValue)
+        );
         return (
           <div className="inventory-metric" key={key}>
             <dt>{label}</dt>
-            <dd>{value}</dd>
+            {/* As money, the currency code takes the fixed-width box that lines up points. */}
+            <dd data-kind={money ? "money" : undefined}>{value}</dd>
           </div>
         );
       })}

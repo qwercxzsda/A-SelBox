@@ -1,10 +1,10 @@
 import { Table } from "@mantine/core";
 import { MonthValue } from "./column-kinds.tsx";
-import { formatExactAmount } from "./decimal.ts";
 import type { ReviewTotalKey, ReviewYear } from "./financial-review-model.ts";
 import { inspectableRowProps } from "./inspectable-row.ts";
 import { RecordTable, type RecordColumn } from "./RecordTable.tsx";
 import { ReviewAmountValue } from "./ReviewAmountValue.tsx";
+import { RoundedAmount } from "./RoundedAmount.tsx";
 
 const AMOUNT_COLUMNS: readonly (readonly [ReviewTotalKey, string])[] = [
   ["finances", "Finances"],
@@ -47,7 +47,11 @@ export function FinancialReviewMonthTable({
             </Table.Td>
           ))}
           <Table.Td data-column="running_difference" data-kind="money">
-            {formatExactAmount(runningDifference, review.currency)}
+            <RoundedAmount
+              value={runningDifference}
+              currency={review.currency}
+              showCurrency={false}
+            />
           </Table.Td>
         </Table.Tr>
       ))}

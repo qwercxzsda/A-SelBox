@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { invoiceLineKindLabel } from "../src/amazon-codes.ts";
 import { createApiClient } from "../src/api/client.ts";
+import { formatMoney } from "../src/decimal.ts";
 import { DATASET_CONFIG } from "../src/api/config.ts";
 import { RAW_DATASETS, decodeRawDataset, isRawReport } from "../src/raw-data-view.ts";
 import {
@@ -269,7 +270,7 @@ test("a source record reads its report row by ID and version, or its invoice by 
   assert.equal(calls.length, requests);
 });
 
-test("report drawers list Amazon's printed fields, then SelBox's calculations, with exact amounts", () => {
+test("report drawers list Amazon's printed fields, then SelBox's calculations, amounts rounded with their stored value", () => {
   const storage = {
     id: "row-1",
     seller_namespace: "seller-a",
@@ -301,9 +302,16 @@ test("report drawers list Amazon's printed fields, then SelBox's calculations, w
     ledger_first_month: "2026-07-01",
     ledger_last_month: "2026-08-01",
   };
-  const pairs = (fields) => fields.map(({ label, value }) => [label, value]);
+  // An amount carries only its stored value; the drawer formats it in the row's currency
+  // (formatMoney through RoundedAmount) and shows the exact line beneath when they differ.
+  const pairs = (fields, currency = null) =>
+    fields.map((field) =>
+      "amount" in field
+        ? [field.label, formatMoney(field.amount, currency), field.amount]
+        : [field.label, field.value],
+    );
   assert.equal(rawRecordContext("storage", storage), "X000000001 · Amazon.sg · July 2026");
-  assert.deepEqual(pairs(rawRecordFields("storage", storage)), [
+  assert.deepEqual(pairs(rawRecordFields("storage", storage), storage.currency), [
     ["ASIN", "B000000001"],
     ["FNSKU", "X000000001"],
     ["Fulfillment center", "'SIN8'"],
@@ -313,7 +321,7 @@ test("report drawers list Amazon's printed fields, then SelBox's calculations, w
     ["Estimated total item volume", "0.0008 cubic meters"],
     ["Month of charge", "July 2026"],
     ["Storage rate", "13.2 SGD per cubic meter"],
-    ["Estimated monthly storage fee", "0.0123 SGD"],
+    ["Estimated monthly storage fee", "0.01 SGD", "0.0123"],
   ]);
   // European, Japanese and North American reports state a base rate and a surcharge rate, with
   // the storage utilization ratio and Amazon's split of the fee.
@@ -329,26 +337,26 @@ test("report drawers list Amazon's printed fields, then SelBox's calculations, w
     est_sus: "0.0061",
     currency: "USD",
   };
-  assert.deepEqual(pairs(rawRecordFields("storage", twoRates)).slice(6), [
+  assert.deepEqual(pairs(rawRecordFields("storage", twoRates), twoRates.currency).slice(6), [
     ["Estimated total item volume", "0.0008 cubic feet"],
     ["Month of charge", "July 2026"],
     ["Storage utilization ratio", "27.5 weeks"],
     ["Base rate", "0.78 USD per cubic foot"],
     ["Utilization surcharge rate", "0.12 USD per cubic foot"],
     ["Estimated volume for surcharge", "0.0007 cubic feet"],
-    ["Estimated base storage fee", "0.0062 USD"],
-    ["Estimated utilization surcharge", "0.0061 USD"],
-    ["Estimated monthly storage fee", "0.0123 USD"],
+    ["Estimated base storage fee", "0.01 USD", "0.0062"],
+    ["Estimated utilization surcharge", "0.01 USD", "0.0061"],
+    ["Estimated monthly storage fee", "0.01 USD", "0.0123"],
   ]);
   // Amazon prints ">52" when the ratio has no number.
   assert.deepEqual(
     pairs(rawRecordFields("storage", { ...twoRates, storage_utilization_ratio: ">52" }))[8],
     ["Storage utilization ratio", ">52 weeks"],
   );
-  assert.deepEqual(pairs(rawRecordCalculations("storage", storage)), [
+  assert.deepEqual(pairs(rawRecordCalculations("storage", storage), storage.currency), [
     ["Marketplace", "Amazon.sg"],
-    ["Base amount", "0.0123 SGD"],
-    ["Tax added", "0.00111 SGD"],
+    ["Base amount", "0.01 SGD", "0.0123"],
+    ["Tax added", "<0.01 SGD", "0.00111"],
     ["Inventory ledger months", "July 2026 – August 2026"],
   ]);
   assert.deepEqual(
@@ -375,10 +383,12 @@ test("report drawers list Amazon's printed fields, then SelBox's calculations, w
     tax_rate_stated: "1000",
   };
   assert.equal(rawRecordContext("ad_invoices", invoice), "INVOICE-1 · Amazon.sg");
-  const facts = Object.fromEntries(pairs(rawRecordFields("ad_invoices", invoice)));
+  const facts = Object.fromEntries(
+    pairs(rawRecordFields("ad_invoices", invoice), invoice.currency),
+  );
   assert.equal(facts.Status, "Paid in full");
   assert.equal(facts["Billing period"], "2026-01-24 – 2026-02-27");
-  assert.equal(facts["Amount due"], "350 JPY");
+  assert.equal(facts["Amount due"], "350.00 JPY");
   assert.equal(facts["Tax rate as stated"], "1000");
   assert.equal(facts["Tax name"], "—");
   for (const [rate, label] of [
@@ -422,22 +432,18 @@ test("report drawers list Amazon's printed fields, then SelBox's calculations, w
     base_amount: "0",
     tax_amount: "0",
   };
-  assert.equal(
-    rawRecordFields("removal_orders", zeroFee).find(({ key }) => key === "fee_amount").value,
-    "0",
-  );
+  const removalFee = (row) => pairs(rawRecordFields("removal_orders", row), row.currency).at(-1);
+  assert.deepEqual(removalFee(zeroFee), ["Removal fee", "0.00", "0.00"]);
   assert.deepEqual(
-    rawRecordCalculations("removal_orders", zeroFee)
-      .slice(0, 2)
-      .map(({ value }) => value),
-    ["0", "0"],
+    pairs(rawRecordCalculations("removal_orders", zeroFee), zeroFee.currency).slice(0, 2),
+    [
+      ["Base amount", "0.00", "0"],
+      ["Tax included", "0.00", "0"],
+    ],
   );
   // A fee Amazon printed empty stays unknown.
   const noFee = { ...zeroFee, fee_amount: null, base_amount: null, tax_amount: null };
-  assert.equal(
-    rawRecordFields("removal_orders", noFee).find(({ key }) => key === "fee_amount").value,
-    "—",
-  );
+  assert.deepEqual(removalFee(noFee), ["Removal fee", "—", null]);
 });
 
 test("a report fee says whether SelBox's tax is inside it or added on top, and nothing else", () => {
@@ -447,16 +453,18 @@ test("a report fee says whether SelBox's tax is inside it or added on top, and n
     tax_amount,
     currency,
   });
-  assert.equal(reportTaxNote(row("1100", "1000", "100")), "Tax included: 100");
-  assert.equal(reportTaxNote(row("1000", "1000", "100")), "Tax added: 100");
-  assert.equal(reportTaxNote(row("0.12", "0.12", "0.012", "AUD")), "Tax added: 0.012");
+  // The note carries the stored tax; the cell rounds it on screen and prints it exact.
+  const note = (label, amount) => ({ label, amount });
+  assert.deepEqual(reportTaxNote(row("1100", "1000", "100")), note("Tax included", "100"));
+  assert.deepEqual(reportTaxNote(row("1000", "1000", "100")), note("Tax added", "100"));
+  assert.deepEqual(reportTaxNote(row("0.12", "0.12", "0.002", "AUD")), note("Tax added", "0.002"));
   // Exact decimals: trailing zeros and sub-cent digits compare as numbers, never rounded.
   assert.equal(reportTaxLabel(row("0.0123000", "0.0123", "0")), "Tax included");
   assert.equal(reportTaxLabel(row("-1.10", "-1", "-0.1")), "Tax included");
   assert.equal(reportTaxLabel(row(null, null, null)), null);
   assert.equal(reportTaxNote(row(null, null, null)), null);
   // Amazon prints some zero removal fees without a currency: a known zero, not "—".
-  assert.equal(reportTaxNote(row("0.00", "0", "0", null)), "Tax included: 0");
+  assert.deepEqual(reportTaxNote(row("0.00", "0", "0", null)), note("Tax included", "0"));
   assert.throws(() => reportTaxLabel(row("1100", "1000", "99.999")), /neither base 1000 plus tax/);
   assert.throws(() => reportTaxLabel(row("55", null, null)), /needs its base and tax/);
 });

@@ -110,8 +110,8 @@ test("payout report details export a summary document and a CSV of every record 
   expect(csv.startsWith(BOM)).toBe(true);
   expect(csv.slice(1).split("\r\n")).toEqual([
     "Posting date,SKU,Marketplace,Source,Type,Type group,Type code,Quantity,Base amount,Tax amount,Reported amount,Service fee,Fee rate (%),Fee status,Company amount,Currency",
-    "2026-06-12,'=FORMULA-SKU,Amazon.com,Finances,Product sales,Sales & refunds,PRODUCT_SALES,2,1100.5,0,1100.5,-55.025,5,Fee applied,1045.475,USD",
-    '2026-06-10,"Quoted ""SKU"", one",Amazon.com,Monthly storage report,Storage fees,Storage & inventory,STORAGE_FEES,,0,0,0,0,,Fee not applicable,0,USD',
+    "2026-06-12,'=FORMULA-SKU,Amazon.com,Finances,Product sales,Sales & refunds,PRODUCT_SALES,2,1100.50,0.00,1100.50,-55.025,5,Fee applied,1045.475,USD",
+    '2026-06-10,"Quoted ""SKU"", one",Amazon.com,Monthly storage report,Storage fees,Storage & inventory,STORAGE_FEES,,0.00,0.00,0.00,0.00,,Fee not applicable,0.00,USD',
     "",
   ]);
   await expect(exportButton).toBeFocused();
@@ -135,11 +135,13 @@ test("payout report details export a summary document and a CSV of every record 
     "Reported amount1,100.50",
     "Service fee−55.00",
     "Company amount1,045.50",
-    "Amounts in USD",
-    "Sales & refunds1,100.50−55.031,045.481",
-    "Product sales1,100.50−55.031,045.481",
-    "Storage fees0.000.000.001",
-    "Total1,100.50−55.031,045.482",
+    // The statement carries the stored amounts, never rounded, each table column padded to
+    // its longest scale (at least cents) so the decimal points line up.
+    "Amounts in USD, exact as stored.",
+    "Sales & refunds1,100.50−55.0251,045.4751",
+    "Product sales1,100.50−55.0251,045.4751",
+    "Storage fees0.000.0000.0001",
+    "Total1,100.50−55.0251,045.4752",
   ])
     expect(printed.text).toContain(text);
   expect(printed.text).not.toContain("Records1");
@@ -147,6 +149,9 @@ test("payout report details export a summary document and a CSV of every record 
   await page.emulateMedia({ media: "print" });
   const statement = page.getByRole("article", { name: "Payout report summary" });
   await expect(statement).toBeVisible();
+  await expect(statement.getByRole("row", { name: /^Product sales/ })).toHaveText(
+    "Product sales1,100.50−55.0251,045.4751",
+  );
   await expect(drawer).toBeHidden();
   await page.evaluate(() => globalThis.dispatchEvent(new Event("afterprint")));
   await page.emulateMedia({ media: "screen" });
@@ -280,11 +285,11 @@ test("transaction totals export the scope's summary and transactions, newest fir
     "Period2026-03-15 (UTC)",
     "CurrencyUSD",
     "MarketplaceAmazon.com",
-    "Reported amount13.37",
-    "Known company amount6.22",
+    "Reported amount13.370370367037037034",
+    "Known company amount6.220370367037037034",
     "leaves out 2 records without a fee rate",
     "2 missing fee rates",
-    "Total13.37−0.156.225",
+    "Total13.370370367037037034−0.156.2203703670370370345",
   ])
     expect(printed.text).toContain(text);
   await page.evaluate(() => globalThis.dispatchEvent(new Event("afterprint")));

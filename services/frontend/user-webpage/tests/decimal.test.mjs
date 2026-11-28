@@ -7,6 +7,7 @@ import {
   formatExactDecimal,
   formatExactMoney,
   formatMoney,
+  hasHiddenDecimals,
   sumExactDecimals,
 } from "../src/decimal.ts";
 
@@ -67,17 +68,43 @@ test("expands scientific notation before rounding monetary amounts", () => {
   assert.equal(formatAmount("1.005e2"), "100.50");
   assert.equal(formatAmount("5e-3"), "0.01");
   assert.equal(formatAmount("-5E-3"), "-0.01");
-  assert.equal(formatAmount("4.999e-3"), "0.00");
+  assert.equal(formatAmount("4.999e-3"), "<0.01");
   assert.equal(formatAmount(".5e+2"), "50.00");
   assert.equal(formatMoney("999995e-3", "EUR"), "1,000.00 EUR");
 });
 
-test("normalizes signed and rounded zero without hiding a negative cent", () => {
+test("normalizes signed zero without hiding a negative cent", () => {
   assert.equal(formatAmount("-0"), "0.00");
   assert.equal(formatAmount("-0.000e99"), "0.00");
-  assert.equal(formatAmount("-0.004999999999999999"), "0.00");
-  assert.equal(formatMoney("-0.000000000000000001", "USD"), "0.00 USD");
+  assert.equal(formatMoney("-0.000", "USD"), "0.00 USD");
   assert.equal(formatMoney("-0.005", "USD"), "-0.01 USD");
+});
+
+test("an amount that is not zero never reads as zero", () => {
+  for (const [value, expected] of [
+    ["0.0002", "<0.01"],
+    ["-0.0002", "-<0.01"],
+    ["0.004999999999999999", "<0.01"],
+    ["-0.004999999999999999", "-<0.01"],
+    ["1e-30", "<0.01"],
+    ["0.005", "0.01"],
+    ["-0.005", "-0.01"],
+    ["0.01", "0.01"],
+  ])
+    assert.equal(formatAmount(value), expected, value);
+  assert.equal(formatMoney("0.0002", "USD"), "<0.01 USD");
+  assert.equal(formatMoney("-0.000000000000000001", "usd"), "-<0.01 USD");
+  assert.equal(formatMoney("0.0002", "JPY"), "<0.01 JPY");
+  // Without a currency only a known zero is shown; a sub-cent amount is unknown.
+  assert.equal(formatMoney("0.0002", null), "—");
+  assert.equal(formatMoney("-0.0002", null), "—");
+});
+
+test("a stored amount has hidden decimals only beyond the two shown", () => {
+  for (const value of ["0.001", "-0.0002", "1.005", "1e-3", "12.3450"])
+    assert.equal(hasHiddenDecimals(value), true, value);
+  for (const value of ["0", "12", "12.3", "-12.34", "12.3400", "1.5e1", null, "NaN"])
+    assert.equal(hasHiddenDecimals(value), false, String(value));
 });
 
 test("sums decimal aggregate buckets exactly while preserving unknown totals", () => {
@@ -103,7 +130,7 @@ test("rounds totals only after exact aggregation of unrounded amounts", () => {
   assert.equal(formatMoney(halfCentCharges, "USD"), "0.01 USD");
   const difference = sumExactDecimals(["12345678901234567890.005", "-12345678901234567890.004"]);
   assert.equal(difference, "0.001");
-  assert.equal(formatAmount(difference), "0.00");
+  assert.equal(formatAmount(difference), "<0.01");
 });
 
 test("expands decimal exponents exactly and normalizes signed zero", () => {

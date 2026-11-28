@@ -86,7 +86,8 @@ for (const role of ["member", "administrator"]) {
     await expect(details(page)).toBeVisible();
     expect(fixture.requests).toHaveLength(reads);
     for (const [label, value] of [
-      ["Sales", "9,007,199,254,740,993.12 USD"],
+      // One SKU's details state the exact sales amount beneath the rounded one.
+      ["Sales", "9,007,199,254,740,993.12 USDExact: 9,007,199,254,740,993.123456789 USD"],
       ["Units shipped", "101"],
       ["Available", "0"],
       ["Inbound", "19"],

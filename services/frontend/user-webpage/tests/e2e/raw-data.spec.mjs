@@ -124,7 +124,7 @@ test("each source's page summary counts what one of its rows is, in Amazon's ter
   }
 });
 
-test("each report lists Amazon's columns with exact amounts and opens its record drawer", async ({
+test("each report lists Amazon's columns with rounded amounts and opens its record drawer", async ({
   page,
 }) => {
   const fixture = await administrator(page);
@@ -147,7 +147,7 @@ test("each report lists Amazon's columns with exact amounts and opens its record
         "B000000001",
         "'PHX7'",
         "61.97",
-        "0.0123 USD",
+        "0.01 USD",
         "Tax included: 0.00",
       ],
       "Monthly storage fee details",
@@ -175,12 +175,12 @@ test("each report lists Amazon's columns with exact amounts and opens its record
         "X000000101",
         "365+",
         "0.12 AUD",
-        "Tax added: 0.012",
+        "Tax added: 0.01",
       ],
       "Aged storage fee details",
       "X000000101 · Amazon.com.au · July 2026",
       ["Snapshot date (UTC)", "2026-07-14 15:00:00"],
-      ["Tax added", "0.012 AUD"],
+      ["Tax added", "0.01 AUDExact: 0.012 AUD"],
       "Australia",
     ],
     [
@@ -206,13 +206,13 @@ test("each report lists Amazon's columns with exact amounts and opens its record
         "REMOVAL-SKU-1",
         "Sellable",
         "Disposed: 2",
-        "55 JPY",
-        "Tax included: 5",
+        "55.00 JPY",
+        "Tax included: 5.00",
       ],
       "Removal order details",
       "REMOVAL-1 · X000000201 · Sellable · Japan",
       ["In-process quantity", "1"],
-      ["Tax included", "5 JPY"],
+      ["Tax included", "5.00 JPY"],
       "Japan",
     ],
   ]) {
@@ -223,6 +223,9 @@ test("each report lists Amazon's columns with exact amounts and opens its record
     await expect(headers(page).filter({ hasText: "Seller account" })).toHaveCount(0);
     const row = table(page).getByRole("row").nth(1);
     for (const value of firstRow) await expect(row).toContainText(value);
+    // Print swaps in the stored amount only where two decimals hide part of it: a yen amount
+    // without decimals prints as the screen shows it.
+    if (firstRow.includes("55.00 JPY")) await expect(row.locator("[data-exact]")).toHaveCount(0);
     await row.click();
     const drawer = page.getByRole("dialog", { name: title, exact: true });
     await expect(drawer.locator(".detail-drawer-context")).toHaveText(context);
@@ -296,7 +299,7 @@ test("a monthly storage row shows Amazon's quantity, volume and rate in the form
         ["Base rate", "0.78 USD per cubic foot"],
         ["Utilization surcharge rate", "0 USD per cubic foot"],
         ["Estimated volume for surcharge", "0.0051 cubic feet"],
-        ["Estimated base storage fee", "0.0123 USD"],
+        ["Estimated base storage fee", "0.01 USDExact: 0.0123 USD"],
         ["Estimated utilization surcharge", "0.00 USD"],
       ],
     ],

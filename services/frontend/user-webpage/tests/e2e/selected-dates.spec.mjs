@@ -177,7 +177,8 @@ test("manual dates include endpoints, support open ranges, and expose currencies
 
   await applySummaryDates(page, "2026-01-11", "");
 
-  await expect(amount(selected, "Reported amount", "JPY")).toHaveText("0.00 JPY");
+  // A total that is not zero never reads as zero.
+  await expect(amount(selected, "Reported amount", "JPY")).toHaveText("<0.01 JPY");
   await expect
     .poll(() => fixture.requests.at(-1).params.getAll("posted_at"))
     .toEqual(["gte.2026-01-11T00:00:00.000000Z"]);

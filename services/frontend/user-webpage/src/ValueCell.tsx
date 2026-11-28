@@ -6,7 +6,6 @@ export function ValueCell({
   value,
   tone,
   currency,
-  exact,
   showCurrency,
   ...cell
 }: ColumnValueProps & Omit<TableTdProps, "children">) {
@@ -17,7 +16,6 @@ export function ValueCell({
         value={value}
         tone={tone}
         currency={currency}
-        exact={exact}
         showCurrency={showCurrency}
       />
     </Table.Td>

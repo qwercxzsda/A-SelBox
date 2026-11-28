@@ -1,22 +1,16 @@
-import {
-  formatExactAmount,
-  formatMoney,
-  formatAmount,
-  formatExactMoney,
-  formatExactDecimal,
-} from "./decimal.ts";
+import { formatExactDecimal } from "./decimal.ts";
 import { formatRecordDate, formatRecordDay, formatRecordMonth } from "./date-display.ts";
 import { humanizeCode } from "./categories.ts";
 import { StatusBadge, type StatusTone } from "./StatusBadge.tsx";
 import { TransactionTypeValue } from "./TransactionTypeValue.tsx";
 import { MutedValue } from "./StackedValue.tsx";
+import { RoundedAmount } from "./RoundedAmount.tsx";
 import "./column-kinds.css";
 
 interface ValueProps {
   value: string;
   currency?: string | null;
   showCurrency?: boolean;
-  exact?: boolean;
   tone?: StatusTone;
 }
 
@@ -56,12 +50,8 @@ function IdValue({ value }: ValueProps) {
   );
 }
 
-function MoneyValue({ value, currency, exact, showCurrency = currency !== undefined }: ValueProps) {
-  if (exact)
-    return showCurrency
-      ? formatExactMoney(value, currency ?? null)
-      : formatExactAmount(value, currency ?? null);
-  return showCurrency ? formatMoney(value, currency ?? null) : formatAmount(value);
+function MoneyValue({ value, currency, showCurrency = currency !== undefined }: ValueProps) {
+  return <RoundedAmount value={value} currency={currency ?? null} showCurrency={showCurrency} />;
 }
 
 function PercentValue({ value }: ValueProps) {
