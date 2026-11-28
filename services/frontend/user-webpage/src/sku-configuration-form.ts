@@ -10,7 +10,7 @@ import type {
   SkuConfigurationRequirement,
 } from "./api/sku-configuration-types.ts";
 
-/** The fee rate rule, shared by period fields and Change rate from date. */
+/** The fee rate rule, shared by period fields and Change fee rate. */
 export const FEE_RATE_ERROR = "Enter 0–100, up to 6 decimals.";
 
 export interface SkuFormIssue {
@@ -213,18 +213,13 @@ export function isFormPath(path: string, periodCount: number): boolean {
   );
 }
 
-/**
- * Keeps visited period paths on their periods after `count` periods are inserted at `index`, or
- * removed from it when `count` is negative.
- */
-export function movePeriodPaths(paths: readonly string[], index: number, count: number): string[] {
+/** Drops the visited paths of the removed period `index` and moves later periods' paths up one. */
+export function removePeriodPaths(paths: readonly string[], index: number): string[] {
   return paths.flatMap((path) => {
     const match = /^periods\.(\d+)\.(\w+)$/.exec(path);
     const period = match ? Number(match[1]) : -1;
     if (!match || period < index) return [path];
-    return period >= index - Math.min(count, 0)
-      ? [`periods.${String(period + count)}.${match[2]}`]
-      : [];
+    return period > index ? [`periods.${String(period - 1)}.${match[2]}`] : [];
   });
 }
 

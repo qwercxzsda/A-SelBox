@@ -24,6 +24,13 @@
   padding: var(--ui-drawer-padding);
 }
 
+/* The drawer header already separates the first section from the title. */
+.editing-drawer-details > .detail-section:first-child {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
+}
+
 .editing-drawer-layout {
   display: flex;
   flex-direction: column;

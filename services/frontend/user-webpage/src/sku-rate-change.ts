@@ -8,31 +8,20 @@ import { isCalendarDate } from "./api/filters.ts";
 export const RATE_CHANGE_FIELDS = ["effectiveDate", "feeRatePercent"] as const;
 export type RateChangeField = (typeof RATE_CHANGE_FIELDS)[number];
 
-export interface FeeRateChangeDraft {
-  periodIndex: number;
-  effectiveDate: string;
-  feeRatePercent: string;
-  /** Fields that show their errors: left by the user, or all of them after Apply. */
-  visited: RateChangeField[];
-}
-
-export function newFeeRateChange(periodIndex: number): FeeRateChangeDraft {
-  return { periodIndex, effectiveDate: "", feeRatePercent: "", visited: [] };
-}
-
-/** Whether a rate change holds typed input; an untouched one is not an edit to keep. */
-export function hasRateChangeInput(draft: FeeRateChangeDraft | null): boolean {
-  return draft !== null && (draft.effectiveDate !== "" || draft.feeRatePercent !== "");
-}
-
-/** The new date and rate on their own, before any period is chosen. */
+/**
+ * The new date and rate on their own, before any period is chosen;
+ * spaces around the rate are ignored.
+ */
 export function rateChangeFieldErrors({
   effectiveDate,
   feeRatePercent,
-}: Pick<FeeRateChangeDraft, "effectiveDate" | "feeRatePercent">) {
+}: {
+  effectiveDate: string;
+  feeRatePercent: string;
+}) {
   return {
     effectiveDate: isCalendarDate(effectiveDate) ? undefined : FEE_DATE_ERROR,
-    feeRatePercent: isFeeRate(feeRatePercent) ? undefined : FEE_RATE_ERROR,
+    feeRatePercent: isFeeRate(feeRatePercent.trim()) ? undefined : FEE_RATE_ERROR,
   };
 }
 
@@ -52,38 +41,22 @@ export function periodContains(period: SkuConfigurationPeriod, day: string): boo
   return period.valid_from <= day && (period.valid_to === null || day < period.valid_to);
 }
 
-/** Split one existing interval without changing coverage or rounding its rate. */
-export function planFeeRateChange(
+/**
+ * Splits period `index` at `day`, which it contains, without changing coverage or rounding the
+ * rate: the old rate up to `day` (none when `day` is the start) and `rate` from it to the old end.
+ */
+export function splitFeePeriod(
   periods: readonly SkuConfigurationPeriod[],
-  draft: Pick<FeeRateChangeDraft, "periodIndex" | "effectiveDate" | "feeRatePercent">,
-) {
-  const period =
-    Number.isSafeInteger(draft.periodIndex) && draft.periodIndex >= 0
-      ? periods.at(draft.periodIndex)
-      : undefined;
-  const fieldErrors = rateChangeFieldErrors(draft);
-  const errors: { period?: string; effectiveDate?: string; feeRatePercent?: string } = {};
-  if (!period || !isChangeablePeriod(period))
-    errors.period = "Complete this period's marketplace and dates first.";
-  if (fieldErrors.effectiveDate) errors.effectiveDate = fieldErrors.effectiveDate;
-  else if (period && !periodContains(period, draft.effectiveDate))
-    errors.effectiveDate = "Choose a date inside this period.";
-  if (fieldErrors.feeRatePercent) errors.feeRatePercent = fieldErrors.feeRatePercent;
-  if (!period || Object.keys(errors).length) return { errors, plan: null };
-  const replacement = [
-    ...(draft.effectiveDate > period.valid_from
-      ? [{ ...period, valid_to: draft.effectiveDate }]
-      : []),
-    { ...period, valid_from: draft.effectiveDate, fee_rate_percent: draft.feeRatePercent },
-  ];
-  return {
-    errors,
-    plan: {
-      before: period,
-      replacement,
-      periods: periods.flatMap((entry, index) =>
-        index === draft.periodIndex ? replacement : [{ ...entry }],
-      ),
-    },
-  };
+  index: number,
+  day: string,
+  rate: string,
+): SkuConfigurationPeriod[] {
+  return periods.flatMap((period, at) =>
+    at !== index
+      ? [{ ...period }]
+      : [
+          ...(day > period.valid_from ? [{ ...period, valid_to: day }] : []),
+          { ...period, valid_from: day, fee_rate_percent: rate },
+        ],
+  );
 }

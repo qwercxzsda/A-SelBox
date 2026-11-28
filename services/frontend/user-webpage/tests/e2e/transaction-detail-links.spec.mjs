@@ -4,6 +4,7 @@ import { selectColumnOptions } from "./table-actions.mjs";
 import { COMPANY, item as feeItem, feeDetails, feeRow } from "./sku-configuration-fixtures.mjs";
 import { liveRow } from "./api-fixtures.mjs";
 import { deferred, mockSupabase, rowWithSku, signIn } from "./fixtures.mjs";
+import { expectActionsOnSecondRow } from "./drawer-header-layout.mjs";
 
 const details = (page) => page.getByRole("dialog", { name: "Transaction details", exact: true });
 
@@ -138,6 +139,8 @@ for (const role of ["member", "administrator"]) {
       await expect(drawer.locator(".detail-drawer-actions button")).toHaveText(
         role === "administrator" ? ["Fee periods", "Source record"] : ["Fee periods"],
       );
+      // On a phone the actions take a second header row, as in Fee details.
+      if (role === "member") await expectActionsOnSecondRow(drawer);
       expect(fixture.referenceAssignmentRequests).toHaveLength(0);
       if (role === "administrator") {
         await drawer.getByRole("button", { name: "Additional details" }).click();

@@ -191,7 +191,8 @@ export function FinanceWorkspace(props: WorkspaceProps) {
         search,
         pageIndex: 0,
         selectedSku: exact?.key ?? null,
-        rateBatch: exact ? null : current.rateBatch,
+        // Only the checked SKUs' rate change survives; one SKU's belongs to its Fee details.
+        rateChange: !exact && current.rateChange?.sku === null ? current.rateChange : null,
         reviewing: false,
       }));
       setTab(destination);

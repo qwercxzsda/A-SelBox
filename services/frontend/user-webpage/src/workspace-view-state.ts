@@ -7,7 +7,7 @@ import { normalizeDatasetFilters } from "./dataset-filters.ts";
 import type { SkuConfigurationChange } from "./api/sku-configuration-types.ts";
 import type { InventoryPageOptions } from "./inventory-view.ts";
 import type { FeeStatus } from "./fee-status.ts";
-import type { FeeRateChangeDraft, RateChangeField } from "./sku-rate-change.ts";
+import type { RateChangeField } from "./sku-rate-change.ts";
 import type { SaveError } from "./save-error.ts";
 
 export type InventoryViewState = InventoryPageOptions & { selectedRowId: string | null };
@@ -25,13 +25,13 @@ export interface FeeEditorState {
   isNew: boolean;
   form: SkuConfigurationChange;
   submitError: string | null;
-  rateChange: FeeRateChangeDraft | null;
   /** Form paths the user typed into or left; a blank field shows its error only after that. */
   visited: string[];
 }
 
-/** The Change fee rate drawer for the checked SKUs: its fields, kept like any other draft. */
-export interface FeeRateBatchState {
+/** Change fee rate for one SKU (`sku`) or for the checked SKUs (`sku` null), with its fields. */
+export interface FeeRateChangeState {
+  sku: string | null;
   marketplaces: string[];
   effectiveDate: string;
   feeRatePercent: string;
@@ -60,7 +60,7 @@ export interface FeeViewState {
   savePending: boolean;
   /** SKUs checked for a multi-SKU change; kept across paging, filtering and reloads. */
   checkedSkus: string[];
-  rateBatch: FeeRateBatchState | null;
+  rateChange: FeeRateChangeState | null;
 }
 
 /** The unfinished editors with the open one among them, for leaving it without closing it. */
@@ -134,6 +134,6 @@ export function createFeeViewState(): FeeViewState {
     reviewing: false,
     savePending: false,
     checkedSkus: [],
-    rateBatch: null,
+    rateChange: null,
   };
 }

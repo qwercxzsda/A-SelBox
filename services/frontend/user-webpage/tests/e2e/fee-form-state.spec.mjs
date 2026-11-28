@@ -7,31 +7,29 @@ import {
   version,
   editor,
   review,
-  openEditor,
   openReview,
   stageRate,
+  feeDetails,
+  feeRow,
 } from "./sku-configuration-fixtures.mjs";
 
-test("changing company keeps the proposed periods and both edits survive reload", async ({
+test("a staged rate change is edited like any draft and both edits survive reload", async ({
   page,
 }) => {
   const fixture = await setup(page);
-  await openEditor(page);
-  await editor(page)
-    .getByRole("button", { name: "Change rate from date for period 1", exact: true })
-    .click();
-  const helper = editor(page).getByRole("region", { name: "Change rate from date", exact: true });
-  await helper
-    .getByLabel("New rate effective from (inclusive)", { exact: true })
-    .fill("2026-09-02");
-  await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.123456");
+  await feeRow(page, "S1").press("Enter");
+  await feeDetails(page).getByRole("button", { name: "Change rate for S1", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Change fee rate", exact: true });
+  await form.getByLabel("New rate effective from (inclusive)", { exact: true }).fill("2026-09-02");
+  await form.getByLabel("New fee rate (%)", { exact: true }).fill("6.123456");
+  await form.getByRole("button", { name: "Review and save", exact: true }).click();
+  await review(page).getByRole("button", { name: "Edit S1", exact: true }).click();
+  await expect(editor(page).getByLabel("Fee rate 2 (%)", { exact: true })).toHaveValue("6.123456");
   await editor(page).getByLabel("Company", { exact: true }).fill("Beta Company");
   await page.getByRole("option", { name: "Beta Company", exact: true }).click();
-  await expect(helper.getByRole("group", { name: "Proposed periods" })).toBeVisible();
 
   await page.reload();
   await expect(editor(page).getByLabel("Company", { exact: true })).toHaveValue("Beta Company");
-  await helper.getByRole("button", { name: "Apply", exact: true }).click();
   await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
   await openReview(page);
   await review(page).getByRole("button", { name: "Save all changes", exact: true }).click();

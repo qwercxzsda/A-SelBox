@@ -1,6 +1,5 @@
 import { useDiscardConfirmation } from "./DiscardConfirmation.tsx";
 import {
-  Fragment,
   useEffect,
   useRef,
   useState,
@@ -25,8 +24,6 @@ import {
 import type { FeeEditorState } from "./workspace-view-state.ts";
 import "./EditingDrawer.css";
 import "./SkuConfigurationDrawer.css";
-import { SkuRateChange } from "./SkuRateChange.tsx";
-import { hasRateChangeInput } from "./sku-rate-change.ts";
 import { useSkuEditorForm } from "./use-sku-editor-form.ts";
 import { SkuConfigurationMetadata } from "./SkuConfigurationMetadata.tsx";
 import { HelpPopover } from "./HelpPopover.tsx";
@@ -61,14 +58,13 @@ export function SkuConfigurationEditor({
   onShowTransactions: () => void;
   onBackToDetails: () => void;
 }) {
-  const { form, loadDraft, applyRateChange, visit, startRateChange, setRateChange, removePeriod } =
-    useSkuEditorForm(editing, onEditingChange);
+  const { form, loadDraft, visit, removePeriod } = useSkuEditorForm(editing, onEditingChange);
   const values = form.values;
   const { isNew, submitError } = editing;
   const { ask, confirmation } = useDiscardConfirmation();
   const [original, setOriginal] = useState(() => createSkuDraft(item));
   const subject = values.sku || "new SKU";
-  const hasEdits = hasRateChangeInput(editing.rateChange) || !sameSkuDraft(values, original);
+  const hasEdits = !sameSkuDraft(values, original);
   const skuInput = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -80,7 +76,6 @@ export function SkuConfigurationEditor({
   const marketplaceInputs = useRef(new Map<number, HTMLSelectElement>());
   const addPeriodButton = useRef<HTMLButtonElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
-  const periodCards = useRef(new Map<number, HTMLElement>());
   const pendingPeriodFocus = useRef<number | "add" | null>(null);
   useEffect(() => {
     if (pendingPeriodFocus.current === null) return;
@@ -110,18 +105,26 @@ export function SkuConfigurationEditor({
   );
   const coverageIssues = issues.filter((issue) => issue.gap);
   const fieldIssues = issues.filter((issue) => showsFieldError(issue, values, editing.visited));
-  const initialIssue =
-    editing.rateChange === null ? issues.find((issue) => issue.field) : undefined;
+  // The first field with an issue takes the first focus, else the first period's marketplace;
+  // marking it lets the drawer's focus trap pick it when the drawer itself opens.
+  const initialIssue = issues.find((issue) => issue.field);
   const initialPeriodField =
     initialIssue?.field === "company_id" || initialIssue?.field === "sku"
       ? undefined
       : initialIssue?.field;
+  const initialPeriodFocus = (index: number) =>
+    initialIssue
+      ? initialIssue.periodIndex === index
+        ? initialPeriodField
+        : undefined
+      : index === 0
+        ? "marketplace_name"
+        : undefined;
   const unavailableCompany = values.company_id !== null && !knownCompanyIds.has(values.company_id);
   const stale = values.expected_version_id !== item.assignment_version_id;
   const existingSku = isNew && knownSkus.includes(values.sku);
   function stageDraft(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (editing.rateChange !== null) return;
     const skuIssue = issues.find((issue) => issue.field === "sku");
     if (skuIssue) {
       showSkuError(skuIssue.message);
@@ -253,54 +256,21 @@ export function SkuConfigurationEditor({
             </HelpPopover>
           </Group>
           {values.periods.length === 0 ? <Text size="sm">No fee periods</Text> : null}
-          {values.periods.map((period, index) => (
-            <Fragment key={index}>
-              <SkuFeePeriodEditor
-                form={form}
-                index={index}
-                issues={fieldIssues}
-                initialFocusField={
-                  initialIssue?.periodIndex === index ? initialPeriodField : undefined
-                }
-                rateChangeOpen={editing.rateChange !== null}
-                marketplaceRef={(element) => {
-                  if (element) marketplaceInputs.current.set(index, element);
-                  else marketplaceInputs.current.delete(index);
-                }}
-                cardRef={(element) => {
-                  if (element) periodCards.current.set(index, element);
-                  else periodCards.current.delete(index);
-                }}
-                onRemove={() => {
-                  handleRemovePeriod(index);
-                }}
-                onChangeRate={() => {
-                  startRateChange(index);
-                }}
-              />
-              {editing.rateChange?.periodIndex === index ? (
-                <SkuRateChange
-                  sku={values.sku}
-                  periods={values.periods}
-                  draft={editing.rateChange}
-                  onChange={setRateChange}
-                  onApply={(periods) => {
-                    const target =
-                      editing.rateChange?.effectiveDate === period.valid_from ? index : index + 1;
-                    applyRateChange(index, periods);
-                    // The next step is Review and save; the new period scrolls into view above it.
-                    requestAnimationFrame(() => {
-                      periodCards.current.get(target)?.scrollIntoView({ block: "nearest" });
-                      reviewButton.current?.focus({ preventScroll: true });
-                    });
-                  }}
-                  onCancel={() => {
-                    setRateChange(null);
-                    requestAnimationFrame(() => marketplaceInputs.current.get(index)?.focus());
-                  }}
-                />
-              ) : null}
-            </Fragment>
+          {values.periods.map((_, index) => (
+            <SkuFeePeriodEditor
+              key={index}
+              form={form}
+              index={index}
+              issues={fieldIssues}
+              initialFocusField={initialPeriodFocus(index)}
+              marketplaceRef={(element) => {
+                if (element) marketplaceInputs.current.set(index, element);
+                else marketplaceInputs.current.delete(index);
+              }}
+              onRemove={() => {
+                handleRemovePeriod(index);
+              }}
+            />
           ))}
           <SkuConfigurationIssues sku={values.sku} issues={coverageIssues} />
         </Stack>
@@ -311,8 +281,7 @@ export function SkuConfigurationEditor({
         addPeriodRef={addPeriodButton}
         reviewRef={reviewButton}
         addDisabled={existingSku}
-        stagingBlocked={existingSku || editing.rateChange !== null}
-        rateChangeOpen={editing.rateChange !== null}
+        stagingBlocked={existingSku}
         onAddPeriod={addPeriod}
         onDiscard={() => {
           if (hasEdits) ask(`Discard edits for ${subject}?`, "Discard", onDiscard);

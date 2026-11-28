@@ -1,4 +1,3 @@
-import "./RowDetail.css";
 import type { TransactionReferenceDetail } from "./use-transaction-assignment.ts";
 import { Button } from "@mantine/core";
 import { RecordNavigation, transactionDestinations } from "./record-navigation.ts";
@@ -86,7 +85,7 @@ export function RowDetail({
             {targets.map((target) => (
               <Button
                 key={target.dataset}
-                className="transaction-detail-action"
+                className="detail-header-wrapping-action"
                 variant="light"
                 size="xs"
                 onClick={() => {

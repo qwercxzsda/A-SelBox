@@ -142,40 +142,38 @@ function decodeFeeEditor(value: unknown): FeeViewState["editing"] {
     return null;
   const form = decodeDraft(value.form);
   if (!form || (!value.isNew && form.sku !== value.sku)) return null;
-  const rateChange = value.rateChange;
   return {
     sku: value.sku,
     isNew: value.isNew,
     form,
     submitError: nullableText(value.submitError),
     visited: strings(value.visited).filter((path) => isFormPath(path, form.periods.length)),
-    rateChange:
-      isJsonObject(rateChange) &&
-      typeof rateChange.periodIndex === "number" &&
-      Number.isSafeInteger(rateChange.periodIndex) &&
-      rateChange.periodIndex >= 0 &&
-      rateChange.periodIndex < form.periods.length
-        ? {
-            periodIndex: rateChange.periodIndex,
-            effectiveDate: savedText(rateChange.effectiveDate),
-            feeRatePercent: savedText(rateChange.feeRatePercent),
-            visited: rateChangeFields(rateChange.visited),
-          }
-        : null,
   };
 }
 
-const rateChangeFields = (value: unknown) =>
-  RATE_CHANGE_FIELDS.filter((field) => strings(value).includes(field));
-
-function decodeFeeRateBatch(value: unknown): FeeViewState["rateBatch"] {
+function decodeFeeRateChange(value: unknown): FeeViewState["rateChange"] {
   if (!isJsonObject(value)) return null;
   return {
+    sku: nullableText(value.sku),
     marketplaces: [...new Set(strings(value.marketplaces))],
     effectiveDate: savedText(value.effectiveDate),
     feeRatePercent: savedText(value.feeRatePercent),
-    visited: rateChangeFields(value.visited),
+    visited: RATE_CHANGE_FIELDS.filter((field) => strings(value.visited).includes(field)),
   };
+}
+
+/**
+ * One drawer body at a time: an open editor or review closes the rate change, and one SKU's
+ * rate change belongs to that SKU's Fee details.
+ */
+function decodeOpenRateChange(
+  value: unknown,
+  selectedSku: string | null,
+  otherBodyOpen: boolean,
+): FeeViewState["rateChange"] {
+  const rateChange = otherBodyOpen ? null : decodeFeeRateChange(value);
+  if (!rateChange) return null;
+  return rateChange.sku === selectedSku ? rateChange : null;
 }
 
 export function decodeFeeView(value: unknown): FeeViewState {
@@ -215,10 +213,6 @@ export function decodeFeeView(value: unknown): FeeViewState {
     reviewing,
     savePending: false,
     checkedSkus: [...new Set(strings(value.checkedSkus))],
-    // One drawer at a time: an open record, editor or review closes the rate change.
-    rateBatch:
-      selectedSku === null && editing === null && !reviewing
-        ? decodeFeeRateBatch(value.rateBatch)
-        : null,
+    rateChange: decodeOpenRateChange(value.rateChange, selectedSku, editing !== null || reviewing),
   };
 }

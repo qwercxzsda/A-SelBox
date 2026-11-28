@@ -36,11 +36,6 @@
   margin-top: var(--mantine-spacing-sm);
 }
 
-.sku-rate-change {
-  border-color: var(--ui-accent);
-  background: var(--ui-surface);
-}
-
 .sku-fee-period-fields {
   display: grid;
   grid-template-columns: minmax(160px, 1.2fr) minmax(100px, 0.7fr) repeat(2, minmax(150px, 1fr));
@@ -51,12 +46,6 @@
   min-width: 0;
 }
 
-.sku-rate-change-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--mantine-spacing-md);
-}
-
 @media (max-width: 750px) {
   .sku-fee-period-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -64,29 +53,34 @@
 }
 
 @media (max-width: 480px) {
-  .sku-fee-period-fields,
-  .sku-rate-change-fields {
+  .sku-fee-period-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* Change fee rate: marketplaces, date and rate in one row above the rows they change. */
-.sku-rate-batch .editing-drawer-scroll {
+/* Change fee rate: the date and the rate side by side, the marketplaces across both beneath. */
+.fee-rate-form .editing-drawer-scroll {
   --ui-drawer-content-header-height: calc(-1 * var(--ui-drawer-padding));
 }
 
-.sku-rate-batch-fields {
+.fee-rate-form-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--mantine-spacing-md);
   align-items: start;
 }
 
-.sku-rate-batch-sku {
+.fee-rate-form-marketplaces {
+  grid-column: 1 / -1;
+}
+
+/* A long SKU wraps, after "_" or "-" where it can, so that SKU, Rate and Result fit a phone. */
+.fee-rate-form-sku {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .sku-review-card {
@@ -102,27 +96,31 @@
   margin-top: var(--mantine-spacing-xs);
 }
 
-@media (max-width: 720px) {
-  .sku-rate-batch-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+/* The row's marketplace and company, under its SKU on a phone in place of their columns. */
+.fee-rate-form-sku-context {
+  display: none;
+}
 
-  .sku-rate-batch-fields > :first-child {
-    grid-column: 1 / -1;
-  }
+/* The marketplace reads apart from the SKU above it; the company stays muted. */
+.fee-rate-form-sku-marketplace {
+  font-weight: 400;
+  color: var(--mantine-color-text);
 }
 
 @media (max-width: 480px) {
-  .sku-rate-batch-fields {
+  .fee-rate-form-fields {
     grid-template-columns: minmax(0, 1fr);
   }
-}
 
-/* Change rate sits beneath its period's marketplace. */
-.fee-period-rate-action {
-  display: block;
-  margin-top: 2px;
-  margin-inline-start: calc(-1 * var(--button-padding-x, 7px));
+  .fee-rate-form
+    tr:has([data-column="sku"])
+    > :is([data-column="marketplace"], [data-column="company"]) {
+    display: none;
+  }
+
+  .fee-rate-form-sku-context {
+    display: block;
+  }
 }
 
 /* On a phone the editor's four actions take two rows: Add fee period and Discard edits above
@@ -140,10 +138,6 @@
 
   .sku-editor-actions > .mantine-Button-root:first-child {
     justify-self: start;
-  }
-
-  .sku-editor-primary-actions > p {
-    grid-column: 1 / -1;
   }
 
   .sku-editor-primary-actions > :first-child {

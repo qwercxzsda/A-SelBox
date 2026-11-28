@@ -68,7 +68,7 @@ test("fee group selection and folding preserve exact SKU text across session rel
     assert.equal(decodeFeeView({ selectedSku }).selectedSku, null);
 });
 
-test("closed unfinished fee editors retain incomplete inputs and a pending rate preview separately from staged changes", () => {
+test("closed unfinished fee editors retain incomplete inputs separately from staged changes", () => {
   const unfinished = {
     sku: "",
     isNew: true,
@@ -86,24 +86,18 @@ test("closed unfinished fee editors retain incomplete inputs and a pending rate 
         },
       ],
     },
-    rateChange: {
-      periodIndex: 0,
-      effectiveDate: "2026-03-01",
-      feeRatePercent: "0.000001",
-      visited: ["effectiveDate"],
-    },
     visited: ["company_id", "periods.0.fee_rate_percent"],
   };
   const decoded = decodeFeeView({ ...createFeeViewState(), editorDrafts: [unfinished] });
   assert.equal(decoded.editing, null);
   assert.deepEqual(decoded.drafts, []);
   assert.deepEqual(decoded.editorDrafts, [unfinished]);
+  // The editor holds no rate change of its own; Change fee rate is its own drawer body.
   assert.equal(
-    decodeFeeView({
-      ...decoded,
-      editorDrafts: [{ ...unfinished, rateChange: { ...unfinished.rateChange, periodIndex: 5 } }],
-    }).editorDrafts[0].rateChange,
-    null,
+    "rateChange" in
+      decodeFeeView({ editorDrafts: [{ ...unfinished, rateChange: { periodIndex: 0 } }] })
+        .editorDrafts[0],
+    false,
   );
 });
 
@@ -121,7 +115,6 @@ test("fee editor restoration rejects malformed identity without normalizing unfi
     isNew: false,
     form,
     submitError: null,
-    rateChange: null,
     visited: ["periods.0.valid_from"],
   };
   assert.deepEqual(decodeFeeView({ editing: editor }).editing, editor);
@@ -151,16 +144,6 @@ test("fee editor restoration rejects malformed identity without normalizing unfi
     const restored = decodeFeeView({ editing: invalid, editorDrafts: [invalid] });
     assert.equal(restored.editing, null);
     assert.deepEqual(restored.editorDrafts, []);
-  }
-  for (const periodIndex of [-1, 0.5, "0", 1]) {
-    const restored = decodeFeeView({
-      editing: {
-        ...editor,
-        rateChange: { periodIndex, effectiveDate: "", feeRatePercent: "", visited: [] },
-      },
-    }).editing;
-    assert.deepEqual(restored.form, form);
-    assert.equal(restored.rateChange, null);
   }
 });
 
@@ -426,23 +409,40 @@ test("a stored fee save failure keeps its title and detail; malformed values are
     assert.equal(decodeFeeView({ saveProblem }).saveProblem, null);
 });
 
-test("checked SKUs and the Change fee rate drawer survive reloads; another drawer closes it", () => {
-  const rateBatch = {
+test("checked SKUs and Change fee rate survive reloads; another drawer body closes it", () => {
+  const rateChange = {
+    sku: null,
     marketplaces: ["Amazon.com"],
     effectiveDate: "2027-01-01",
     feeRatePercent: "12.",
     visited: ["feeRatePercent"],
   };
-  const view = { ...createFeeViewState(), checkedSkus: [" S1 ", "S2", "S2"], rateBatch };
+  const view = { ...createFeeViewState(), checkedSkus: [" S1 ", "S2", "S2"], rateChange };
   const restored = decodeFeeView(view);
   assert.deepEqual(restored.checkedSkus, [" S1 ", "S2"]);
-  assert.deepEqual(restored.rateBatch, rateBatch);
+  assert.deepEqual(restored.rateChange, rateChange);
   assert.deepEqual(
-    decodeFeeView({ ...view, rateBatch: { ...rateBatch, visited: ["other", "effectiveDate"] } })
-      .rateBatch.visited,
+    decodeFeeView({ ...view, rateChange: { ...rateChange, visited: ["other", "effectiveDate"] } })
+      .rateChange.visited,
     ["effectiveDate"],
   );
-  for (const open of [{ selectedSku: "S1" }, { reviewing: true }])
-    assert.equal(decodeFeeView({ ...view, ...open }).rateBatch, null);
-  assert.equal(decodeFeeView({ ...view, rateBatch: "open" }).rateBatch, null);
+  const editing = {
+    sku: "S1",
+    isNew: false,
+    form: { sku: "S1", company_id: null, expected_version_id: null, periods: [] },
+    submitError: null,
+    visited: [],
+  };
+  for (const open of [{ selectedSku: "S1" }, { reviewing: true }, { editing }])
+    assert.equal(decodeFeeView({ ...view, ...open }).rateChange, null);
+  assert.equal(decodeFeeView({ ...view, rateChange: "open" }).rateChange, null);
+  // One SKU's rate change belongs to that SKU's Fee details.
+  const one = { ...rateChange, sku: "S1" };
+  assert.deepEqual(decodeFeeView({ ...view, selectedSku: "S1", rateChange: one }).rateChange, one);
+  for (const selectedSku of [null, "S2"])
+    assert.equal(decodeFeeView({ ...view, selectedSku, rateChange: one }).rateChange, null);
+  assert.equal(
+    decodeFeeView({ ...view, selectedSku: "S1", reviewing: true, rateChange: one }).rateChange,
+    null,
+  );
 });

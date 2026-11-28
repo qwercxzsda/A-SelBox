@@ -5,8 +5,8 @@ import {
   clearSubmittedDrafts,
   createSkuDraft,
   formPaths,
-  movePeriodPaths,
   newSkuItem,
+  removePeriodPaths,
   resolveSkuConfiguration,
   showsFieldError,
   validateSkuItem,
@@ -272,7 +272,7 @@ test("blank periods stay quiet when removing a period shifts them onto a saved p
     periods: [period("2026-01-01", "2026-02-01"), period("2026-02-01", null, "6")],
   });
   const draft = createSkuDraft(twoPeriods);
-  const visited = movePeriodPaths([], 1, -1);
+  const visited = removePeriodPaths([], 1);
   const added = { ...draft, periods: [draft.periods[0], period("", null, "", "")] };
   assert.deepEqual(shownErrors(twoPeriods, added, visited), []);
   // Removing period 1 moves the pre-added gap period (blank rate) from index 2 to index 1.
@@ -284,33 +284,26 @@ test("blank periods stay quiet when removing a period shifts them onto a saved p
   assert.equal(gapDraft.periods.length, 3);
   assert.deepEqual(shownErrors(withGap, gapDraft), []);
   const removed = { ...gapDraft, periods: gapDraft.periods.slice(1) };
-  assert.deepEqual(shownErrors(withGap, removed, movePeriodPaths([], 0, -1)), []);
+  assert.deepEqual(shownErrors(withGap, removed, removePeriodPaths([], 0)), []);
   // A visited field keeps its error on its period after the move.
   assert.deepEqual(
-    shownErrors(withGap, removed, movePeriodPaths(["periods.2.fee_rate_percent"], 0, -1)),
+    shownErrors(withGap, removed, removePeriodPaths(["periods.2.fee_rate_percent"], 0)),
     [[1, "Enter 0–100, up to 6 decimals."]],
   );
 });
 
-test("visited period paths follow their periods when periods are removed or inserted", () => {
+test("visited period paths follow their periods when a period is removed", () => {
   const paths = [
     "company_id",
     "periods.0.valid_to",
     "periods.1.fee_rate_percent",
     "periods.2.valid_from",
   ];
-  assert.deepEqual(movePeriodPaths(paths, 1, -1), [
+  assert.deepEqual(removePeriodPaths(paths, 1), [
     "company_id",
     "periods.0.valid_to",
     "periods.1.valid_from",
   ]);
-  assert.deepEqual(movePeriodPaths(paths, 1, 1), [
-    "company_id",
-    "periods.0.valid_to",
-    "periods.2.fee_rate_percent",
-    "periods.3.valid_from",
-  ]);
-  assert.deepEqual(movePeriodPaths(paths, 0, 0), paths);
 });
 
 test("a kept draft reopens with every field visited, so all of its errors show", () => {

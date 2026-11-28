@@ -41,41 +41,44 @@ export function SkuConfigurationDetails({
     )
       editButtonRef.current?.focus({ preventScroll: true });
   }, [editButtonRef]);
+  const hasAlerts = hasUnfinishedEdit || hasDraft || issues.length > 0;
   return (
     <div className="editing-drawer-details drawer-panel-enter">
-      <Stack gap="lg">
-        {hasUnfinishedEdit ? (
-          <div>
-            <StatusBadge tone={FEE_STATUS_TONES.unfinished}>
-              {FEE_STATUS_LABELS.unfinished}
-            </StatusBadge>
-          </div>
-        ) : null}
-        {hasDraft ? (
-          <Alert color="cyan">
-            <Group justify="space-between" gap="sm">
-              <Text size="sm">Showing your unsaved draft.</Text>
-              <Button
-                variant="subtle"
-                color={DESTRUCTIVE_ACTION_COLOR}
-                size="compact-sm"
-                aria-label={`Discard draft for ${item.sku}`}
-                disabled={isSaving}
-                onClick={() => {
-                  ask(`Discard draft for ${item.sku}?`, "Discard", () => {
-                    editButtonRef.current?.focus();
-                    onDiscardDraft();
-                  });
-                }}
-              >
-                Discard draft
-              </Button>
-            </Group>
-            {confirmation}
-          </Alert>
-        ) : null}
-        <SkuConfigurationIssues sku={item.sku} issues={issues} />
-      </Stack>
+      {hasAlerts ? (
+        <Stack gap="lg">
+          {hasUnfinishedEdit ? (
+            <div>
+              <StatusBadge tone={FEE_STATUS_TONES.unfinished}>
+                {FEE_STATUS_LABELS.unfinished}
+              </StatusBadge>
+            </div>
+          ) : null}
+          {hasDraft ? (
+            <Alert color="cyan">
+              <Group justify="space-between" gap="sm">
+                <Text size="sm">Showing your unsaved draft.</Text>
+                <Button
+                  variant="subtle"
+                  color={DESTRUCTIVE_ACTION_COLOR}
+                  size="compact-sm"
+                  aria-label={`Discard draft for ${item.sku}`}
+                  disabled={isSaving}
+                  onClick={() => {
+                    ask(`Discard draft for ${item.sku}?`, "Discard", () => {
+                      editButtonRef.current?.focus();
+                      onDiscardDraft();
+                    });
+                  }}
+                >
+                  Discard draft
+                </Button>
+              </Group>
+              {confirmation}
+            </Alert>
+          ) : null}
+          <SkuConfigurationIssues sku={item.sku} issues={issues} />
+        </Stack>
+      ) : null}
       {schedules}
       {administrator ? <SkuConfigurationMetadata item={savedItem} /> : null}
     </div>

@@ -13,7 +13,8 @@ import { companyDrawer, companyRow } from "./company-actions.mjs";
 
 // Edit acts on the whole record, so Fee details and Assignment details both put it in the
 // drawer header beside the close button, never on a row of its own in the body. Company details
-// puts View members there the same way.
+// puts View members there the same way. On a phone Fee details, with three actions, moves them to a
+// second header row under the title, as Transaction details does.
 const VIEWPORTS = [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
@@ -47,8 +48,16 @@ async function openCompanyDetails(page) {
   return { drawer: companyDrawer(page), name: "View members" };
 }
 
-/** A record action's place in the header: left of Close, centred on its row, then Close by Tab. */
-async function expectHeaderEdit(page, drawer, name) {
+const PHONE = 576;
+
+/** Whether a drawer header wraps its actions onto a second row at this width. */
+const wrapsActions = (drawer, width) => width < PHONE && drawer === "fee";
+
+/**
+ * A record action's place in the header: left of Close, centred on its row (or on the second
+ * row when the header wraps), then Close by Tab.
+ */
+async function expectHeaderEdit(page, drawer, name, secondRow = false) {
   const header = drawer.locator(".ui-drawer-header");
   const edit = header.getByRole("button", { name, exact: true });
   const close = header.locator(".ui-close-button");
@@ -62,21 +71,38 @@ async function expectHeaderEdit(page, drawer, name) {
     },
     await close.elementHandle(),
   );
-  expect(editBox.right).toBeLessThanOrEqual(closeBox.left);
-  expect(
-    Math.abs(editBox.top + editBox.height / 2 - (closeBox.top + closeBox.height / 2)),
-  ).toBeLessThan(1);
+  if (secondRow) expect(editBox.top).toBeGreaterThanOrEqual(closeBox.bottom - 1);
+  else {
+    expect(editBox.right).toBeLessThanOrEqual(closeBox.left);
+    expect(
+      Math.abs(editBox.top + editBox.height / 2 - (closeBox.top + closeBox.height / 2)),
+    ).toBeLessThan(1);
+  }
   await edit.focus();
   await page.keyboard.press("Tab");
   await expect(close).toBeFocused();
-  return edit.evaluate((element) => ({
-    variant: element.dataset.variant,
-    size: element.dataset.size,
-    height: element.getBoundingClientRect().height,
-    gap:
-      element.parentElement.nextElementSibling.getBoundingClientRect().left -
-      element.getBoundingClientRect().right,
-  }));
+  return edit.evaluate(
+    (element, wrapped) => ({
+      variant: element.dataset.variant,
+      size: element.dataset.size,
+      height: element.getBoundingClientRect().height,
+      // The gap to Close only means something when both share a row.
+      gap: wrapped
+        ? null
+        : element.parentElement.nextElementSibling.getBoundingClientRect().left -
+          element.getBoundingClientRect().right,
+    }),
+    secondRow,
+  );
+}
+
+/** The same button, ignoring the gap to Close when either header wraps. */
+function expectSameAction(actual, expected) {
+  const comparable = actual.gap === null || expected.gap === null;
+  expect({ ...actual, gap: comparable ? null : actual.gap }).toEqual({
+    ...expected,
+    gap: comparable ? null : expected.gap,
+  });
 }
 
 for (const viewport of VIEWPORTS)
@@ -84,17 +110,20 @@ for (const viewport of VIEWPORTS)
     browser,
   }) => {
     const measured = [];
-    for (const open of [openFeeDetails, openAssignmentDetails]) {
+    for (const [kind, open] of [
+      ["fee", openFeeDetails],
+      ["assignment", openAssignmentDetails],
+    ]) {
       const page = await browser.newPage({ viewport });
       const { drawer, editor: editorDrawer, name } = await open(page);
-      measured.push(await expectHeaderEdit(page, drawer, name));
+      measured.push(await expectHeaderEdit(page, drawer, name, wrapsActions(kind, viewport.width)));
       // Edit swaps the same drawer to the editor, which has no Edit of its own.
       await drawer.locator(".ui-drawer-header").getByRole("button", { name }).click();
       await expect(editorDrawer).toBeVisible();
       await expect(editorDrawer.getByRole("button", { name, exact: true })).toHaveCount(0);
       await page.close();
     }
-    expect(measured[1]).toEqual(measured[0]);
+    expectSameAction(measured[1], measured[0]);
   });
 
 for (const viewport of VIEWPORTS)
@@ -103,11 +132,16 @@ for (const viewport of VIEWPORTS)
   }) => {
     const feePage = await browser.newPage({ viewport });
     const fee = await openFeeDetails(feePage);
-    const edit = await expectHeaderEdit(feePage, fee.drawer, fee.name);
+    const edit = await expectHeaderEdit(
+      feePage,
+      fee.drawer,
+      fee.name,
+      wrapsActions("fee", viewport.width),
+    );
     await feePage.close();
     const page = await browser.newPage({ viewport });
     const { drawer, name } = await openCompanyDetails(page);
-    expect(await expectHeaderEdit(page, drawer, name)).toEqual(edit);
+    expectSameAction(await expectHeaderEdit(page, drawer, name), edit);
     // The header action still opens the company's members in User access.
     await drawer.locator(".ui-drawer-header").getByRole("button", { name }).click();
     await expect(page.getByRole("tab", { name: "User access", exact: true })).toHaveAttribute(

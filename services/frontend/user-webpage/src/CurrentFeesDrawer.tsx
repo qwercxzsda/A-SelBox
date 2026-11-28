@@ -3,10 +3,18 @@ import { Button } from "@mantine/core";
 import type { SkuConfigurationItem } from "./api/sku-configuration-types.ts";
 import type { Identity } from "./auth-session.ts";
 import { DetailDrawer } from "./DetailDrawer.tsx";
+import { FeeRateForm } from "./FeeRateForm.tsx";
 import { SkuConfigurationDetails } from "./SkuConfigurationDetails.tsx";
 import { SkuConfigurationEditor } from "./SkuConfigurationEditor.tsx";
 import { SkuFeeSchedules } from "./SkuFeeSchedules.tsx";
+import {
+  skuScopeContext,
+  rateChangeMarketplaces,
+  skuSkipReason,
+  type FeeRateSource,
+} from "./fee-rate-plan.ts";
 import { newSkuItem, type SkuFormIssue } from "./sku-configuration-form.ts";
+import { isChangeablePeriod } from "./sku-rate-change.ts";
 import type { useFeeEditor } from "./use-fee-editor.ts";
 import { companyLabel } from "./view-model.ts";
 import type { FeeEditorState, FeeViewState } from "./workspace-view-state.ts";
@@ -22,13 +30,22 @@ function feeEditorContext(
   return editing.sku ? `${editing.sku} · ${scope}` : scope;
 }
 
-/** Fee details of the selected SKU, swapped for the fee editor while an administrator edits. */
+/** Whether Fee details offers Change rate: nothing blocks the SKU and a period can be split. */
+function canChangeRate(item: SkuConfigurationItem, source: FeeRateSource) {
+  return skuSkipReason(item.sku, source) === null && item.periods.some(isChangeablePeriod);
+}
+
+/**
+ * One drawer with three bodies: Fee details of the selected SKU, and for an administrator the
+ * fee editor or Change fee rate (for that SKU, or for the checked SKUs from the list toolbar).
+ */
 export function CurrentFeesDrawer({
   identity,
   companies,
   savedItems,
   effectiveItems,
   issuesBySku,
+  rateSource,
   viewState,
   feeEditor,
   loaded,
@@ -41,6 +58,8 @@ export function CurrentFeesDrawer({
   savedItems: SkuConfigurationItem[];
   effectiveItems: SkuConfigurationItem[];
   issuesBySku: Map<string, SkuFormIssue[]>;
+  /** The SKUs Change fee rate covers, with what decides whether each can change. */
+  rateSource: FeeRateSource;
   viewState: FeeViewState;
   feeEditor: ReturnType<typeof useFeeEditor>;
   loaded: boolean;
@@ -50,6 +69,10 @@ export function CurrentFeesDrawer({
 }) {
   const administrator = identity.account.access_role === "administrator";
   const { drafts, editing, selectedSku } = viewState;
+  const rateChange =
+    administrator && viewState.rateChange && rateSource.items.length > 0
+      ? viewState.rateChange
+      : null;
   const { closeDetails, closeEditor, editSku } = feeEditor;
   const savedEditorItem = editing ? savedItems.find((item) => item.sku === editing.sku) : undefined;
   const editorItem = administrator && editing ? (savedEditorItem ?? newSkuItem(editing.sku)) : null;
@@ -57,36 +80,57 @@ export function CurrentFeesDrawer({
   const selectedSavedItem = savedItems.find((item) => item.sku === selectedSku) ?? null;
   const selectedHasDraft = administrator && drafts.some((draft) => draft.sku === selectedSku);
   const editButton = useRef<HTMLButtonElement>(null);
-  const editAction =
-    administrator && !editing && selectedItem ? (
-      <Button
-        ref={editButton}
-        size="xs"
-        aria-label={`Edit ${selectedItem.sku}`}
-        disabled={isSaving}
-        onClick={() => {
-          editSku(selectedItem.sku);
-        }}
-      >
-        Edit
-      </Button>
-    ) : undefined;
+  const rateButton = useRef<HTMLButtonElement>(null);
+  const showsDetails = selectedItem !== null && !editing && !rateChange;
+  const detailsActions =
+    showsDetails && administrator ? (
+      <>
+        {canChangeRate(selectedItem, rateSource) ? (
+          <Button
+            ref={rateButton}
+            size="xs"
+            variant="light"
+            aria-label={`Change rate for ${selectedItem.sku}`}
+            disabled={isSaving}
+            onClick={() => {
+              feeEditor.openRateChange(selectedItem.sku, rateChangeMarketplaces([selectedItem]));
+            }}
+          >
+            Change rate
+          </Button>
+        ) : null}
+        <Button
+          ref={editButton}
+          size="xs"
+          aria-label={`Edit ${selectedItem.sku}`}
+          disabled={isSaving}
+          onClick={() => {
+            editSku(selectedItem.sku);
+          }}
+        >
+          Edit
+        </Button>
+      </>
+    ) : null;
   return (
     <DetailDrawer
-      opened={loaded && Boolean(editorItem ?? selectedItem)}
-      title={editing ? "Fee editor" : "Fee details"}
+      opened={loaded && Boolean(editorItem ?? selectedItem ?? rateChange)}
+      title={rateChange ? "Change fee rate" : editing ? "Fee editor" : "Fee details"}
       context={
-        editing
-          ? feeEditorContext(editing, savedEditorItem, companies)
-          : selectedItem
-            ? `${selectedItem.sku} · ${companyLabel(selectedItem.company_id, companies)}`
-            : ""
+        rateChange
+          ? skuScopeContext(rateSource.items, companies)
+          : editing
+            ? feeEditorContext(editing, savedEditorItem, companies)
+            : selectedItem
+              ? skuScopeContext([selectedItem], companies)
+              : ""
       }
       width="wide"
       headerActions={
-        selectedItem && !editing ? (
+        showsDetails ? (
           <>
             <Button
+              className="detail-header-wrapping-action"
               size="xs"
               variant="light"
               onClick={() => {
@@ -96,7 +140,7 @@ export function CurrentFeesDrawer({
             >
               Transactions
             </Button>
-            {editAction}
+            {detailsActions}
           </>
         ) : undefined
       }
@@ -104,9 +148,30 @@ export function CurrentFeesDrawer({
         content: "editing-drawer-content",
         body: "editing-drawer-body",
       }}
-      onClose={editing ? closeEditor : closeDetails}
+      onClose={() => {
+        if (rateChange) feeEditor.closeRateChange({ toDetails: false });
+        else if (editing) closeEditor();
+        else closeDetails();
+      }}
     >
-      {loaded && editorItem && editing ? (
+      {loaded && rateChange ? (
+        <FeeRateForm
+          key={rateChange.sku ?? "checked"}
+          state={rateChange}
+          source={rateSource}
+          companies={companies}
+          isSaving={isSaving}
+          onChange={feeEditor.updateRateChange}
+          onCancel={() => {
+            feeEditor.closeRateChange({ toDetails: rateChange.sku !== null });
+            if (rateChange.sku !== null)
+              requestAnimationFrame(() => {
+                (rateButton.current ?? editButton.current)?.focus();
+              });
+          }}
+          onStage={feeEditor.stageRateChange}
+        />
+      ) : loaded && editorItem && editing ? (
         <SkuConfigurationEditor
           key={editing.sku}
           item={editorItem}
@@ -141,16 +206,6 @@ export function CurrentFeesDrawer({
               savedItem={selectedSavedItem}
               companies={companies}
               hasDraft={selectedHasDraft}
-              rateAction={
-                administrator
-                  ? {
-                      disabled: isSaving,
-                      onChangeRate: (period) => {
-                        feeEditor.changeRate(selectedItem.sku, period);
-                      },
-                    }
-                  : undefined
-              }
             />
           }
           hasUnfinishedEdit={viewState.editorDrafts.some((draft) => draft.sku === selectedItem.sku)}

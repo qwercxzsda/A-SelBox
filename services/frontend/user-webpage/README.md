@@ -326,11 +326,21 @@ access-pending screen until an administrator assigns a company.
 - Select a row to open Fee details. Transactions in its header opens the list filtered to that SKU.
 - Fee details show the schedule, setup issues and, for administrators, saved versions (ten per page,
   newest first). Edit switches the same drawer to the editor; Back to details keeps unfinished
-  input. For administrators, each complete period of the schedule in effect offers Change rate
-  beneath its marketplace, which opens the editor on that period's rate change.
-- Change rate from date splits one period at a date. The proposed periods show as soon as the date
-  and rate are valid; Apply (or Enter) puts them in the draft and moves focus to Review and save.
-  One change is: Change rate, date and rate, Apply, Review and save, Save all changes.
+  input.
+- Change rate opens Change fee rate: in Fee details' header for one SKU (only when the SKU has no
+  setup issue, no draft errors, no unfinished edit and at least one complete period), or in the list
+  toolbar for the checked SKUs. Both open the same form in the same drawer: the date, the rate and,
+  when the SKUs have periods in more than one marketplace, the marketplaces (all ticked). The date
+  picks the period in each ticked marketplace. The table lists, from the start, one row per SKU and
+  ticked marketplace the SKU has periods in: the rate on the date ("10% → 12.5%" when it changes)
+  and the result ("Changes", "Changes until <end>" or why not: "Same rate", "No fee period on this
+  date"). A SKU skipped as a whole ("Draft has errors", "Needs setup", "Unfinished edit", or no
+  period in any ticked marketplace) has one row without a marketplace. With no marketplace ticked
+  there is no table. SKU shows for several SKUs (with Draft after a staged one) and Company only
+  when they span companies; on a phone Marketplace and Company sit under the SKU. Review and save
+  shows the first problem and focuses it, or stages one draft per changed SKU (on top of a staged
+  draft) and opens Review changes; from the toolbar it also clears the checks. Cancel returns to Fee
+  details or to the toolbar and drops the typed date and rate.
 - The editor's Review and save stages the SKU and opens Review changes; Keep draft stages it and
   returns to the list. Administrators stage several SKUs, open Review changes and save one atomic
   batch. Assigned SKUs need full fee coverage. Errors show after a field was left or on submit;
@@ -340,11 +350,7 @@ access-pending screen until an administrator assigns a company.
   focus; the list scrolls above the fixed footer.
 - Administrators check SKUs in the list (the header box checks the page). Checked SKUs survive
   paging, ordering, filtering and reloads. The toolbar then shows "N SKUs selected", Change rate and
-  Clear. Change fee rate takes marketplaces (all at first), a date and a rate, and lists one row per
-  SKU and marketplace: current rate on that date, new rate, and "Changes" or why not ("No fee period
-  on this date", "Already 12%", "Draft has errors", "Needs setup", "Unfinished edit"). Each change
-  is the single period split, on top of a staged draft (marked Draft). Add N SKU changes to review
-  stages one draft per changed SKU, clears the checks and opens Review changes.
+  Clear.
 - Closing the editor keeps unfinished input. Drafts, checked SKUs, the open Change fee rate, the
   review and its reason survive reloads. A reload never repeats a save; an uncertain save asks to
   Refresh saved settings.

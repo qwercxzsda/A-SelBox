@@ -16,8 +16,7 @@ import { SavedSettingsAlert } from "./SavedSettingsAlert.tsx";
 import { CurrentFeesDrawer } from "./CurrentFeesDrawer.tsx";
 import { loadErrorDetail } from "./load-error.ts";
 import { NeedsSetupAlert } from "./NeedsSetupAlert.tsx";
-import { SkuRateBatchDrawer } from "./SkuRateBatchDrawer.tsx";
-import { rateBatchMarketplaces, type RateBatchSource } from "./fee-rate-batch.ts";
+import { rateChangeMarketplaces, type FeeRateSource } from "./fee-rate-plan.ts";
 
 const EMPTY_ITEMS: SkuConfigurationItem[] = [];
 
@@ -30,7 +29,7 @@ function CurrentFeesHelp({ administrator }: { administrator: boolean }) {
       </p>
       <p>
         {administrator
-          ? "Edits stay as unsaved drafts until you save them in Review changes. Closing an editor keeps unfinished edits. Select SKUs to change their rate from one date at once."
+          ? "Edits stay as unsaved drafts until you save them in Review changes. Closing an editor keeps unfinished edits. Change rate in Fee details, or for the selected SKUs, sets a new rate from one date."
           : "Companies and fee periods are read-only."}
       </p>
       <p>
@@ -75,25 +74,33 @@ export function CurrentFees({
   );
   const nextIncompleteSku = issuesBySku.keys().next().value;
   const feeEditor = useFeeEditor(savedItems, viewState, onViewStateChange);
-  const batchSource = useMemo((): RateBatchSource => {
+  const rateSku = viewState.rateChange?.sku ?? null;
+  const checkedItems = useMemo(() => {
     const checked = new Set(viewState.checkedSkus);
-    return {
-      items: effectiveItems.filter((item) => checked.has(item.sku)),
+    return effectiveItems.filter((item) => checked.has(item.sku));
+  }, [viewState.checkedSkus, effectiveItems]);
+  // One SKU from its Fee details, else the checked SKUs.
+  const rateSource = useMemo(
+    (): FeeRateSource => ({
+      items:
+        rateSku === null ? checkedItems : effectiveItems.filter((item) => item.sku === rateSku),
       savedItems,
       drafts,
       issueSkus: new Set(issuesBySku.keys()),
       unfinishedSkus: new Set(
         viewState.editorDrafts.filter((editor) => !editor.isNew).map((editor) => editor.sku),
       ),
-    };
-  }, [
-    viewState.checkedSkus,
-    viewState.editorDrafts,
-    effectiveItems,
-    savedItems,
-    drafts,
-    issuesBySku,
-  ]);
+    }),
+    [
+      rateSku,
+      checkedItems,
+      viewState.editorDrafts,
+      effectiveItems,
+      savedItems,
+      drafts,
+      issuesBySku,
+    ],
+  );
   const { panelRef, editSku, setReviewing } = feeEditor;
   const loaded = configuration.data !== undefined;
   return (
@@ -198,31 +205,22 @@ export function CurrentFees({
         companies={companies}
         issuesBySku={issuesBySku}
         administrator={administrator}
-        checkedCount={batchSource.items.length}
+        checkedCount={checkedItems.length}
         onSelect={feeEditor.selectSku}
         onChangeRate={() => {
-          feeEditor.openRateBatch(rateBatchMarketplaces(batchSource.items));
+          feeEditor.openRateChange(null, rateChangeMarketplaces(checkedItems));
         }}
         viewState={viewState}
         onViewStateChange={onViewStateChange}
       />
       <CurrentFeesDrawer
         {...{ identity, companies, savedItems, effectiveItems, issuesBySku, viewState, feeEditor }}
+        rateSource={rateSource}
         loaded={loaded}
         isSaving={isSaving}
         onAddCompany={onAddCompany}
         onShowTransactions={onShowTransactions}
       />
-      {administrator && loaded && viewState.rateBatch && batchSource.items.length > 0 ? (
-        <SkuRateBatchDrawer
-          batch={viewState.rateBatch}
-          source={batchSource}
-          companies={companies}
-          onChange={feeEditor.updateRateBatch}
-          onClose={feeEditor.closeRateBatch}
-          onStage={feeEditor.stageRateBatch}
-        />
-      ) : null}
       {administrator && loaded && reviewing ? (
         <SkuConfigurationReview
           drafts={drafts}

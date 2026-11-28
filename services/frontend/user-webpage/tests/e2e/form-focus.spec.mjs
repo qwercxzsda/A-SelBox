@@ -1,12 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { mockSupabase, signIn } from "./fixtures.mjs";
-import { editor, openEditor, setup } from "./sku-configuration-fixtures.mjs";
+import { editor, feeDetails, feeRow, openEditor, setup } from "./sku-configuration-fixtures.mjs";
 
 const targetUser = "00000000-0000-4000-8000-000000000001";
 const company = "00000000-0000-4000-8000-00000000000a";
 const membership = (page) => page.getByRole("dialog", { name: "User access details", exact: true });
-const rateChange = (page) =>
-  editor(page).getByRole("region", { name: "Change rate from date", exact: true });
+const rateForm = (page) => page.getByRole("dialog", { name: "Change fee rate", exact: true });
+
+async function openRateForm(page) {
+  await feeRow(page, "S1").press("Enter");
+  await feeDetails(page).getByRole("button", { name: "Change rate for S1", exact: true }).click();
+  return rateForm(page);
+}
 
 async function openMembership(page) {
   const fixture = await mockSupabase(page);
@@ -82,28 +87,30 @@ test("rate-change validation focuses the first invalid field and preserves enter
 }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   const fixture = await setup(page);
-  await openEditor(page);
-  await editor(page)
-    .getByRole("button", { name: "Change rate from date for period 1", exact: true })
-    .click();
-  const helper = rateChange(page);
-  const date = helper.getByLabel("New rate effective from (inclusive)", { exact: true });
-  const rate = helper.getByLabel("New fee rate (%)", { exact: true });
-  // Blank fields show no error until left or until Apply.
+  const form = await openRateForm(page);
+  const date = form.getByLabel("New rate effective from (inclusive)", { exact: true });
+  const rate = form.getByLabel("New fee rate (%)", { exact: true });
+  const submit = form.getByRole("button", { name: "Review and save", exact: true });
+  // On a phone the date and the rate stack at full width.
+  const [dateBox, rateBox] = await Promise.all([date.boundingBox(), rate.boundingBox()]);
+  expect(Math.round(dateBox.x)).toBe(Math.round(rateBox.x));
+  expect(dateBox.width).toBeGreaterThan(280);
+  // Blank fields show no error until left or until a press.
   await expect(date).not.toHaveAttribute("aria-invalid", "true");
-  await helper.getByRole("button", { name: "Apply", exact: true }).click();
+  await submit.click();
   await expect(date).toBeFocused();
   await expect(date).toHaveAttribute("aria-invalid", "true");
   await date.fill("2026-09-02");
   await rate.fill("101");
-  await helper.getByRole("button", { name: "Apply", exact: true }).click();
+  await submit.click();
   await expect(rate).toBeFocused();
   await expect(rate).toHaveAttribute("aria-invalid", "true");
   await expect(date).toHaveValue("2026-09-02");
-  await expect(helper.getByRole("group", { name: "Proposed periods" })).toHaveCount(0);
   await rate.fill("6");
-  // A valid date and rate show the proposed periods at once.
-  await expect(helper.getByRole("group", { name: "Proposed periods" })).toBeVisible();
+  // A valid date and rate fill the row at once.
+  await expect(form.getByRole("table", { name: "Rate changes" }).locator("tbody tr")).toHaveText(
+    "Amazon.com5% → 6%Changes",
+  );
   expect(fixture.configurationSaves).toHaveLength(0);
 });
 
@@ -138,16 +145,6 @@ test("phone fee fields have room for their values and keep actions reachable", a
     path: testInfo.outputPath("phone-fee-fields.png"),
     animations: "disabled",
   });
-  await editor(page)
-    .getByRole("button", { name: "Change rate from date for period 1", exact: true })
-    .click();
-  const date = await rateChange(page)
-    .getByLabel("New rate effective from (inclusive)", { exact: true })
-    .boundingBox();
-  const rate = await rateChange(page).getByLabel("New fee rate (%)", { exact: true }).boundingBox();
-  expect(Math.round(date.x)).toBe(Math.round(rate.x));
-  expect(date.width).toBeGreaterThan(280);
-  expect(rate.width).toBeGreaterThan(280);
 });
 
 for (const width of [320, 390]) {
@@ -156,20 +153,23 @@ for (const width of [320, 390]) {
   }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await setup(page);
-    await openEditor(page);
-    await editor(page)
-      .getByRole("button", { name: "Change rate from date for period 1", exact: true })
-      .click();
-    const helper = rateChange(page);
-    await helper
+    const form = await openRateForm(page);
+    await form
       .getByLabel("New rate effective from (inclusive)", { exact: true })
       .fill("2026-09-02");
-    await helper.getByLabel("New fee rate (%)", { exact: true }).fill("99.123456");
-    const percentage = helper.getByRole("cell", { name: "99.123456%", exact: true });
+    await form.getByLabel("New fee rate (%)", { exact: true }).fill("99.123456");
+    const percentage = form
+      .getByRole("table", { name: "Rate changes" })
+      .locator('td[data-column="rate"]');
+    await expect(percentage).toHaveText("5% → 99.123456%");
     await percentage.scrollIntoViewIfNeeded();
+    // Each rate stays whole on one line; a narrow column breaks only after the arrow.
     const layout = await percentage.evaluate((cell) => {
+      const text = cell.textContent ?? "";
+      const node = globalThis.document.createTreeWalker(cell, 4).nextNode();
       const range = globalThis.document.createRange();
-      range.selectNodeContents(cell);
+      range.setStart(node, text.indexOf("99.123456%"));
+      range.setEnd(node, text.length);
       const lines = [...range.getClientRects()];
       const bounds = cell.getBoundingClientRect();
       return {
@@ -178,8 +178,7 @@ for (const width of [320, 390]) {
       };
     });
     expect(layout).toEqual({ lines: 1, contained: true });
-    expect(await helper.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    expect(await editor(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await form.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({
       path: testInfo.outputPath(`phone-rate-preview-${width}.png`),
       animations: "disabled",

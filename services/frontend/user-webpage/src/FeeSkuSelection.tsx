@@ -87,7 +87,9 @@ export function CheckedSkuActions({
       <Text size="sm" role="status">
         {count} {count === 1 ? "SKU" : "SKUs"} selected
       </Text>
-      <Button onClick={onChangeRate}>Change rate</Button>
+      <Button data-checked-skus-change-rate onClick={onChangeRate}>
+        Change rate
+      </Button>
       <Button variant="subtle" aria-label="Clear selected SKUs" onClick={onClear}>
         Clear
       </Button>

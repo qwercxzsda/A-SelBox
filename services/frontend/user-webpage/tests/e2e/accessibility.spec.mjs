@@ -7,7 +7,6 @@ import marketplaces from "../../src/generated/marketplaces.json" with { type: "j
 import {
   editor,
   openEditor,
-  openReview,
   review,
   setup,
   feeRow,
@@ -128,21 +127,15 @@ test("accessibility: fee editor and change review on a phone", async ({
   const rate = editor(page).getByLabel("Fee rate 1 (%)", { exact: true });
   await expect(rate).toHaveValue("5");
   await expectAccessible("fee-editor-phone");
-  await editor(page)
-    .getByRole("button", { name: "Change rate from date for period 1", exact: true })
-    .click();
-  const preview = editor(page).getByRole("region", { name: "Change rate from date", exact: true });
-  await preview
-    .getByLabel("New rate effective from (inclusive)", { exact: true })
-    .fill("2026-09-02");
-  await preview.getByLabel("New fee rate (%)", { exact: true }).fill("6.25");
-  const apply = preview.getByRole("button", { name: "Apply", exact: true });
-  await expect(preview.getByRole("group", { name: "Proposed periods" })).toBeVisible();
-  await preview.scrollIntoViewIfNeeded();
-  await expectAccessible("fee-rate-preview-phone");
-  await apply.click();
-  await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
-  await openReview(page);
+  await editor(page).getByRole("button", { name: "Back to details", exact: true }).click();
+  await feeDetails(page).getByRole("button", { name: "Change rate for S1", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Change fee rate", exact: true });
+  await form.getByLabel("New rate effective from (inclusive)", { exact: true }).fill("2026-09-02");
+  await form.getByLabel("New fee rate (%)", { exact: true }).fill("6.25");
+  await expect(form.getByRole("cell", { name: "Changes", exact: true })).toBeVisible();
+  await expectAccessible("fee-rate-change-phone");
+  await form.getByRole("button", { name: "Review and save", exact: true }).click();
+  await expect(form).toBeHidden();
   await expect(
     review(page).getByRole("button", { name: "Save all changes", exact: true }),
   ).toBeVisible();

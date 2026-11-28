@@ -85,51 +85,28 @@ test("an unnamed new SKU keeps incomplete company and period inputs through clos
 });
 
 for (const width of [1440, 390]) {
-  test(`guided rate changes preview the exact boundary before staging and saving at ${width}px`, async ({
+  test(`Change fee rate keeps an exact rate from the preview to the save at ${width}px`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 });
     const fixture = await setup(page);
-    await openEditor(page);
-    await editor(page)
-      .getByRole("button", { name: "Change rate from date for period 1", exact: true })
-      .click();
-    const helper = editor(page).getByRole("region", { name: "Change rate from date", exact: true });
-    await helper
+    await feeRow(page, "S1").press("Enter");
+    await feeDetails(page).getByRole("button", { name: "Change rate for S1", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Change fee rate", exact: true });
+    await form
       .getByLabel("New rate effective from (inclusive)", { exact: true })
       .fill("2026-09-02");
-    await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.123456");
-    // The proposed periods show the boundary at once: the previous rate ends where the new rate starts.
-    await expect(helper.getByRole("table").locator("tbody tr")).toHaveCount(2);
-    await expect(
-      editor(page).getByRole("button", { name: "Keep draft", exact: true }),
-    ).toBeDisabled();
-    await page.reload();
-    await expect(helper.getByLabel("New fee rate (%)", { exact: true })).toHaveValue("6.123456");
-    await editor(page).getByRole("button", { name: "Close fee editor" }).click();
-    await page.getByRole("button", { name: "Resume unfinished edit", exact: true }).click();
-    await expect(helper.getByRole("group", { name: "Proposed periods" })).toBeVisible();
-    await expect
-      .poll(() => editor(page).evaluate((el) => el.scrollWidth <= el.clientWidth))
-      .toBe(true);
+    await form.getByLabel("New fee rate (%)", { exact: true }).fill("6.123456");
+    await expect(form.getByRole("table", { name: "Rate changes" }).locator("tbody tr")).toHaveText(
+      "Amazon.com5% → 6.123456%Changes",
+    );
+    await expect.poll(() => form.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({
       path: testInfo.outputPath(`rate-preview-${width}.png`),
       animations: "disabled",
     });
-    expect(fixture.configurationSaves).toHaveLength(0);
-    // Enter in a field applies the change; the next step, Review and save, takes focus.
-    await helper.getByLabel("New fee rate (%)", { exact: true }).press("Enter");
-    await expect(
-      editor(page).getByRole("button", { name: "Review and save", exact: true }),
-    ).toBeFocused();
-    await expect(
-      editor(page).getByLabel("Effective until 1 (exclusive)", { exact: true }),
-    ).toHaveValue("2026-09-02");
-    await expect(
-      editor(page).getByLabel("Effective from 2 (inclusive)", { exact: true }),
-    ).toHaveValue("2026-09-02");
-    await editor(page).getByRole("button", { name: "Keep draft", exact: true }).click();
-    await openReview(page);
+    await form.getByLabel("New fee rate (%)", { exact: true }).press("Enter");
+    await expect(review(page)).toBeVisible();
     expect(fixture.configurationSaves).toHaveLength(0);
     await review(page).getByRole("button", { name: "Save all changes", exact: true }).click();
     await expect.poll(() => fixture.configurationSaves.length).toBe(1);

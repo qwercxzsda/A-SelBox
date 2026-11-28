@@ -11,9 +11,6 @@ import {
   COMPANY,
 } from "./sku-configuration-fixtures.mjs";
 
-const rateChange = (page) =>
-  editor(page).getByRole("region", { name: "Change rate from date", exact: true });
-
 test("returning to details keeps unfinished edits and metadata in the same drawer", async ({
   page,
 }) => {
@@ -44,65 +41,6 @@ test("returning to details keeps unfinished edits and metadata in the same drawe
   await expect(editor(page).getByRole("combobox", { name: "Company", exact: true })).toHaveValue(
     "Beta Company",
   );
-  expect(fixture.configurationSaves).toHaveLength(0);
-});
-
-test("starting a guided rate change again cannot replace unfinished input", async ({ page }) => {
-  await setup(page, "administrator", [
-    item("S1", { periods: [period("5", "2026-09-01", "2026-09-10"), period("7", "2026-09-10")] }),
-  ]);
-  await openEditor(page);
-  const first = editor(page).getByRole("button", {
-    name: "Change rate from date for period 1",
-    exact: true,
-  });
-  const second = editor(page).getByRole("button", {
-    name: "Change rate from date for period 2",
-    exact: true,
-  });
-  await first.click();
-  const helper = rateChange(page);
-  await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.25");
-  await first.press("Enter");
-  await expect(helper.getByLabel("New fee rate (%)", { exact: true })).toHaveValue("6.25");
-  await expect(first).toBeDisabled();
-  await expect(second).toBeDisabled();
-  await helper.getByRole("button", { name: "Cancel rate change", exact: true }).click();
-  await expect(first).toBeEnabled();
-  await expect(second).toBeEnabled();
-});
-
-test("editing another period keeps the unfinished guided rate change through reload", async ({
-  page,
-}) => {
-  const fixture = await setup(page, "administrator", [
-    item("S1", { periods: [period("5", "2026-09-01", "2026-09-10"), period("7", "2026-09-10")] }),
-  ]);
-  await openEditor(page);
-  await editor(page)
-    .getByRole("button", { name: "Change rate from date for period 1", exact: true })
-    .click();
-  const helper = rateChange(page);
-  await helper
-    .getByLabel("New rate effective from (inclusive)", { exact: true })
-    .fill("2026-09-02");
-  await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.25");
-  await editor(page).getByLabel("Fee rate 2 (%)", { exact: true }).fill("8");
-  await expect(helper).toBeVisible();
-  await expect(helper.getByLabel("New fee rate (%)", { exact: true })).toHaveValue("6.25");
-  await expect(helper.getByRole("group", { name: "Proposed periods" })).toBeVisible();
-  await editor(page).getByRole("button", { name: "Add fee period", exact: true }).click();
-  await expect(
-    helper.getByLabel("New rate effective from (inclusive)", { exact: true }),
-  ).toHaveValue("2026-09-02");
-  await editor(page).getByRole("button", { name: "Close fee editor", exact: true }).click();
-  await page.reload();
-  await page.getByRole("button", { name: "Resume unfinished edit", exact: true }).click();
-  await expect(helper.getByLabel("New fee rate (%)", { exact: true })).toHaveValue("6.25");
-  await helper.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(editor(page).getByLabel("Fee rate 2 (%)", { exact: true })).toHaveValue("6.25");
-  await expect(editor(page).getByLabel("Fee rate 3 (%)", { exact: true })).toHaveValue("8");
-  await expect(editor(page).getByLabel("Fee rate 4 (%)", { exact: true })).toHaveValue("");
   expect(fixture.configurationSaves).toHaveLength(0);
 });
 
@@ -138,75 +76,21 @@ test("discarding reviewed drafts preserves a useful keyboard position", async ({
   expect(fixture.configurationSaves).toHaveLength(0);
 });
 
-for (const removedPeriod of [1, 3]) {
-  test(`removing period ${removedPeriod} preserves a guided change on a different period`, async ({
-    page,
-  }) => {
-    await setup(page, "administrator", [
-      item("S1", {
-        periods: [
-          period("5", "2026-09-01", "2026-09-05"),
-          period("7", "2026-09-05", "2026-09-10"),
-          period("9", "2026-09-10"),
-        ],
-      }),
-    ]);
-    await openEditor(page);
-    await editor(page)
-      .getByRole("button", { name: "Change rate from date for period 2", exact: true })
-      .click();
-    const helper = rateChange(page);
-    await helper
-      .getByLabel("New rate effective from (inclusive)", { exact: true })
-      .fill("2026-09-06");
-    await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.75");
-    await editor(page)
-      .getByRole("button", { name: `Remove period ${removedPeriod}`, exact: true })
-      .click();
-    await expect(helper.getByLabel("New fee rate (%)", { exact: true })).toHaveValue("6.75");
-    await helper.getByRole("button", { name: "Apply", exact: true }).click();
-    const source = removedPeriod === 1 ? 1 : 2;
-    await expect(editor(page).getByLabel(`Fee rate ${source} (%)`, { exact: true })).toHaveValue(
-      "7",
-    );
-    await expect(
-      editor(page).getByLabel(`Effective until ${source} (exclusive)`, { exact: true }),
-    ).toHaveValue("2026-09-06");
-    await expect(
-      editor(page).getByLabel(`Fee rate ${source + 1} (%)`, { exact: true }),
-    ).toHaveValue("6.75");
-  });
-}
-
-test("editing the guided change's source updates its proposed periods without clearing the new rate", async ({
-  page,
-}) => {
-  await setup(page);
+test("the editor has no rate panel; removing a period renumbers the rest", async ({ page }) => {
+  await setup(page, "administrator", [
+    item("S1", {
+      periods: [
+        period("5", "2026-09-01", "2026-09-05"),
+        period("7", "2026-09-05", "2026-09-10"),
+        period("9", "2026-09-10"),
+      ],
+    }),
+  ]);
   await openEditor(page);
-  await editor(page)
-    .getByRole("button", { name: "Change rate from date for period 1", exact: true })
-    .click();
-  const helper = rateChange(page);
-  await helper
-    .getByLabel("New rate effective from (inclusive)", { exact: true })
-    .fill("2026-09-06");
-  await helper.getByLabel("New fee rate (%)", { exact: true }).fill("6.75");
-  await expect(helper.getByRole("group", { name: "Proposed periods" })).toBeVisible();
-  await editor(page).getByLabel("Effective from 1 (inclusive)", { exact: true }).fill("2026-09-07");
-  await expect(helper.getByLabel("New fee rate (%)", { exact: true })).toHaveValue("6.75");
-  await expect(helper.getByRole("group", { name: "Proposed periods" })).toHaveCount(0);
-  await helper.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(
-    helper.getByText("Choose a date inside this period.", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    helper.getByLabel("New rate effective from (inclusive)", { exact: true }),
-  ).toBeFocused();
-  await helper
-    .getByLabel("New rate effective from (inclusive)", { exact: true })
-    .fill("2026-09-08");
-  await helper.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(
-    editor(page).getByLabel("Effective from 2 (inclusive)", { exact: true }),
-  ).toHaveValue("2026-09-08");
+  // A new rate from a date is Change fee rate, opened from Fee details.
+  await expect(editor(page).getByRole("button", { name: /Change rate/ })).toHaveCount(0);
+  await editor(page).getByRole("button", { name: "Remove period 1", exact: true }).click();
+  await expect(editor(page).getByLabel("Fee rate 1 (%)", { exact: true })).toHaveValue("7");
+  await expect(editor(page).getByLabel("Fee rate 2 (%)", { exact: true })).toHaveValue("9");
+  await expect(editor(page).getByLabel("Fee rate 3 (%)", { exact: true })).toHaveCount(0);
 });

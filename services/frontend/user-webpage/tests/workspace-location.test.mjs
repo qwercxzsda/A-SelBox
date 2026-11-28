@@ -227,7 +227,6 @@ test("Current fees and Companies share list state and keep editor drafts local",
     form: { sku: "S2", company_id: null, expected_version_id: null, periods: [] },
     visited: [],
     submitError: null,
-    rateChange: null,
   };
   const linked = locationPreference(feeUrl, admin, "fees", {
     editing,
