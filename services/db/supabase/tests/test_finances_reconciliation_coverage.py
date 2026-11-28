@@ -7,9 +7,9 @@ import psycopg
 
 from services.db.supabase.tests.integration_support import TransactionDatabase
 from services.db.supabase.tests.payout_fixtures import (
+    generate_scope_report,
     payout_snapshot,
     prepare_payout,
-    publish_payout,
 )
 from services.db.supabase.tests.source_finances import finance_transaction
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
@@ -22,8 +22,8 @@ class FinancesReconciliationCoverageTests(SourceModelFixture):
         return {
             str(row[0])
             for row in self.connection.execute(
-                "select day from private.reconciled_finances_days("
-                "'2026-06-01','2026-06-30','Amazon.com')"
+                "select day from private.reconciled_finances_days('2026-06-01','2026-06-30') "
+                "where marketplace_name='Amazon.com'"
             )
         }
 
@@ -61,10 +61,10 @@ class FinancesReconciliationCoverageTests(SourceModelFixture):
 
     def test_unchanged_partial_observation_reuses_reconciled_version_proof(self) -> None:
         inputs = prepare_payout(self)
-        report = publish_payout(self, inputs)
+        report = generate_scope_report(self, inputs.company)
         partial_batch = self.partial_observation([self.transaction("100")])
         self.assertEqual(len(self.covered_days()), 30)
-        self.assertEqual(publish_payout(self, inputs), report)
+        self.assertEqual(generate_scope_report(self, inputs.company), report)
         self.assertEqual(
             self.connection.execute(
                 "select a.asked_from is not null,a.asked_until is not null,"
@@ -79,7 +79,7 @@ class FinancesReconciliationCoverageTests(SourceModelFixture):
 
     def test_changed_partial_observation_blocks_only_its_unreconciled_day(self) -> None:
         inputs = prepare_payout(self)
-        report = publish_payout(self, inputs)
+        report = generate_scope_report(self, inputs.company)
         frozen = payout_snapshot(self, report)
         self.partial_observation([self.transaction("120")])
         self.assertEqual(len(self.covered_days()), 29)
@@ -88,17 +88,17 @@ class FinancesReconciliationCoverageTests(SourceModelFixture):
             self.assertRaisesRegex(psycopg.errors.CheckViolation, "source coverage"),
             self.connection.transaction(),
         ):
-            publish_payout(self, inputs)
+            generate_scope_report(self, inputs.company)
         self.assertEqual(payout_snapshot(self, report), frozen)
         reconciled = self.acquisition(start="2026-06-15", end="2026-06-15")
         self.finances([self.transaction("120")], acquisition_id=reconciled)
         self.assertEqual(len(self.covered_days()), 30)
-        self.assertNotEqual(publish_payout(self, inputs), report)
+        self.assertNotEqual(generate_scope_report(self, inputs.company), report)
         self.connection.execute("set constraints all immediate")
 
     def test_new_partial_day_transaction_cannot_reuse_old_empty_day_proof(self) -> None:
         inputs = prepare_payout(self)
-        original = publish_payout(self, inputs)
+        original = generate_scope_report(self, inputs.company)
         self.partial_observation([self.transaction("50", 4, posted_date="2026-06-16")], "16")
         days = self.covered_days()
         self.assertEqual(len(days), 29)
@@ -108,12 +108,12 @@ class FinancesReconciliationCoverageTests(SourceModelFixture):
             self.assertRaisesRegex(psycopg.errors.CheckViolation, "source coverage"),
             self.connection.transaction(),
         ):
-            publish_payout(self, inputs)
+            generate_scope_report(self, inputs.company)
         reconciled = self.acquisition(start="2026-06-16", end="2026-06-16")
         self.finances(
             [self.transaction("50", 4, posted_date="2026-06-16")],
             acquisition_id=reconciled,
         )
         self.assertEqual(len(self.covered_days()), 30)
-        self.assertNotEqual(publish_payout(self, inputs), original)
+        self.assertNotEqual(generate_scope_report(self, inputs.company), original)
         self.connection.execute("set constraints all immediate")

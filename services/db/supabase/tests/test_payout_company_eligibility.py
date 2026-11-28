@@ -2,14 +2,11 @@
 
 from datetime import date
 
-import psycopg
-
 from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.payout_fixtures import (
     generate_payout_reports,
     payout_snapshot,
     prepare_payout,
-    publish_empty_report,
     reassign_payout_sku,
     refresh_payout_reports,
 )
@@ -57,14 +54,10 @@ class PayoutCompanyEligibilityTests(SourceModelFixture):
         for target in (company, member_company):
             self.assert_no_work(target)
 
-    def test_low_level_publisher_rejects_company_without_current_assignment(self) -> None:
+    def test_generation_gives_no_report_to_company_without_current_assignment(self) -> None:
         self.set_mature_cutoff_date(date(2026, 7, 1))
         company = self.empty_company()
-        with (
-            self.assertRaisesRegex(psycopg.errors.CheckViolation, "current assignment"),
-            self.connection.transaction(),
-        ):
-            publish_empty_report(self, company)
+        self.assertEqual(generate_payout_reports(self, company), [])
         self.assertEqual(
             self.connection.execute(
                 "select count(*) from public.company_payout_reports"

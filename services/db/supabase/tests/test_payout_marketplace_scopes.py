@@ -7,14 +7,14 @@ import psycopg
 
 from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.payout_fixtures import (
+    generate_empty_report,
     generate_payout_reports,
+    generate_scope_report,
     payout_snapshot,
     prepare_payout,
-    publish_empty_report,
-    publish_scope,
     report_records,
 )
-from services.db.supabase.tests.source_fixtures import SourceModelFixture
+from services.db.supabase.tests.source_fixtures import SourceModelFixture, fee_period
 from services.db.supabase.tests.verification.payout_source_parity import verify_payout_source_parity
 
 
@@ -87,13 +87,6 @@ class PayoutMarketplaceScopeTests(SourceModelFixture):
                     },
                     {(marketplace, currency)},
                 )
-                # A scope calculated alone pins what it pinned among the month's scopes.
-                self.assertEqual(
-                    publish_scope(
-                        self, inputs.company, marketplace_name=marketplace, currency=currency
-                    ),
-                    report,
-                )
         member, other = self.member(inputs.company), self.member(self.owner("OTHER")[0])
         self.assertCountEqual(
             self.as_user(member, "select id::text from public.latest_company_payout_reports"),
@@ -147,13 +140,11 @@ class PayoutMarketplaceScopeTests(SourceModelFixture):
         self.assertEqual(payout_snapshot(self, old), before)
         self.connection.execute("set constraints all immediate")
 
-    def test_empty_marketplace_scope_is_explicit_and_invalid_or_missing_marketplaces_are_rejected(
-        self,
-    ) -> None:
+    def test_company_month_without_amounts_gets_an_explicit_empty_scope(self) -> None:
         self.set_mature_cutoff_date(date(2026, 7, 1))
         company, _ = self.owner()
         self.finances([])
-        report = publish_empty_report(self, company)
+        report = generate_empty_report(self, company)
         self.assertEqual(generate_payout_reports(self, company), [(report, False)])
         self.assertEqual(
             self.connection.execute(
@@ -164,30 +155,24 @@ class PayoutMarketplaceScopeTests(SourceModelFixture):
             ).fetchall(),
             [(None, None, Decimal(0))],
         )
-        for marketplace in ("", "unknown", " Amazon.com", "Amazon.de,Amazon.fr"):
-            with (
-                self.subTest(marketplace=marketplace),
-                self.assertRaises(psycopg.errors.CheckViolation),
-                self.connection.transaction(),
-            ):
-                publish_scope(self, company, marketplace_name=marketplace, currency=None)
-        # A marketplace and its currency are given together.
-        for marketplace, currency in (("Amazon.com", None), (None, "USD")):
-            with (
-                self.subTest(marketplace=marketplace, currency=currency),
-                self.assertRaises(psycopg.errors.CheckViolation),
-                self.connection.transaction(),
-            ):
-                publish_scope(self, company, marketplace_name=marketplace, currency=currency)
         self.connection.execute("set constraints all immediate")
 
     def test_deferred_validation_rejects_version_inputs_from_a_different_marketplace(self) -> None:
         inputs = prepare_payout(self)
-        _, other_version = self.finances(
-            [self.transaction("10", 4) | {"marketplace_name": "Amazon.ca"}]
+        self.publish_assignment(
+            inputs.sku_identity,
+            inputs.company,
+            [
+                fee_period("2026-01-01", None, "5", marketplace)
+                for marketplace in ("Amazon.com", "Amazon.ca")
+            ],
         )
+        # The same sale and fee in Amazon.ca: only the marketplace differs from the pinned version.
+        _, other_version = self.finances(
+            [self.transaction("100", 4) | {"marketplace_name": "Amazon.ca"}]
+        )
+        report = generate_scope_report(self, inputs.company)
         with self.assertRaises(psycopg.errors.CheckViolation), self.connection.transaction():
-            report = publish_scope(self, inputs.company)
             self.connection.execute(
                 "alter table private.payout_report_source_versions disable trigger immutable"
             )

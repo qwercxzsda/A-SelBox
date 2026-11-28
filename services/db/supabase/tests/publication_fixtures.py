@@ -76,7 +76,7 @@ def publish_sku_assignment(
     return str(version_id)
 
 
-def publish_company_payout_report(
+def generate_company_scope_report(
     database: DatabaseConnection,
     *,
     company_id: str,
@@ -84,10 +84,21 @@ def publish_company_payout_report(
     currency: str | None,
     month: date,
 ) -> str:
-    """Publish one report scope from the current versions, or reuse the matching latest one."""
+    """Generate the company month; return the report this call gave the scope."""
     with database.connection() as connection, connection.transaction():
-        (report_id,) = connection.execute(
-            "select report_id from private.publish_company_payout_report(%s, %s, %s, %s)",
-            (company_id, month, marketplace_name, currency),
-        ).fetchone()
+        report_ids = [
+            row[0]
+            for row in connection.execute(
+                "select report_id from private.generate_company_payout_reports(%s, %s)",
+                (company_id, month),
+            )
+        ]
+        rows = connection.execute(
+            "select id from public.company_payout_reports where id = any(%s::uuid[]) "
+            "and marketplace_name is not distinct from %s and currency is not distinct from %s",
+            (report_ids, marketplace_name, currency),
+        ).fetchall()
+    if len(rows) != 1:
+        raise AssertionError(f"Expected one generated report of the scope, got {len(rows)}.")
+    (report_id,) = rows[0]
     return str(report_id)

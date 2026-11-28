@@ -18,12 +18,6 @@ from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
 class PayoutEligibilityConcurrencyTests(SourceModelFixture):
     def test_direct_generation_waits_for_final_unassignment_then_returns_no_report(self) -> None:
-        self.assert_unassignment_wins(low_level=False)
-
-    def test_low_level_publisher_waits_for_final_unassignment_then_rejects_report(self) -> None:
-        self.assert_unassignment_wins(low_level=True)
-
-    def assert_unassignment_wins(self, *, low_level: bool) -> None:
         inputs = prepare_payout(self)
         self.connection.commit()
         database_url = make_conninfo(DEFAULT_DATABASE_URL, dbname=self.connection.info.dbname)
@@ -42,12 +36,6 @@ class PayoutEligibilityConcurrencyTests(SourceModelFixture):
                 ) as worker:
                     worker.execute("set statement_timeout='10s'")
                     try:
-                        if low_level:
-                            return worker.execute(
-                                "select * from private.publish_company_payout_report("
-                                "%s,'2026-06-01',null,null)",
-                                (inputs.company,),
-                            ).fetchone()
                         return worker.execute(
                             "select * from private.generate_company_payout_reports"
                             "(%s,'2026-06-01')",
@@ -68,16 +56,7 @@ class PayoutEligibilityConcurrencyTests(SourceModelFixture):
             finally:
                 writer.commit()
             result = future.result(timeout=12)
-            self.assertEqual(
-                result,
-                (
-                    "23514",
-                    "Payout reports require a current assignment or an issued report for that "
-                    "month",
-                )
-                if low_level
-                else [],
-            )
+            self.assertEqual(result, [])
             self.assertEqual(
                 observer.execute("select count(*) from public.company_payout_reports").fetchone(),
                 (0,),

@@ -3,23 +3,22 @@
 from decimal import Decimal
 
 from services.db.supabase.tests.payout_fixtures import (
+    generate_scope_report,
     payout_snapshot,
     prepare_payout,
-    publish_payout,
-    publish_scope,
 )
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
 
 class PayoutVersionSelectionTests(SourceModelFixture):
     def report(self, company: str) -> str:
-        return publish_scope(self, company)
+        return generate_scope_report(self, company)
 
     def test_reports_store_totals_and_inputs_without_copied_details_or_calculator_versions(
         self,
     ) -> None:
         inputs = prepare_payout(self)
-        report = publish_payout(self, inputs)
+        report = generate_scope_report(self, inputs.company)
         self.assertEqual(
             self.connection.execute(
                 "select to_regclass('public.company_payout_report_amounts'),"
@@ -46,11 +45,11 @@ class PayoutVersionSelectionTests(SourceModelFixture):
                 self.transaction("50", 4, posted_date="2026-06-16"),
             ]
         )
-        first = publish_payout(self, inputs)
+        first = generate_scope_report(self, inputs.company)
         before = payout_snapshot(self, first)
         partial = self.acquisition(start="2026-06-15", end="2026-06-15")
         batch, changed = self.finances([self.transaction("120")], acquisition_id=partial)
-        second = publish_payout(self, inputs)
+        second = generate_scope_report(self, inputs.company)
         self.assertNotEqual(second, first)
         self.assertEqual(self.finances_versions(batch), [changed])
         self.assertEqual(

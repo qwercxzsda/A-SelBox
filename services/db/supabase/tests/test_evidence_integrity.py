@@ -4,12 +4,12 @@ import psycopg
 from psycopg import sql
 
 from services.db.supabase.tests.local_database import require_row
-from services.db.supabase.tests.payout_fixtures import publish_report
+from services.db.supabase.tests.payout_fixtures import generate_june_report
 from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
 
 
 class EvidenceIntegrityTests(SourceModelFixture):
-    report = publish_report
+    report = generate_june_report
 
     def published_evidence(self) -> tuple[str, str, str]:
         company, identity = self.owner()

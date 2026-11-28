@@ -19,7 +19,7 @@ from services.db.supabase.tests.e2e.fixtures import (
     publish_storage_references,
 )
 from services.db.supabase.tests.e2e.workflow_support import LocalWorkflowCase
-from services.db.supabase.tests.publication_fixtures import publish_company_payout_report
+from services.db.supabase.tests.publication_fixtures import generate_company_scope_report
 from services.sync.src.finances.workflow import preprocess_finances_acquisition
 from services.sync.src.reference.acquisition import ReferenceRequest
 
@@ -76,7 +76,7 @@ class FrontendClientTests(LocalWorkflowCase):
         publish_ad_invoice(self.database, self.storage, self.seller)
         for index, member in enumerate(members):
             other = members[1 - index]
-            other["foreignReport"] = publish_company_payout_report(
+            other["foreignReport"] = generate_company_scope_report(
                 self.database,
                 company_id=member["company"],
                 marketplace_name="Amazon.com",

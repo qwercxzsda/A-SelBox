@@ -3,9 +3,9 @@
 from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.payout_fixtures import (
     generate_payout_reports,
+    generate_scope_report,
     payout_snapshot,
     prepare_payout,
-    publish_payout,
 )
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
 
@@ -78,21 +78,21 @@ class PayoutIdempotencyTests(SourceModelFixture):
 
     def test_trusted_publication_reuses_the_report_of_unchanged_versions(self) -> None:
         inputs = prepare_payout(self)
-        first = publish_payout(self, inputs)
+        first = generate_scope_report(self, inputs.company)
         before = payout_snapshot(self, first)
-        self.assertEqual(publish_payout(self, inputs), first)
+        self.assertEqual(generate_scope_report(self, inputs.company), first)
         self.assertEqual(payout_snapshot(self, first), before)
         self.assert_report_count(1)
         self.connection.execute("set constraints all immediate")
 
     def test_new_equal_capture_reuses_the_same_report(self) -> None:
         inputs = prepare_payout(self)
-        first = publish_payout(self, inputs)
+        first = generate_scope_report(self, inputs.company)
         self.finances([self.transaction("100")])
-        second = publish_payout(self, inputs)
+        second = generate_scope_report(self, inputs.company)
         self.assertEqual(first, second)
         self.assertEqual(self.report_totals(first), self.report_totals(second))
-        self.assertEqual(publish_payout(self, inputs), second)
+        self.assertEqual(generate_scope_report(self, inputs.company), second)
         self.assert_report_count(1)
 
     def test_new_seller_namespace_with_unassigned_charge_retains_prior_snapshot(self) -> None:

@@ -5,7 +5,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from services.db.supabase.tests.local_database import require_row
-from services.db.supabase.tests.payout_fixtures import prepare_payout, publish_scope
+from services.db.supabase.tests.payout_fixtures import generate_scope_report, prepare_payout
 from services.db.supabase.tests.source_fixtures import SourceModelFixture, new_id
 from services.sync.src.amazon.marketplace_names import (
     MARKETPLACE_NAMES,
@@ -84,7 +84,7 @@ class MarketplaceContractTests(SourceModelFixture):
 
     def test_publication_and_direct_storage_preserve_marketplace_boundaries(self) -> None:
         inputs = prepare_payout(self)
-        publish_scope(self, inputs.company)
+        generate_scope_report(self, inputs.company)
         self.assertEqual(
             self.connection.execute(
                 "select count(*) from private.finances_transactions where marketplace_name is null"
@@ -93,11 +93,4 @@ class MarketplaceContractTests(SourceModelFixture):
         )
         for relation in _SCALAR_COLUMNS:
             self.assert_stored_marketplace_constraints(relation)
-        for name in _INVALID_LABELS:
-            with (
-                self.subTest(payout_marketplace=name),
-                self.assertRaises(psycopg.errors.CheckViolation),
-                self.connection.transaction(),
-            ):
-                publish_scope(self, inputs.company, marketplace_name=name)
         self.connection.execute("set constraints all immediate")

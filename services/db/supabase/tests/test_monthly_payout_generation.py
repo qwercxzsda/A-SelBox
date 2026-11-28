@@ -9,7 +9,6 @@ from services.db.supabase.tests.payout_fixtures import (
     generate_payout_reports,
     payout_snapshot,
     prepare_payout,
-    publish_scope,
     report_records,
 )
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
@@ -113,7 +112,7 @@ class MonthlyPayoutGenerationTests(SourceModelFixture):
         self.generate(company)
         self.connection.execute("set constraints all immediate")
 
-    def test_private_publisher_enforces_month_and_mature_cutoff_date(self) -> None:
+    def test_generation_enforces_month_and_mature_cutoff_date(self) -> None:
         company = self.prepared_company()
         current_month = self.mature_cutoff_date().replace(day=1)
         for month in (date(2026, 6, 15), current_month):
@@ -122,4 +121,4 @@ class MonthlyPayoutGenerationTests(SourceModelFixture):
                 self.assertRaises(psycopg.errors.InvalidParameterValue),
                 self.connection.transaction(),
             ):
-                publish_scope(self, company, month)
+                generate_payout_reports(self, company, month)

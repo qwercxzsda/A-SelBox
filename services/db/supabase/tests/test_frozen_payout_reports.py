@@ -3,14 +3,16 @@
 from datetime import date
 from decimal import Decimal
 
-import psycopg
-
 from services.db.supabase.tests.integration_support import TransactionDatabase
-from services.db.supabase.tests.payout_fixtures import payout_snapshot, report_records
+from services.db.supabase.tests.payout_fixtures import (
+    generate_payout_reports,
+    payout_snapshot,
+    report_records,
+)
 from services.db.supabase.tests.publication_fixtures import (
     FeePeriod,
     create_company,
-    publish_company_payout_report,
+    generate_company_scope_report,
     publish_sku_assignment,
 )
 from services.db.supabase.tests.source_fixtures import SourceModelFixture
@@ -21,14 +23,7 @@ class FrozenReportTests(SourceModelFixture):
     def test_company_without_assignments_gets_no_report(self) -> None:
         database = TransactionDatabase(self.connection)
         company = create_company(database, "Not assigned yet")
-        with self.assertRaises(psycopg.errors.CheckViolation):
-            publish_company_payout_report(
-                database,
-                company_id=company,
-                marketplace_name=None,
-                currency=None,
-                month=date(2026, 6, 1),
-            )
+        self.assertEqual(generate_payout_reports(self, company), [])
         self.assertEqual(
             self.connection.execute(
                 "select count(*) from public.company_payout_reports"
@@ -48,7 +43,7 @@ class FrozenReportTests(SourceModelFixture):
             memo="Initial assignment",
         )
         self.finances([self.transaction("100")])
-        report_id = publish_company_payout_report(
+        report_id = generate_company_scope_report(
             database,
             company_id=company,
             marketplace_name="Amazon.com",

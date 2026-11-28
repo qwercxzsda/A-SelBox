@@ -20,7 +20,7 @@ from services.db.supabase.tests.e2e.fixtures import (
 from services.db.supabase.tests.e2e.workflow_support import LocalWorkflowCase
 from services.db.supabase.tests.publication_fixtures import (
     create_company,
-    publish_company_payout_report,
+    generate_company_scope_report,
     publish_sku_assignment,
 )
 from services.sync.src.amazon.finances.client import FinancesResponse
@@ -60,7 +60,7 @@ class PayoutHistoryTests(LocalWorkflowCase):
             ).fetchone()
         if canonical is None or selected is None:
             self.fail("Expected published source and assignment identities.")
-        report_id = publish_company_payout_report(
+        report_id = generate_company_scope_report(
             self.database,
             company_id=company,
             marketplace_name="Amazon.com",
@@ -238,7 +238,7 @@ class LocalWorkflowTests(LocalWorkflowCase):
         self.assertEqual(private_profile.json()["code"], "PGRST106")
         denied_rpc = self.stack.request(
             "POST",
-            "/rest/v1/rpc/publish_company_payout_report",
+            "/rest/v1/rpc/generate_company_payout_reports",
             token=token,
             json={"p_company_id": company, "p_month": "2026-08-01"},
         )

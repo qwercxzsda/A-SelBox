@@ -54,6 +54,8 @@ Integrity rules:
 | `private.payout_report_refresh_state`                                                | One row per company and month with a `pending` flag, the next attempt and the last failure. See [Payouts](payouts.md).                                                                                                                                                                            |
 | `private.workspace_revision_tokens`                                                  | One random token per `area` (`finances`, `references`, `fees`, `inventory`, `payouts`) for all companies (`company_id` null); `fees` and `payouts` also have one per company. Publications rotate the tokens at commit, and the client polls `public.workspace_revisions` to know when to reload. |
 
+`private.generate_company_payout_reports(p_company_id, p_month)`, called by the worker `private.refresh_company_payout_reports`, is the one writer of payout reports; see [Payouts](payouts.md).
+
 Inventory tables are described in [Inventory](inventory.md).
 
 ## Types

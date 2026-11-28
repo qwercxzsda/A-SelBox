@@ -5,8 +5,9 @@ from decimal import Decimal
 import psycopg
 
 from services.db.supabase.tests.payout_fixtures import (
+    generate_payout_reports,
+    generate_scope_report,
     payout_snapshot,
-    publish_scope,
     report_records,
 )
 from services.db.supabase.tests.source_fixtures import (
@@ -16,8 +17,8 @@ from services.db.supabase.tests.source_fixtures import (
 
 
 class CompanyPayoutReportTests(SourceModelFixture):
-    def report(self, company: str, marketplace_name: str = "Amazon.com") -> str:
-        return publish_scope(self, company, marketplace_name=marketplace_name)
+    def report(self, company: str) -> str:
+        return generate_scope_report(self, company)
 
     def reassign(self, identity: str, company: str | None) -> str:
         return self.publish_assignment(identity, company, [])
@@ -105,12 +106,9 @@ class CompanyPayoutReportTests(SourceModelFixture):
         with self.assertRaises(psycopg.errors.CheckViolation), self.connection.transaction():
             self.report(company)
         self.reassign(identity, None)
-        with self.assertRaises(psycopg.errors.CheckViolation), self.connection.transaction():
-            self.report(company)
+        self.assertEqual(generate_payout_reports(self, company), [])
         self.reassign(identity, company)
         self.fee(identity, [("2026-01-01", None, "0")])
-        with self.assertRaises(psycopg.errors.CheckViolation), self.connection.transaction():
-            self.report(company, "Unsupported marketplace")
         self.assertEqual(
             self.connection.execute(
                 "select count(*) from public.company_payout_reports"

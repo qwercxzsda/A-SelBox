@@ -8,26 +8,27 @@ from services.db.supabase.tests.local_database import require_row
 from services.db.supabase.tests.source_fixtures import SourceModelFixture, fee_period
 
 
-def publish_scope(
+def generate_scope_report(
     fixture: SourceModelFixture,
     company: str,
-    month: object = "2026-06-01",
+    month: date = date(2026, 6, 1),
     marketplace_name: str | None = "Amazon.com",
     currency: str | None = "USD",
 ) -> str:
-    """Publish one report scope from the current versions; return the report it gives."""
-    return str(
-        require_row(
-            fixture.connection.execute(
-                "select report_id from private.publish_company_payout_report(%s,%s,%s,%s)",
-                (company, month, marketplace_name, currency),
-            ).fetchone()
-        )[0]
-    )
+    """Generate the company month; return the report this call gave the scope."""
+    report_ids = [report_id for report_id, _ in generate_payout_reports(fixture, company, month)]
+    rows = fixture.connection.execute(
+        "select id::text from public.company_payout_reports where id=any(%s::uuid[]) "
+        "and marketplace_name is not distinct from %s and currency is not distinct from %s",
+        (report_ids, marketplace_name, currency),
+    ).fetchall()
+    if len(rows) != 1:
+        raise AssertionError(f"Expected one generated report of the scope, got {len(rows)}.")
+    return str(rows[0][0])
 
 
-def publish_report(fixture: SourceModelFixture, company_id: str) -> str:
-    """Publish the default June scope, reconciling June first if no capture did."""
+def generate_june_report(fixture: SourceModelFixture, company_id: str) -> str:
+    """Generate June and return its Amazon.com report, reconciling June first if no capture did."""
     if not fixture.connection.execute(
         "select 1 from private.source_preprocess_batches p "
         "join private.source_acquisitions a on a.id=p.acquisition_id "
@@ -38,7 +39,7 @@ def publish_report(fixture: SourceModelFixture, company_id: str) -> str:
         fixture.finances(
             [], acquisition_id=fixture.acquisition(start="2026-06-01", end="2026-06-30")
         )
-    return publish_scope(fixture, company_id)
+    return generate_scope_report(fixture, company_id)
 
 
 @dataclass(frozen=True)
@@ -146,14 +147,10 @@ def report_records(
             raise AssertionError("Payout records ended before their exact count.")
 
 
-def publish_payout(fixture: SourceModelFixture, inputs: PayoutInputs) -> str:
-    return publish_scope(fixture, inputs.company)
-
-
 def reassign_payout_sku(fixture: SourceModelFixture, key_id: str, company: str | None) -> None:
     fixture.publish_assignment(key_id, company, [fee_period("2026-01-01", None, "5")])
 
 
-def publish_empty_report(fixture: SourceModelFixture, company: str) -> str:
+def generate_empty_report(fixture: SourceModelFixture, company: str) -> str:
     """The report of a company month without amounts: no marketplace and no currency."""
-    return publish_scope(fixture, company, marketplace_name=None, currency=None)
+    return generate_scope_report(fixture, company, marketplace_name=None, currency=None)
