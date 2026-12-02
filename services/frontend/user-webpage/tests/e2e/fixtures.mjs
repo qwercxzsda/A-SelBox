@@ -1,7 +1,9 @@
 import { expect } from "@playwright/test";
 import { createFixtureState } from "./mocks/state.mjs";
 import { createReplies, trackRequests } from "./mocks/http.mjs";
-import { ACCOUNT_PATHS, createAccountHandlers } from "./mocks/accounts.mjs";
+import { AUTH_PATHS, createAuthHandlers } from "./mocks/auth.mjs";
+import { ACCOUNT_PATHS, respondWithAccounts } from "./mocks/accounts.mjs";
+import { respondWithInvitations } from "./mocks/invitations.mjs";
 import { respondWithCount } from "./mocks/counts.mjs";
 import { respondWithSourceRows } from "./mocks/source-rows.mjs";
 import { RAW_DATA_PATHS, respondWithRawData } from "./mocks/raw-data.mjs";
@@ -41,13 +43,13 @@ export function waitForRequestSettled(page, matches) {
 
 export async function mockSupabase(page) {
   const fixture = createFixtureState();
-  const accounts = createAccountHandlers(fixture);
+  const auth = createAuthHandlers(fixture);
   const track = trackRequests(page);
   await page.route("https://example.invalid/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const accessToken = request.headers().authorization?.replace("Bearer ", "");
-    const user = accounts.userForToken(accessToken);
+    const user = auth.userForToken(accessToken);
     const context = { request, url, user, accessToken, route, track, ...createReplies(route) };
     if (request.method() === "OPTIONS") return context.reply({});
     fixture.events.push({ endpoint: url.pathname, user });
@@ -88,7 +90,10 @@ export async function mockSupabase(page) {
       )
     )
       return respondWithCount(fixture, context);
-    if (ACCOUNT_PATHS.has(url.pathname)) return accounts.respond(context);
+    if (AUTH_PATHS.has(url.pathname)) return auth.respond(context);
+    if (ACCOUNT_PATHS.has(url.pathname)) return respondWithAccounts(fixture, context);
+    if (url.pathname === "/functions/v1/invitations")
+      return respondWithInvitations(fixture, context);
     if (
       [
         "/rest/v1/rpc/account_directory",
@@ -118,6 +123,8 @@ export async function mockSupabase(page) {
     return respondWithTransactions(fixture, context, args);
   });
   await page.goto("/");
+  // The page loads before the app starts.
+  await page.locator(".app-shell").waitFor();
   return fixture;
 }
 

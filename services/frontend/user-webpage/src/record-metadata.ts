@@ -41,7 +41,7 @@ export function recordFieldValue(row: CanonicalRow, key: string): string | null 
   if (key === "amount_part") return sourceCodeLabel(value);
   if (key === "selbox_group")
     return SELBOX_GROUP_LABELS[knownCode(SELBOX_GROUPS, value, "SelBox group")];
-  if (key.startsWith("is_") || key === "email_confirmed") {
+  if (key.startsWith("is_")) {
     if (value === "true" || value === "t") return "Yes";
     if (value === "false" || value === "f") return "No";
   }

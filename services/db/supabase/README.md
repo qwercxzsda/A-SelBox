@@ -42,6 +42,64 @@ The files apply in name order, one file per domain. A table, type or view comes 
 | `20260928121100_application_grants.sql`     | Row-level security on every table; everything is revoked from the API roles, and only what the file names is granted.                                                                                                                               |
 | `20260928121200_rest_api_configuration.sql` | The REST settings. This file and the grants file stay last.                                                                                                                                                                                         |
 
+## Accounts and email
+
+The rules are in [Access control](../../../docs/access_control.md). To create the first administrator of a local stack, send an invitation in Studio (<http://127.0.0.1:54323>, Authentication, Users, Add user), accept it from Mailpit (<http://127.0.0.1:54324>) and grant administrator access.
+
+### Invitations function
+
+`functions/invitations/` sends and cancels invitations: `POST /functions/v1/invitations` with the publishable key in `apikey` and the user's access token in `Authorization`. The body is one of two JSON objects, at most 4 KB.
+
+| Body                                      | Success                   | Effect                                                                                           |
+| ----------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------ |
+| `{"action": "send", "email": "…"}`        | 200 `{"user_id": "uuid"}` | Emails an invitation; for an account that has not accepted, a new link replaces the earlier one. |
+| `{"action": "cancel", "user_id": "uuid"}` | 200 `{}`                  | Deletes an account that has not accepted.                                                        |
+
+Every other answer is `{"code": "…"}`.
+
+| Status | Code                    | Meaning                                                                              |
+| ------ | ----------------------- | ------------------------------------------------------------------------------------ |
+| 400    | `invalid_request`       | The body is not one of the two objects.                                              |
+| 400    | `invalid_email`         | The text is not an email address.                                                    |
+| 401    | `not_signed_in`         | The token is missing, forged, expired or signed out, or its user is gone.            |
+| 403    | `not_administrator`     | The caller is not an administrator.                                                  |
+| 403    | `administrator_account` | The account to cancel is an administrator.                                           |
+| 404    | `not_found`             | The account to cancel does not exist.                                                |
+| 405    | `method_not_allowed`    | The method is not POST.                                                              |
+| 409    | `already_accepted`      | The account has accepted, or the address has an account.                             |
+| 429    | `rate_limited`          | Auth has sent too many emails.                                                       |
+| 502    | `invitation_failed`     | Auth or the database failed or did not answer in ten seconds; the result is unknown. |
+
+The function verifies the caller itself, so `verify_jwt` is off. It reads `SUPABASE_URL` and the key named `default` from `SUPABASE_PUBLISHABLE_KEYS` and `SUPABASE_SECRET_KEYS`, which local and hosted Edge Functions both provide. Its log names a failed step and its status, and never holds a key, a token, an email address or an answer.
+
+### Emails
+
+Every email link opens the app at Auth's Site URL, as `<Site URL>/#token_hash=…&type=invite` or `type=recovery`. A browser does not send the part after `#`, so a mail scanner that opens the link uses nothing; the app posts it to `/auth/v1/verify` when the person presses the button.
+
+| Email                                 | Template                      | Link                                     |
+| ------------------------------------- | ----------------------------- | ---------------------------------------- |
+| Invite, confirmation                  | `templates/invite.html`       | `type=invite`                            |
+| Recovery (password reset), magic link | `templates/recovery.html`     | `type=recovery`                          |
+| Email change                          | `templates/email_change.html` | None: a user cannot change their address |
+
+The app uses only invitations and password resets. The other three have templates because anyone can make Auth send a confirmation or a magic link, and a signed-in user an email change, and Auth's own templates link to `/auth/v1/verify`. Auth's reauthentication email, which a signed-in user can send to themselves, has no link. No template uses the redirect a request asks for: Auth would accept any scheme, port and path of the Site URL's host from a stranger.
+
+A local stack sends Auth's own emails for about ten seconds after it starts, until Auth has loaded the templates. Restarting the stack (`supabase stop`, then `supabase start`, with the same `--workdir`) applies a changed template, setting or function.
+
+### Hosted project
+
+A hosted project needs these Auth settings besides the migrations and the function (`supabase functions deploy invitations --workdir services/db`):
+
+- Sign-up off, email sign-in on, email confirmation on.
+- The app's address as Site URL, without a trailing slash, and no redirect URLs.
+- Links that expire after 86400 seconds, and email codes of 10 digits.
+- Passwords of at least 8 characters, with leaked-password protection.
+- Multi-factor authentication off, authenticator apps included, before anyone signs in: an account with a factor cannot reset its password.
+- The subjects in `config.toml` and the templates above, for all five emails.
+- A publishable and a secret API key named `default`.
+- An SMTP provider with a key that can only send, and with click tracking off, which would replace the links.
+- An email rate limit well above the default of 30 an hour, within the provider's quota: every email of the project shares it, and one address can ask for 60 an hour.
+
 ## Checks
 
 Run from the repository root in the `A-SelBox` conda environment. The suite creates a disposable database on local PostgreSQL (port 54322) for each case and installs the migrations into it. It does not touch the development database.
@@ -50,9 +108,17 @@ Run from the repository root in the `A-SelBox` conda environment. The suite crea
 conda run --no-capture-output -n A-SelBox python -m unittest discover -s services/db/supabase/tests
 conda run --no-capture-output -n A-SelBox python -m services.db.supabase.tests.run_schema_contract
 conda run --no-capture-output -n A-SelBox python -m unittest services.db.supabase.tests.e2e.test_frontend_client
+conda run --no-capture-output -n A-SelBox python -m unittest services.db.supabase.tests.e2e.test_invitations
 conda run --no-capture-output -n A-SelBox sqlfluff lint services/db/supabase/migrations
 ```
 
-The third command starts its own Supabase stack in Docker and runs the frontend's API client against it.
+The third and fourth commands start their own Supabase stacks in Docker. The third runs the frontend's API client. The fourth runs the invitations function, the emails and the Auth settings.
+
+The function's unit tests and static checks run in Docker without a network, in the Deno version that the Edge Function runtime is compatible with.
+
+```sh
+docker run --rm --network none -v "$PWD/services/db/supabase/functions/invitations":/invitations -w /invitations \
+  denoland/deno:2.1.4 sh -c 'deno fmt --check && deno lint && deno check *.ts && deno test'
+```
 
 To measure reads on the populated development database, see the [read benchmark](benchmarks/README.md).

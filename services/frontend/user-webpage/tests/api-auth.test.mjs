@@ -9,24 +9,14 @@ test("password recovery requests use a public endpoint and ignore success payloa
     requested = { url: new URL(url), init };
     return responseJson({ account_exists: false });
   });
-  assert.equal(
-    await client.requestPasswordRecovery(
-      " member@example.invalid ",
-      "https://app.example.invalid/",
-    ),
-    undefined,
-  );
+  assert.equal(await client.requestPasswordRecovery(" member@example.invalid "), undefined);
   assert.equal(requested.url.pathname, "/auth/v1/recover");
-  assert.equal(requested.url.searchParams.get("redirect_to"), "https://app.example.invalid/");
+  assert.equal(requested.url.search, "");
   assert.equal(requested.init.method, "POST");
   assert.equal(requested.init.headers.Authorization, undefined);
   assert.deepEqual(JSON.parse(requested.init.body), { email: "member@example.invalid" });
   const noRead = createApiClient(SETTINGS, () => assert.fail("Invalid request reached Auth"));
-  await assert.rejects(noRead.requestPasswordRecovery("", "https://app.example.invalid/"), /email/);
-  await assert.rejects(
-    noRead.requestPasswordRecovery("member@example.invalid", "javascript:alert(1)"),
-    /application URL/,
-  );
+  await assert.rejects(noRead.requestPasswordRecovery(""), /email/);
 });
 
 test("password updates authenticate the verified session and send only the new password", async () => {
@@ -56,8 +46,7 @@ test("recovery and password update errors keep provider details private", async 
       responseJson({ message: "private account details" }, status),
     );
     for (const operation of [
-      () =>
-        client.requestPasswordRecovery("member@example.invalid", "https://app.example.invalid/"),
+      () => client.requestPasswordRecovery("member@example.invalid"),
       () => client.updatePassword("token", "new-password"),
     ])
       await assert.rejects(
@@ -67,45 +56,68 @@ test("recovery and password update errors keep provider details private", async 
   }
 });
 
-test("email signup sends only credentials and an optional confirmation redirect", async () => {
-  let requested;
-  const client = createApiClient(SETTINGS, async (url, init) => {
-    requested = { url: new URL(url), init };
-    return responseJson({ id: "new-user", email: "new@example.invalid" });
-  });
-  assert.equal(
-    await client.signUp("new@example.invalid", "new-password", "https://app.example.invalid/"),
-    null,
-  );
-  assert.equal(requested.url.pathname, "/auth/v1/signup");
-  assert.equal(requested.url.searchParams.get("redirect_to"), "https://app.example.invalid/");
-  assert.equal(requested.init.method, "POST");
-  assert.equal(requested.init.headers.apikey, SETTINGS.publishableKey);
-  assert.deepEqual(JSON.parse(requested.init.body), {
-    email: "new@example.invalid",
-    password: "new-password",
-  });
-});
-
-test("signup accepts an immediate Auth session when email confirmation is disabled", async () => {
-  const client = createApiClient(SETTINGS, async () => responseJson(SESSION));
-  assert.deepEqual(await client.signUp("new@example.invalid", "new-password"), SESSION);
-});
-
-test("signup rejects malformed success payloads and keeps server error details private", async () => {
-  for (const body of [null, {}, { id: 123 }, { access_token: "token" }]) {
-    const client = createApiClient(SETTINGS, async () => responseJson(body));
-    await assert.rejects(client.signUp("new@example.invalid", "new-password"));
-  }
-  for (const status of [400, 422, 429, 503]) {
-    const client = createApiClient(SETTINGS, async () =>
-      responseJson({ message: "private account details" }, status),
-    );
-    await assert.rejects(client.signUp("new@example.invalid", "new-password"), (error) => {
-      assert.equal(error.status, status);
-      assert.equal(error.message.includes("private account details"), false);
+test("a password refusal keeps Auth's reason, and only a reason the app explains", async () => {
+  for (const [body, code] of [
+    [{ code: 422, error_code: "weak_password", msg: "private account details" }, "weak_password"],
+    [{ code: 422, error_code: "same_password", msg: "private account details" }, "same_password"],
+    [{ code: 422, error_code: "user_banned", msg: "private account details" }, null],
+    [{ code: "weak_password" }, null],
+    ["weak_password", null],
+    [null, null],
+  ]) {
+    const client = createApiClient(SETTINGS, async () => responseJson(body, 422));
+    await assert.rejects(client.updatePassword("token", "new-password"), (error) => {
+      assert.equal(error.status, 422);
+      assert.equal(error.code, code);
+      assert.equal(error.message, "Password update failed with HTTP 422");
       return true;
     });
+  }
+  const unreadable = createApiClient(SETTINGS, async () => new Response("{", { status: 422 }));
+  await assert.rejects(
+    unreadable.updatePassword("token", "new-password"),
+    (error) => error.status === 422 && error.code === null,
+  );
+});
+
+test("an email link is used with its type and token alone and gives a session", async () => {
+  const tokenHash = "a".repeat(56);
+  for (const type of ["invite", "recovery"]) {
+    let requested;
+    const client = createApiClient(SETTINGS, async (url, init) => {
+      requested = { url: new URL(url), init };
+      return responseJson({ ...SESSION, user: { ...SESSION.user, role: "administrator" } });
+    });
+    assert.deepEqual(await client.verifyEmailLink({ type, tokenHash, stage: "link" }), SESSION);
+    assert.equal(requested.url.pathname, "/auth/v1/verify");
+    assert.equal(requested.url.search, "");
+    assert.equal(requested.init.method, "POST");
+    assert.equal(requested.init.headers.Authorization, undefined);
+    assert.equal(requested.init.headers.apikey, SETTINGS.publishableKey);
+    assert.deepEqual(JSON.parse(requested.init.body), { type, token_hash: tokenHash });
+  }
+});
+
+test("a refused link reports its status and Auth's reason, and an invalid answer is never a session", async () => {
+  const link = { type: "invite", tokenHash: "a".repeat(56) };
+  for (const [error_code, code] of [
+    ["otp_expired", "otp_expired"],
+    ["user_banned", null],
+    [undefined, null],
+  ]) {
+    const refused = createApiClient(SETTINGS, async () =>
+      responseJson({ code: 403, error_code, msg: "private details" }, 403),
+    );
+    await assert.rejects(refused.verifyEmailLink(link), (error) => {
+      assert.equal(error.status, 403);
+      assert.equal(error.code, code);
+      assert.equal(error.message.includes("private details"), false);
+      return true;
+    });
+  }
+  for (const body of [null, [], {}, { ...SESSION, access_token: 1 }, { ...SESSION, user: null }]) {
+    const client = createApiClient(SETTINGS, async () => responseJson(body));
+    await assert.rejects(client.verifyEmailLink(link), /invalid/);
   }
 });
 
@@ -183,16 +195,35 @@ test("company and SKU lookups advance by actual returned rows under a smaller se
   }
 });
 
-test("sign out revokes only the current session", async () => {
+test("sign out ends this session unless the caller names the others or all", async () => {
   let requested;
   const client = createApiClient(SETTINGS, async (url, init) => {
     requested = { url: new URL(url), init };
     return new Response(null, { status: 204 });
   });
-  await client.signOut("test-access");
-  assert.equal(requested.url.pathname, "/auth/v1/logout");
-  assert.equal(requested.url.searchParams.get("scope"), "local");
-  assert.equal(new Headers(requested.init.headers).get("Authorization"), "Bearer test-access");
+  for (const [scopes, scope] of [
+    [[], "local"],
+    [["others"], "others"],
+    [["global"], "global"],
+  ]) {
+    await client.signOut("test-access", ...scopes);
+    assert.equal(requested.url.pathname, "/auth/v1/logout");
+    assert.equal(requested.url.searchParams.get("scope"), scope);
+    assert.equal(requested.init.method, "POST");
+    assert.equal(new Headers(requested.init.headers).get("Authorization"), "Bearer test-access");
+  }
+});
+
+test("signing out of a session that has already ended succeeds; any other refusal fails", async () => {
+  const signOut = (status, body) =>
+    createApiClient(SETTINGS, async () => responseJson(body, status)).signOut("test-access");
+  await signOut(403, { error_code: "session_not_found" });
+  for (const [status, body] of [
+    [403, { error_code: "bad_jwt" }],
+    [403, {}],
+    [500, { error_code: "unexpected_failure" }],
+  ])
+    await assert.rejects(signOut(status, body), new RegExp(`Sign out failed with HTTP ${status}`));
 });
 
 test("Auth refresh uses its refresh grant and does not leak HTTP error bodies", async () => {
@@ -239,18 +270,25 @@ test("identity lookups reject repeated IDs or changing totals and count only the
   }
 });
 
-test("only credential rejections of a password grant get the sign-in hint", async () => {
-  for (const [body, status, message] of [
-    [{ error_code: "invalid_credentials" }, 400, "Email or password is incorrect."],
-    [{ error: "invalid_grant" }, 400, "Sign in failed with HTTP 400"],
-    [{ code: "invalid_credentials" }, 400, "Sign in failed with HTTP 400"],
-    [{ error_code: "email_not_confirmed" }, 400, "Sign in failed with HTTP 400"],
-    [{ error: "invalid_grant" }, 503, "Sign in failed with HTTP 503"],
+test("a refused sign-in keeps the reason the form explains; a refused refresh keeps none", async () => {
+  for (const [body, status, code] of [
+    [{ error_code: "invalid_credentials" }, 400, "invalid_credentials"],
+    [{ error_code: "email_not_confirmed" }, 400, "email_not_confirmed"],
+    [{ error_code: "over_request_rate_limit" }, 429, null],
+    [{ error: "invalid_grant" }, 400, null],
+    [{ code: "invalid_credentials" }, 400, null],
+    [{ error: "invalid_grant" }, 503, null],
   ]) {
     const client = createApiClient(SETTINGS, async () => responseJson(body, status));
-    await assert.rejects(client.signIn("member@example.invalid", "wrong"), { message });
+    await assert.rejects(client.signIn("member@example.invalid", "wrong"), {
+      message: `Sign in failed with HTTP ${status}`,
+      status,
+      code,
+    });
     await assert.rejects(client.refreshSession("expired"), {
       message: `Session refresh failed with HTTP ${status}`,
+      status,
+      code: null,
     });
   }
 });

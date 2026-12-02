@@ -32,14 +32,15 @@ export function RecoveryRequestPanel({
       <Title ref={heading} tabIndex={-1} order={2} size="h3">
         Reset your password
       </Title>
-      <Text size="sm" c="dimmed">
-        Enter your email to get a recovery link.
-      </Text>
       {error ? (
         <Alert ref={feedbackRef} tabIndex={-1} color="red" role="alert">
           {error}
         </Alert>
-      ) : null}
+      ) : (
+        <Text size="sm" c="dimmed">
+          Enter your email to get a recovery link.
+        </Text>
+      )}
       {status ? (
         <Alert ref={feedbackRef} tabIndex={-1} color="cyan" role="status" title="Check your email">
           {status}

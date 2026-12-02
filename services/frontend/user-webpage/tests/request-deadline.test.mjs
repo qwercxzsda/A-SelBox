@@ -219,7 +219,8 @@ test("a timed-out account mutation is not automatically replayed", async (t) => 
       10,
     ),
   );
-  const rejected = assert.rejects(auth.signUp("user@example.invalid", "test-password"), isTimeout);
+  const link = { type: "invite", tokenHash: "a".repeat(56) };
+  const rejected = assert.rejects(auth.verifyEmailLink(link), isTimeout);
   await started.promise;
   t.mock.timers.tick(10);
   await rejected;

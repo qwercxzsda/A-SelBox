@@ -57,7 +57,7 @@ export const DATASET_PRESENTATION = {
   accounts: {
     label: "User access",
     description:
-      "Select a user to assign, change, or revoke company membership. Administrator access is managed by the database manager.",
+      "Invite user emails a link to join. Select a user to assign, change, or revoke company membership. Administrator access is managed by the database manager.",
     searchPlaceholder: "Email",
     items: "users",
     loadSubject: "users",

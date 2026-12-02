@@ -4,7 +4,7 @@ import type { CanonicalRow } from "./api/types.ts";
 import { invoiceStatusLabel, regionLabel } from "./amazon-codes.ts";
 import { humanizeCode } from "./categories.ts";
 import { ColumnValue } from "./column-kinds.tsx";
-import { parseCsvBoolean } from "./api/csv.ts";
+import { accountStatus } from "./account-status.ts";
 import { formatAmount, formatExactAmount } from "./decimal.ts";
 import { ExactInPrint } from "./RoundedAmount.tsx";
 import type { AmountNote, ColumnDefinition } from "./table-columns.ts";
@@ -55,6 +55,10 @@ function noteContent(note: string | AmountNote | null, currency: string | null) 
 
 function SingleCellValue({ column, companies, row }: TableCellValueProps) {
   const raw = row[column.key] ?? null;
+  if (column.key === "email_confirmed") {
+    const status = accountStatus(row);
+    return <ColumnValue kind={column.kind} value={status.label} tone={status.tone} />;
+  }
   let value = raw;
   if (column.kind === "company") {
     value = raw
@@ -67,8 +71,6 @@ function SingleCellValue({ column, companies, row }: TableCellValueProps) {
   } else if (raw !== null) {
     if (column.key === "invoice_status") value = invoiceStatusLabel(raw);
     else if (column.key === "amazon_scope") value = regionLabel(raw);
-    else if (column.key === "email_confirmed")
-      value = parseCsvBoolean(raw, column.key) ? "Yes" : "No";
     else if (column.key === "access_role") value = humanizeCode(raw);
     else if (column.endKey) {
       const end = row[column.endKey];

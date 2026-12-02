@@ -1,7 +1,4 @@
-import { ApiError } from "./api/transport.ts";
-import { AuthCallbackError } from "./auth-callback.ts";
-import type { createAuthCallbackStore } from "./auth-callback-storage.ts";
-import { clearBrowserWorkspace } from "./workspace-storage.ts";
+import { ApiError, isUnconfirmed } from "./api/transport.ts";
 import type {
   AppAccount,
   Company,
@@ -26,7 +23,7 @@ export interface Identity {
   revisions: WorkspaceRevisions;
 }
 
-type SaveSession = (session: Session) => Session;
+export type SaveSession = (session: Session) => Session;
 
 interface IdentityLoadOptions {
   /** The identity being replaced; its administrator SKU catalog is reused while still valid. */
@@ -34,7 +31,9 @@ interface IdentityLoadOptions {
   forceCatalog?: boolean;
 }
 
-export function browserSessionStore() {
+export type SessionStore = ReturnType<typeof createSessionStore>;
+
+export function browserSessionStore(): SessionStore {
   try {
     const { supabaseUrl } = readRuntimeConfig(import.meta.env, window.location.origin);
     return createSessionStore(window.sessionStorage, sessionStorageKey(supabaseUrl));
@@ -44,10 +43,7 @@ export function browserSessionStore() {
 }
 
 export function isTemporaryAuthError(error: unknown): boolean {
-  return (
-    error instanceof ApiError &&
-    (error.status === null || error.status >= 500 || error.status === 429)
-  );
+  return isUnconfirmed(error) || (error instanceof ApiError && error.status === 429);
 }
 
 export async function loadIdentity(
@@ -83,92 +79,48 @@ export async function loadIdentity(
   return { session, account, companies, assignments, skuOptions, revisions };
 }
 
+export class SessionEndedError extends Error {}
+
 /** Save token rotation before any subsequent request can fail or the page reloads. */
+async function renewSession(session: Session, save: SaveSession): Promise<Session> {
+  try {
+    return save(await apiClient().refreshSession(session.refresh_token));
+  } catch (error) {
+    if (error instanceof ApiError && !isTemporaryAuthError(error))
+      throw new SessionEndedError("Your session ended.");
+    throw error;
+  }
+}
+
 export async function renewIdentity(
   session: Session,
   save: SaveSession,
   options: IdentityLoadOptions = {},
 ): Promise<Identity> {
-  const renewed = save(await apiClient().refreshSession(session.refresh_token));
-  return loadIdentity(renewed, options);
+  return loadIdentity(await renewSession(session, save), options);
 }
 
-async function restoreIdentity(session: Session, save: SaveSession): Promise<Identity> {
-  if (sessionRefreshDelayMs(session) === 0) return renewIdentity(session, save);
+/** The session with the user Auth names for it, renewed when its token is no longer accepted. */
+export async function verifySession(session: Session, save: SaveSession): Promise<Session> {
+  if (sessionRefreshDelayMs(session) === 0) return renewSession(session, save);
   try {
     const user = await apiClient().fetchSessionUser(session.access_token);
-    return await loadIdentity(save({ ...session, user }));
+    return save({ ...session, user });
   } catch (error) {
-    // A token may expire while the page is suspended or the local clock is skewed.
-    if (error instanceof ApiError && error.status === 401) return renewIdentity(session, save);
+    // A token may expire while the page is suspended or the local clock is skewed. Auth answers
+    // 403 to it, where the data API answers 401.
+    if (error instanceof ApiError && [401, 403].includes(error.status ?? 0))
+      return renewSession(session, save);
     throw error;
   }
 }
 
-/** A restored recovery flow verifies Auth identity without loading company data. */
-export async function verifyRecoverySession(
-  session: Session,
-  save: SaveSession,
-  expectedUserId: string,
-): Promise<Session> {
-  let current = session;
-  let renewed = false;
-  if (sessionRefreshDelayMs(current) === 0) {
-    current = save(await apiClient().refreshSession(current.refresh_token));
-    renewed = true;
-  }
-  let user;
+export async function restoreIdentity(session: Session, save: SaveSession): Promise<Identity> {
+  const verified = await verifySession(session, save);
   try {
-    user = await apiClient().fetchSessionUser(current.access_token);
+    return await loadIdentity(verified);
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401 || renewed) throw error;
-    current = save(await apiClient().refreshSession(current.refresh_token));
-    user = await apiClient().fetchSessionUser(current.access_token);
+    if (error instanceof ApiError && error.status === 401) return renewIdentity(verified, save);
+    throw error;
   }
-  if (user.id !== expectedUserId)
-    throw new AuthCallbackError(
-      "The recovery session changed. Request a new password recovery link.",
-      true,
-    );
-  return save({ ...current, user });
-}
-
-type RestoredAuthentication =
-  | { kind: "recovery"; session: Session }
-  | { kind: "workspace"; identity: Identity | null };
-
-/** Restore one flow; recovery sessions must never load an authenticated workspace. */
-export async function restoreAuthentication(
-  sessions: ReturnType<typeof browserSessionStore>,
-  callbacks: ReturnType<typeof createAuthCallbackStore>,
-  save: SaveSession,
-): Promise<RestoredAuthentication> {
-  const flow = callbacks.read();
-  if (flow.pending) {
-    const { kind, tokens } = flow.pending;
-    clearBrowserWorkspace();
-    sessions.clear();
-    const user = await apiClient().fetchSessionUser(tokens.access_token);
-    const session = save({ ...tokens, user });
-    if (kind === "recovery") {
-      callbacks.write({ pending: null, recovery: { stage: "password", userId: user.id } });
-      return { kind: "recovery", session };
-    }
-    callbacks.clear();
-    return { kind: "workspace", identity: await loadIdentity(session) };
-  }
-
-  const session = sessions.read();
-  if (flow.recovery?.stage === "password") {
-    if (!session) throw new AuthCallbackError("Request a new recovery link to continue.", true);
-    return {
-      kind: "recovery",
-      session: await verifyRecoverySession(session, save, flow.recovery.userId),
-    };
-  }
-  if (!session) clearBrowserWorkspace();
-  return {
-    kind: "workspace",
-    identity: session ? await restoreIdentity(session, save) : null,
-  };
 }

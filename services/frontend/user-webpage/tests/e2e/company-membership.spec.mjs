@@ -99,28 +99,26 @@ test("administrator assigns an unassigned user and can find the persisted member
   expect(fixture.membershipRequests).toHaveLength(2);
 });
 
-test("User access names each email like a company and shows whether it is confirmed", async ({
-  page,
-}) => {
+test("User access names each email like a company and shows its status", async ({ page }) => {
   const fixture = await setupAdministrator(page, "member");
   fixture.accountConfirmed[targetUser] = false;
   await page.reload();
   const accounts = page.getByRole("table", { name: "User access", exact: true });
   await expect(accounts.getByRole("columnheader")).toHaveText([
     /^Email/,
-    /^Email confirmed/,
+    /^Status/,
     /^Role/,
     /^Company/,
-    /^Joined \(UTC\)/,
+    /^Created \(UTC\)/,
   ]);
   await expect(
     page
       .getByRole("group", { name: "Account controls", exact: true })
       .locator(".pagination-summary"),
   ).toHaveText(/^1–\d+ of \d+ users$/);
-  const confirmed = (email) => accountRow(page, email).locator('td[data-column="email_confirmed"]');
-  await expect(confirmed(targetEmail)).toHaveText("No");
-  await expect(confirmed("member-b@example.test")).toHaveText("Yes");
+  const status = (email) => accountRow(page, email).locator('td[data-column="email_confirmed"]');
+  await expect(status(targetEmail)).toHaveText("Invited");
+  await expect(status("member-b@example.test")).toHaveText("Active");
 
   const nameStyle = (locator) =>
     locator.evaluate((element) => {
@@ -132,8 +130,8 @@ test("User access names each email like a company and shows whether it is confir
   await expect(email).toHaveText(targetEmail);
   const emailStyle = await nameStyle(email);
 
-  await sortBy(page, "Email confirmed", "Ascending");
-  await expect(columnHeader(accounts, "Email confirmed")).toHaveAttribute("aria-sort", "ascending");
+  await sortBy(page, "Status", "Ascending");
+  await expect(columnHeader(accounts, "Status")).toHaveAttribute("aria-sort", "ascending");
   await expect
     .poll(() =>
       fixture.requests
@@ -170,24 +168,25 @@ for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
 ])
-  test(`row names line up with the next cell of their row at ${String(viewport.width)}px`, async ({
+  test(`row names line up with the plain text of their row at ${String(viewport.width)}px`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
     await setupAdministrator(page, "member");
-    for (const [tab, table] of [
-      ["User access", "User access"],
-      ["Companies", "Companies"],
+    // A status badge, like User access's second cell, has a smaller text of its own.
+    for (const [tab, plainCell] of [
+      ["User access", 2],
+      ["Companies", 1],
     ]) {
       await page.getByRole("tab", { name: tab, exact: true }).click();
       const cells = page
-        .getByRole("table", { name: table, exact: true })
+        .getByRole("table", { name: tab, exact: true })
         .locator("tbody tr.inspectable-row")
         .first()
         .locator("td");
       await expect(cells.first()).toHaveAttribute("data-kind", "name");
       await expect(cells.first()).toHaveCSS("font-size", "13px");
-      expect(await textTop(cells.first())).toBeCloseTo(await textTop(cells.nth(1)), 0);
+      expect(await textTop(cells.first())).toBeCloseTo(await textTop(cells.nth(plainCell)), 0);
     }
   });
 
@@ -343,7 +342,7 @@ for (const width of [1440, 390]) {
     await page.reload();
     await accountRow(page, targetEmail).click();
     const drawer = membershipDrawer(page);
-    await expect(drawer).toContainText("Email not confirmed. They can't sign in yet.");
+    await expect(drawer.getByText("Invited", { exact: true })).toBeVisible();
     const additionalDetails = drawer.getByRole("button", {
       name: "Additional details",
       exact: true,
@@ -361,12 +360,9 @@ for (const width of [1440, 390]) {
     await expect(identifiers.getByRole("row").filter({ hasText: "Company ID" })).toContainText(
       companyA,
     );
-    const joined = identifiers.getByRole("row").filter({ hasText: "Joined (UTC)" });
-    await expect(joined).toContainText("2026-09-01 00:00:00");
-    await expect(joined).not.toContainText("00:00:00 UTC");
-    await expect(identifiers.getByRole("row").filter({ hasText: "Email confirmed" })).toContainText(
-      "No",
-    );
+    const created = identifiers.getByRole("row").filter({ hasText: "Created (UTC)" });
+    await expect(created).toContainText("2026-09-01 00:00:00");
+    await expect(created).not.toContainText("00:00:00 UTC");
     await additionalDetails.click();
     await expect(identifiers).toHaveCount(0);
     await drawer.getByRole("button", { name: "Revoke membership", exact: true }).click();

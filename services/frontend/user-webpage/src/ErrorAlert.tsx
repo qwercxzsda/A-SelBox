@@ -40,7 +40,11 @@ export function ErrorAlert({
       color="red"
       role="alert"
       mb={mb}
-      title={<span id={titleId}>{title}</span>}
+      title={
+        <span id={titleId} style={{ overflowWrap: "anywhere" }}>
+          {title}
+        </span>
+      }
       withCloseButton={onDismiss !== undefined}
       closeButtonLabel="Dismiss"
       onClose={onDismiss}

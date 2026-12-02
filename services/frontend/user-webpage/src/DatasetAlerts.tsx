@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { Alert, Button, Group, Text } from "@mantine/core";
 import { AmountOrderingLimitError } from "./api/rpc-errors.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
@@ -6,6 +7,7 @@ import { loadErrorDetail } from "./load-error.ts";
 /** A saved change, an amount order over its limit (with the date order instead), or a load error. */
 export function DatasetAlerts({
   savedNotice,
+  noticeRef,
   loadSubject,
   error,
   retrying,
@@ -13,6 +15,8 @@ export function DatasetAlerts({
   onOrderByDate,
 }: {
   savedNotice: string | null;
+  /** Takes focus when the saved change removed the row that had it. */
+  noticeRef: RefObject<HTMLDivElement | null>;
   loadSubject: string;
   error: Error | null;
   retrying: boolean;
@@ -22,7 +26,14 @@ export function DatasetAlerts({
   return (
     <>
       {savedNotice ? (
-        <Alert color="green" role="status" mb="md">
+        <Alert
+          ref={noticeRef}
+          tabIndex={-1}
+          color="green"
+          role="status"
+          mb="md"
+          style={{ overflowWrap: "anywhere" }}
+        >
           {savedNotice}
         </Alert>
       ) : null}

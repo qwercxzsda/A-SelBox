@@ -2,6 +2,7 @@ import { createTransport } from "./transport.ts";
 import { createAuthApi } from "./auth.ts";
 import { createWorkspaceApi } from "./workspace.ts";
 import { createMembershipApi } from "./membership.ts";
+import { createInvitationApi } from "./invitations.ts";
 import { createCompanyApi } from "./companies.ts";
 import { createDatasetApi } from "./datasets.ts";
 import { createSummaryApi } from "./summaries.ts";
@@ -28,6 +29,7 @@ export function createApiClient(
     ...createAuthApi(transport),
     ...createWorkspaceApi(transport),
     ...createMembershipApi(transport),
+    ...createInvitationApi(transport),
     ...createCompanyApi(transport),
     ...datasets,
     ...createPayoutApi(transport),

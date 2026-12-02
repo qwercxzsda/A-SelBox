@@ -2,7 +2,7 @@
 
 import secrets
 import unittest
-from typing import cast
+from typing import ClassVar, cast
 from uuid import uuid7
 
 import httpx
@@ -17,10 +17,11 @@ class LocalWorkflowCase(unittest.TestCase):
     """Own one stack per concrete test class and fresh source identities per case."""
 
     stack: LocalSupabaseStack
+    account_services: ClassVar[bool] = False
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.stack = cls.enterClassContext(LocalSupabaseStack())
+        cls.stack = cls.enterClassContext(LocalSupabaseStack(account_services=cls.account_services))
 
     def setUp(self) -> None:
         self.database = self.enterContext(PostgresDatabaseConnection(self.stack.database_url))

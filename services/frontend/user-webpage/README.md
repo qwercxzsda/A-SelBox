@@ -23,8 +23,8 @@ docker run --rm -u "$(id -u):$(id -g)" \
   corepack pnpm install --frozen-lockfile --store-dir /app/.pnpm-store
 ```
 
-Configure the API in the ignored `.env.local` (apply migrations and create accounts with the
-[database guide](../../db/supabase/README.md) first):
+Configure the API in the ignored `.env.local` (apply migrations and invite the first administrator
+with the [database guide](../../db/supabase/README.md) first):
 
 ```dotenv
 VITE_SUPABASE_URL=http://127.0.0.1:54321
@@ -34,10 +34,10 @@ VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key of that instance>
 - The URL must be HTTPS, or HTTP on a local host. The key must start with `sb_publishable_`; secret
   and `service_role` keys never go into `VITE_` settings. Nothing has a default.
 - `VITE_SUPABASE_URL=same-origin` uses the page's own origin, for a reverse proxy that routes
-  `/auth/v1/` and `/rest/v1/` to Supabase. Those paths must never return the app's HTML.
-- Password recovery callbacks must be allowed for the served origin; locally
-  [config.toml](../../db/supabase/config.toml) allows `http://127.0.0.1:5173/` and
-  `http://localhost:5173/`.
+  `/auth/v1/`, `/rest/v1/` and `/functions/v1/` to Supabase. Those paths must never return the app's
+  HTML.
+- Invitations and password resets link to Auth's Site URL, whichever page asked for them; locally
+  that is `http://127.0.0.1:5173` ([config.toml](../../db/supabase/config.toml)).
 
 Start the development server and open `http://127.0.0.1:5173`:
 
@@ -71,8 +71,9 @@ Replace `check` with `format`, `format:write`, `lint`, `test`, `build`, `build:c
 Components live in `src/` in PascalCase files. Shared renderers and styles live together in
 `column-kinds.tsx` and `column-kinds.css`. Plain logic uses kebab-case filenames.
 
-- `main.tsx`, `router.ts`, `App.tsx`, `use-auth.ts`, `auth-*.ts`, `session*.ts`: start-up, sign-in,
-  password recovery and the stored session.
+- `main.tsx`, `router.ts`, `App.tsx`, `use-auth*.ts`, `auth-*.ts`, `email-link.ts`,
+  `link-session.ts`, `session*.ts`, `use-returned-page.ts`: start-up, sign-in, account links,
+  password reset and the stored session.
 - `AuthenticatedWorkspace.tsx`, `FinanceWorkspace.tsx`, `WorkspaceTabList.tsx`, `workspace-*.ts`,
   `router-search.ts`, `use-workspace-*.ts`: the tabs, their saved view state, the URL and the
   revision polling.
@@ -82,8 +83,8 @@ Components live in `src/` in PascalCase files. Shared renderers and styles live 
   check every response before the UI sees it.
 - One group of files per tab: `FinanceDataset`/`DatasetTable`/`Summary*`/`Transaction*`
   (Transactions), `Inventory*`, `PayoutReport*`/`Payout*`, `CurrentFees*`/`SkuConfiguration*`/
-  `SkuFee*`, `Assignment*`, `CompanyMembership*` (User access), `Compan*`, `RawData`/`Raw*`,
-  `FinancialReview*`.
+  `SkuFee*`, `Assignment*`, `UserAccess`/`CompanyMembership*`/`MembershipEditor`/`Invit*`/
+  `account-*.ts` (User access), `Compan*`, `RawData`/`Raw*`, `FinancialReview*`.
 - `generated/*.json`: marketplaces, their time zones and transaction types, written by the sync
   service; never edit by hand.
 - `design-system.ts`, `design-system.css`, `interaction-states.css`: the Mantine theme, tokens and
@@ -105,9 +106,9 @@ Shared list primitives; every list and drawer is built from these:
 
 ## API
 
-All reads go through `/rest/v1/` with the user's token; names below are views or RPC functions.
-Every request has a 30-second deadline covering headers and body; reads retry once on a transient
-failure, sign-in and writes never.
+All reads go through `/rest/v1/` with the user's token; names below are views or RPC functions
+unless they start with a slash. Every request has a 30-second deadline covering headers and body;
+reads retry once on a transient failure, sign-in and writes never.
 
 Pages of the Transactions, Raw data, Payout reports and User access tables never carry a count:
 `rpc/transaction_page` and `rpc/source_transaction_page` return `{ rows }`, and view pages send no
@@ -123,18 +124,46 @@ functions take `p_limit` then `p_offset` and return `{ rows }` with `has_next`
 
 | Area                | Endpoints                                                                                                                                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Sign-in and session | `/auth/v1/token`, `/auth/v1/signup`, `/auth/v1/recover`, `/auth/v1/user`, `/auth/v1/logout`                                                                                                                                    |
+| Sign-in and session | `/auth/v1/token`, `/auth/v1/verify`, `/auth/v1/recover`, `/auth/v1/user`, `/auth/v1/logout`                                                                                                                                    |
 | Workspace           | `rpc/workspace_revisions`, `companies`, `company_skus`, `rpc/sku_filter_options`                                                                                                                                               |
 | Transactions        | `rpc/transaction_page`, `rpc/transaction_count`, `rpc/transaction_totals`, `rpc/reference_assignments`, `rpc/financial_source_record`                                                                                          |
 | Inventory           | `latest_inventory_captures`, `latest_inventory_items`                                                                                                                                                                          |
 | Payout reports      | `latest_company_payout_reports`, `rpc/payout_search_months`, `company_payout_reports`, `rpc/payout_report_totals`, `rpc/payout_report_records`                                                                                 |
 | Current fees        | `rpc/sku_configuration`, `rpc/publish_sku_configuration`, `rpc/sku_configuration_history`                                                                                                                                      |
 | Assignments         | `rpc/reference_assignments`, `assignment_versions`, `rpc/set_reference_assignment`                                                                                                                                             |
-| User access         | `rpc/account_directory`, `rpc/set_company_membership`                                                                                                                                                                          |
+| User access         | `rpc/account_directory`, `rpc/set_company_membership`, `/functions/v1/invitations`                                                                                                                                             |
 | Companies           | `companies`, `rpc/create_company`, `rpc/delete_company`                                                                                                                                                                        |
 | Raw data            | `rpc/source_import_times`, `rpc/source_transaction_page`, `rpc/source_transaction_count`, `current_ad_invoices`, `current_ad_invoice_lines`, `current_storage_rows`, `current_aged_storage_rows`, `current_removal_order_rows` |
 | Source record       | `rpc/financial_source_record`, `current_ad_invoices`, `current_ad_invoice_lines`, `current_storage_rows`, `current_aged_storage_rows`, `current_removal_order_rows`                                                            |
 | Financial review    | `rpc/financial_review_months`, `rpc/financial_outcome_page`, `rpc/financial_source_record`, `rpc/financial_document_charges`, `rpc/payout_readiness`, `rpc/payout_setup_blockers`                                              |
+
+## Sign in
+
+An account exists only by invitation. Sign in has no way to create one.
+
+- An account email links to `<Site URL>/#token_hash=…&type=invite` or `type=recovery`. The link is
+  taken out of the address bar and its history entry before the router reads the URL and before
+  React renders, and kept in this tab, so a reload stays on its screen. Opening it sends nothing. It
+  ends the session of this tab only, with its view state.
+- Both kinds open Choose a password. Its button uses the link, which works once, and then saves the
+  password. After the link is used, its session is kept instead, so a refused password, a failed
+  request or a reload tries again without the link. That session opens no workspace. A save without
+  an answer may have worked, so until a reload, sending the same password again counts as saved.
+- An accepted invitation ends the user's other sessions and opens the workspace. A password reset
+  ends every session, then returns to Sign in.
+- A link that was used, expired or canceled leads to Reset your password. Its link also works for
+  someone who never accepted their invitation. Any other failure keeps the link and what was typed.
+- A fragment with any other link or Auth answer is removed, ends the session like a link, and shows
+  "This link could not be used."
+- Forgot password says "If the account exists, we sent a link." for known and unknown addresses
+  alike. Auth emails nothing to an unknown address, so only a refusal to send (a repeat too soon,
+  too many emails, a failed mail server) or a slower answer shows that an address has an account.
+- Passwords have at least 8 characters and at most 72 bytes. They are never stored. Known refusals
+  are explained without an HTTP status.
+- A session survives reloads of the same browser tab; reload verifies the user and access before
+  showing the workspace. Changed access discards the workspace; sign-out clears the session, view
+  state and cache. A page that Back brings back from memory reloads when it sees that another page
+  of its tab changed the session or opened a link.
 
 ## Workspace
 
@@ -145,13 +174,13 @@ functions take `p_limit` then `p_offset` and return `{ rows }` with `has_next`
 | Payout reports   | Own company          | All companies         |
 | Current fees     | Read own SKUs        | Edit                  |
 | Assignments      | Read own assignments | Edit                  |
-| User access      | —                    | Membership            |
+| User access      | —                    | Invite, membership    |
 | Companies        | —                    | Create, delete        |
 | Raw data         | —                    | Read                  |
 | Financial review | —                    | Read                  |
 
-The tabs appear in this order in three groups. A new account is Unassigned and sees only an
-access-pending screen until an administrator assigns a company.
+The tabs appear in this order in three groups. An account without a company is Unassigned and sees
+only an access-pending screen until an administrator assigns one.
 
 ### Rules for every tab
 
@@ -189,7 +218,7 @@ access-pending screen until an administrator assigns a company.
   response, timeout) and Retry, above the list controls. A failed save is "Could not save the
   <thing>" without Retry. A successful save closes the drawer and shows one green notice naming the
   record ("Fees saved", "Assignment saved: <name or reference ID> · <company>", "Membership saved",
-  "Company added").
+  "Invitation sent", "Company added").
 - Money keeps exact decimal strings. Every tab shows two decimals, rounded once on screen (ties away
   from zero); sums, differences and ordering use the exact values. An amount that rounds to zero but
   is not zero reads "<0.01" or "-<0.01". In one record's details (Transaction, Finances, report row,
@@ -217,10 +246,6 @@ access-pending screen until an administrator assigns a company.
   not check for updates" with Retry.
 - Offline, an orange notice says data updates after reconnecting. Cached rows stay visible and
   paused reads resume on reconnection.
-- A session survives reloads of the same browser tab; reload verifies the user and access before
-  showing the workspace. Changed access discards the workspace; sign-out clears the session, view
-  state and cache. Forgot password answers the same for unknown addresses; a recovery link loads no
-  company data.
 
 ### Transactions
 
@@ -381,9 +406,22 @@ Company pickers in the fee, assignment and membership editors support typing to 
 Grant access in Company details opens User access. Select an account to review and save its
 membership with that company preselected.
 
-- User access lists each email, confirmation, role, company and joined time. Saving a membership
-  checks the expected role and company; revoking needs confirmation. Administrator accounts are
-  read-only here. A failed save after closing the drawer names the account on the list.
+- User access lists each email, status (Active, or Invited until the invitation is accepted), role,
+  company and creation time. Saving a membership checks the expected role and company; revoking
+  needs confirmation. Administrator accounts are read-only here.
+- Invite user asks for an email and, optionally, a company, which the membership function assigns
+  once the invitation was sent. A company that could not be assigned is reported on the page. What
+  is typed is never stored.
+- The details of an account that has not accepted offer Resend invitation, whose link replaces the
+  earlier one, and Cancel invitation, which needs confirmation and deletes the account.
+  Administrators and accepted accounts have neither.
+- The dialog and each account's details send one request at a time, and the list reloads after every
+  answer. An invitation's answer that arrives after the dialog or drawer closed, or on another tab,
+  is reported on the User access page, naming the account. A membership save that fails after its
+  details closed is reported only while User access is open, and one that succeeds only in the list.
+  A failed change of an account, its invitation or its membership, is shown in its details while
+  they are open and on the page otherwise, until it is dismissed, its details are closed, or the
+  account's next change.
 - Companies lists name, assigned-SKU count and creation time, searchable by name or ID. Add company
   opens a dialog that stays open for several additions and offers a return to the tab that sent the
   administrator there. Delete company needs confirmation and lists linked records that block it.

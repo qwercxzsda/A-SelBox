@@ -39,6 +39,8 @@ type DetailDrawerProps = Pick<
   titleRef?: Ref<HTMLSpanElement>;
   closeButtonRef?: Ref<HTMLButtonElement>;
   closeDisabled?: boolean;
+  /** Opens with focus on Close, where the first header action would act at once. */
+  opensOnClose?: boolean;
 };
 
 const MODAL_Z_INDEX = getDefaultZIndex("modal");
@@ -83,6 +85,7 @@ export function DetailDrawer({
   titleRef,
   closeButtonRef,
   closeDisabled,
+  opensOnClose,
   ...props
 }: DetailDrawerProps) {
   const [display, setDisplay] = useState({ title, context, closeLabel, headerActions, children });
@@ -119,6 +122,7 @@ export function DetailDrawer({
           <Drawer.CloseButton
             ref={closeButtonRef}
             disabled={closeDisabled}
+            data-autofocus={opensOnClose ? true : undefined}
             aria-label={display.closeLabel ?? `Close ${display.title.toLowerCase()}`}
           />
         </Drawer.Header>

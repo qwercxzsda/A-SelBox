@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, type RefObject } from "react";
 import { useMutationState, useQueryClient, type MutationKey } from "@tanstack/react-query";
+import { NO_ACCOUNT } from "./api/membership.ts";
 import { ApiError } from "./api/transport.ts";
 import { saveError, type SaveError } from "./save-error.ts";
 
@@ -9,6 +10,7 @@ export type MembershipFeedback =
 
 function knownReason(error: unknown): string | undefined {
   if (!(error instanceof ApiError)) return undefined;
+  if (error.code === NO_ACCOUNT) return "This account no longer exists.";
   if (error.status === 403) return "Only the database manager can change administrators.";
   if (error.status === 409) return "Access changed elsewhere. Review, then save again.";
   if (error.status === null || error.status >= 500)
@@ -21,9 +23,7 @@ function membershipError(error: unknown): SaveError {
 }
 
 /** Observe failures for the whole roster, including saves whose editor has closed. */
-export function useMembershipFailures(
-  report: (id: string, name: string, error: SaveError) => void,
-) {
+export function useMembershipFailures(report: (account: string, error: SaveError) => void) {
   const client = useQueryClient();
   const onFailure = useEffectEvent(report);
   useEffect(
@@ -33,11 +33,7 @@ export function useMembershipFailures(
         const key = event.mutation.options.mutationKey;
         if (key?.[0] !== "company-membership" || typeof key[1] !== "string") return;
         const name = event.mutation.meta?.userLabel;
-        onFailure(
-          key[1],
-          typeof name === "string" ? name : key[1],
-          membershipError(event.action.error),
-        );
+        onFailure(typeof name === "string" ? name : key[1], membershipError(event.action.error));
       }),
     [client],
   );

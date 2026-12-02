@@ -1,8 +1,9 @@
 import { CompanyGrant } from "./company-grant-context.ts";
 import { use, useEffect, useState, type RefObject } from "react";
-import { useMutation, useQueryClient, type Query } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { AppAccount, Company, PageResult } from "./api/types.ts";
 import { apiClient } from "./api/client.ts";
+import { isAccountQuery } from "./account-queries.ts";
 import { useWorkspacePreference } from "./use-workspace-preference.ts";
 import { isUuid } from "./api/validation.ts";
 import {
@@ -18,13 +19,6 @@ interface MembershipOptions {
   companies: Company[];
   onFeedbackChange: (feedback: MembershipFeedback | null) => void;
   observedSaveRef: RefObject<number | null>;
-}
-
-function isAccountQuery(query: Query): boolean {
-  return (
-    ["dataset", "dataset-count"].includes(String(query.queryKey[0])) &&
-    query.queryKey[4] === "accounts"
-  );
 }
 
 export function useCompanyMembership({

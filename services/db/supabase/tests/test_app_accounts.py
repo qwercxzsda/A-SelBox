@@ -1,4 +1,4 @@
-"""Signup and membership changes never trust editable metadata or expose admin writes."""
+"""New accounts and membership changes never trust editable metadata or expose admin writes."""
 
 from concurrent.futures import ThreadPoolExecutor
 
@@ -62,10 +62,10 @@ class AppAccountTests(SourceModelFixture):
             ("administrator", None),
         )
 
-    def test_signup_is_unassigned_ignores_metadata_and_cascades_on_auth_deletion(self) -> None:
+    def test_new_account_is_unassigned_ignores_metadata_and_cascades_on_auth_deletion(self) -> None:
         user = new_id()
         self.connection.execute(
-            "insert into auth.users(id,email,raw_user_meta_data) values (%s,'signup@example.test',"
+            "insert into auth.users(id,email,raw_user_meta_data) values (%s,'invited@example.test',"
             '\'{"access_role":"administrator","company_id":"forged"}\')',
             (user,),
         )

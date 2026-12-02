@@ -1,9 +1,9 @@
-import { CompanyGrant } from "./company-grant-context.ts";
+import { UserAccess } from "./UserAccess.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { assignmentsQuery } from "./assignments-query.ts";
 import { AppliedTableFilters } from "./AppliedTableFilters.tsx";
 import "./FinanceDataset.css";
-import { Alert, Button, Group, Text } from "@mantine/core";
+import { Button, Group } from "@mantine/core";
 import type { TableDatasetKey } from "./api/types.ts";
 import { DATASET_CONFIG } from "./api/config.ts";
 import { DatasetAlerts } from "./DatasetAlerts.tsx";
@@ -18,7 +18,7 @@ import { PayoutReports } from "./PayoutReports.tsx";
 import { WorkspaceHeader } from "./WorkspaceHeader.tsx";
 import { DatasetHelp } from "./DatasetHelp.tsx";
 import { TransactionSummaries } from "./TransactionSummaries.tsx";
-import { use, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ListPageNavigation } from "./ListPageNavigation.tsx";
 import { ListToolbar } from "./ListToolbar.tsx";
 import { revealSection } from "./reveal-section.ts";
@@ -59,6 +59,8 @@ function StandardFinanceDataset({
   onStatusChange,
 }: FinanceDatasetProps) {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const noticeRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const summariesRef = useRef<HTMLDivElement>(null);
   const summaryGap = useRef<HTMLDivElement>(null);
@@ -68,13 +70,13 @@ function StandardFinanceDataset({
     onViewStateChange,
     onViewStateCorrect,
   });
-  const grant = use(CompanyGrant);
   const assignments = useQuery({
     ...assignmentsQuery(identity),
     enabled: dataset === "live" && list.filters.referenceIds.length > 0,
   });
   const { table, query, pagination } = list;
   const rowCount = table.getRowModel().rows.length;
+  const selectedRow = table.getSelectedRowModel().rows[0]?.original ?? null;
   const presentation = DATASET_PRESENTATION[dataset];
   const status: LoadingState = query.isPending
     ? "loading"
@@ -87,6 +89,9 @@ function StandardFinanceDataset({
   function showControls() {
     revealSection(toolbarRef.current);
   }
+  function closeRow() {
+    table.resetRowSelection();
+  }
   return (
     <>
       {onStatusChange ? null : (
@@ -95,10 +100,20 @@ function StandardFinanceDataset({
           status={status}
           help={<DatasetHelp dataset={dataset} />}
           actions={
-            dataset === "accounts" && onAddCompany ? (
-              <Button variant="light" onClick={onAddCompany}>
-                Add company
-              </Button>
+            dataset === "accounts" ? (
+              <Group gap="xs">
+                <Button
+                  variant="light"
+                  onClick={() => {
+                    setInviting(true);
+                  }}
+                >
+                  Invite user
+                </Button>
+                <Button variant="light" onClick={onAddCompany}>
+                  Add company
+                </Button>
+              </Group>
             ) : undefined
           }
         />
@@ -142,20 +157,27 @@ function StandardFinanceDataset({
         </>
       ) : null}
       <div className="finance-dataset-list" {...listHold}>
-        {dataset === "accounts" && grant?.companyId ? (
-          <Alert color="cyan" role="status" mb="md">
-            <Group justify="space-between" gap="xs">
-              <Text size="sm">
-                Select an account to grant access to {list.companies.get(grant.companyId)}.
-              </Text>
-              <Button variant="subtle" size="compact-sm" onClick={grant.clear}>
-                Cancel
-              </Button>
-            </Group>
-          </Alert>
+        {dataset === "accounts" ? (
+          <UserAccess
+            identity={identity}
+            row={selectedRow}
+            inviting={inviting}
+            noticeRef={noticeRef}
+            onInviteClose={() => {
+              setInviting(false);
+            }}
+            onClose={closeRow}
+            onNotice={setSavedNotice}
+            onSaved={(notice) => {
+              setSavedNotice(notice);
+              closeRow();
+            }}
+            onAddCompany={onAddCompany}
+          />
         ) : null}
         <DatasetAlerts
           savedNotice={savedNotice}
+          noticeRef={noticeRef}
           loadSubject={presentation.loadSubject}
           error={query.error}
           retrying={query.isFetching}
@@ -236,21 +258,16 @@ function StandardFinanceDataset({
             }}
           />
         ) : null}
-        <DatasetRecordDrawer
-          identity={identity}
-          dataset={dataset}
-          row={table.getSelectedRowModel().rows[0]?.original ?? null}
-          companies={list.companies}
-          onAddCompany={onAddCompany}
-          onShowTransactions={onShowTransactions}
-          onClose={() => {
-            table.resetRowSelection();
-          }}
-          onSaved={(notice) => {
-            setSavedNotice(notice);
-            table.resetRowSelection();
-          }}
-        />
+        {dataset === "accounts" ? null : (
+          <DatasetRecordDrawer
+            identity={identity}
+            dataset={dataset}
+            row={selectedRow}
+            companies={list.companies}
+            onShowTransactions={onShowTransactions}
+            onClose={closeRow}
+          />
+        )}
       </div>
     </>
   );

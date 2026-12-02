@@ -8,10 +8,11 @@ import { assignmentKey } from "../../src/api/assignment-types.ts";
 import { DEFAULT_ASSIGNMENT_MEMO } from "../../src/api/assignments.ts";
 import { DATASET_CONFIG } from "../../src/api/config.ts";
 import { compareDecimals } from "../../src/decimal.ts";
+import { readEmailLink } from "../../src/email-link.ts";
 import { payoutVersionSelection } from "../../src/payout-report-scope.ts";
 import { pageRequest, periodTotalsRequest } from "../api-fixtures.mjs";
 
-const { publishableKey, admin, members } = JSON.parse(readFileSync(0, "utf8"));
+const { publishableKey, mailUrl, admin, members } = JSON.parse(readFileSync(0, "utf8"));
 const requests = new Set();
 const methods = new Set();
 const client = createApiClient(
@@ -34,7 +35,9 @@ const api = Object.fromEntries(
     },
   ]),
 );
-const denied = (action) => assert.rejects(action, (error) => error.status === 403);
+const refused = (action, status, code = null) =>
+  assert.rejects(action, (error) => error.status === status && error.code === code);
+const denied = (action, code) => refused(action, 403, code);
 const month = "2026-08";
 const REVIEW_YEAR = { year: 2026 };
 const REVIEW_RECORDS = { marketplace: "Amazon.com", month, reasons: [], selboxGroups: [] };
@@ -43,28 +46,98 @@ const dateTo = month + "-31";
 const scope = (token, id) =>
   api.fetchWorkspaceRevisions({ accessToken: token, userId: id, areas: [] });
 
-async function verifyAuth() {
-  const email = `coverage-${randomUUID()}@example.invalid`;
+const APP = "http://127.0.0.1:5173/";
+const newAddress = () => `coverage-${randomUUID()}@example.invalid`;
+
+async function readMail(path) {
+  const response = await fetch(`${mailUrl}/api/v1/${path}`);
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
+/** The link of the count-th email to an address, as the app reads it from the URL it opens. */
+async function emailLink(address, count) {
+  const query = new URLSearchParams({ query: `to:"${address}"` });
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const { messages } = await readMail(`search?${query}`);
+    if (messages.length >= count) {
+      const { HTML } = await readMail(`message/${messages[0].ID}`);
+      const url = new URL(/href="([^"]+)"/.exec(HTML)[1].replaceAll("&amp;", "&"));
+      assert.equal(url.origin + url.pathname, APP);
+      return readEmailLink(url.hash);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("The email did not arrive");
+}
+
+/** The account's status in User access: "t" once its owner accepted, null without an account. */
+async function listedStatus(address) {
+  const search = { accessToken: admin.token, search: address };
+  const { rows } = await api.fetchDatasetPage(pageRequest("accounts", search));
+  return rows.find((row) => row.email === address)?.email_confirmed ?? null;
+}
+
+/** Invite, accept, choose a password, sign in and reset it, as the app does. */
+async function verifyAccount() {
+  const email = newAddress();
   const password = randomUUID();
-  const session = await api.signUp(email, password, "http://127.0.0.1:5173/");
-  assert.ok(session?.user.id);
-  assert.equal(
-    (await scope(session.access_token, session.user.id)).account.access_role,
-    "unassigned",
-  );
-  await api.signOut(session.access_token);
+  const userId = await api.sendInvitation(admin.token, email);
+  assert.equal(await listedStatus(email), "f");
+  await refused(api.signIn(email, password), 400, "invalid_credentials");
+  const invitation = await emailLink(email, 1);
+  assert.equal(invitation.type, "invite");
+  const session = await api.verifyEmailLink(invitation);
+  assert.equal(session.user.id, userId);
+  assert.equal((await scope(session.access_token, userId)).account.access_role, "unassigned");
+  await denied(api.verifyEmailLink(invitation), "otp_expired");
+  assert.equal((await api.updatePassword(session.access_token, password)).id, userId);
+  await refused(api.updatePassword(session.access_token, password), 422, "same_password");
+  await api.signOut(session.access_token, "others");
+  assert.equal(await listedStatus(email), "t");
+  await refused(api.sendInvitation(admin.token, email), 409, "already_accepted");
+  await refused(api.cancelInvitation(admin.token, userId), 409, "already_accepted");
+
   const signedIn = await api.signIn(email, password);
   const fresh = await api.refreshSession(signedIn.refresh_token);
-  assert.equal((await api.fetchSessionUser(fresh.access_token)).id, session.user.id);
+  assert.equal((await api.fetchSessionUser(fresh.access_token)).id, userId);
+
+  await api.requestPasswordRecovery(email);
+  const recovery = await emailLink(email, 2);
+  assert.equal(recovery.type, "recovery");
+  const recovered = await api.verifyEmailLink(recovery);
   const newPassword = randomUUID();
-  assert.equal((await api.updatePassword(fresh.access_token, newPassword)).id, session.user.id);
+  assert.equal((await api.updatePassword(recovered.access_token, newPassword)).id, userId);
+  await api.signOut(recovered.access_token, "global");
+  // Auth answers 403 to the token of a session it ended.
+  await denied(api.fetchSessionUser(fresh.access_token));
+  await refused(api.signIn(email, password), 400, "invalid_credentials");
   const changed = await api.signIn(email, newPassword);
   await api.signOut(changed.access_token);
+}
+
+async function verifyInvitations() {
+  const email = newAddress();
+  for (const { token } of members) {
+    await denied(api.sendInvitation(token, email), "not_administrator");
+    await denied(api.cancelInvitation(token, admin.userId), "not_administrator");
+  }
+  assert.equal(await listedStatus(email), null);
+  await refused(api.sendInvitation(admin.token, "not-an-address"), 400, "invalid_email");
+  await denied(api.cancelInvitation(admin.token, admin.userId), "administrator_account");
+  const userId = await api.sendInvitation(admin.token, email);
+  const link = await emailLink(email, 1);
+  await api.cancelInvitation(admin.token, userId);
+  assert.equal(await listedStatus(email), null);
+  await denied(api.verifyEmailLink(link), "otp_expired");
+  await refused(api.cancelInvitation(admin.token, userId), 404, "not_found");
+}
+
+async function verifyAuth() {
+  await verifyAccount();
+  await verifyInvitations();
   // The public acknowledgement is also valid for an unknown address, without sending mail.
-  await api.requestPasswordRecovery(
-    `unused-${randomUUID()}@example.invalid`,
-    "http://127.0.0.1:5173/",
-  );
+  await api.requestPasswordRecovery(newAddress());
 }
 
 const RAW_REPORTS = ["ad_invoices", "storage", "aged_storage", "removal_orders"];
@@ -437,7 +510,7 @@ assert.deepEqual([...methods].sort(), Object.keys(client).sort());
 // successfully if a lookup, separate HEAD count or second phase of a paged read disappears.
 const endpoints = {
   "POST /auth/v1/": [
-    "signup",
+    "verify",
     "token?grant_type=password",
     "token?grant_type=refresh_token",
     "recover",
@@ -445,6 +518,7 @@ const endpoints = {
   ],
   "GET /auth/v1/": ["user"],
   "PUT /auth/v1/": ["user"],
+  "POST /functions/v1/": ["invitations"],
   "GET /rest/v1/": [
     "companies",
     "company_skus",

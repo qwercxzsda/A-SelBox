@@ -7,6 +7,8 @@
 }
 
 .auth-panel {
+  /* Mantine's red is too pale for a field's small error text on white. */
+  --mantine-color-error: var(--ui-status-danger-text);
   min-width: 0;
   overflow-wrap: anywhere;
 }

@@ -25,10 +25,30 @@ from uuid import uuid4
 import httpx
 import psycopg
 
+from services.db.supabase.tests.e2e.mailbox import Mailbox
+from services.db.supabase.tests.e2e.readiness import (
+    await_email_templates,
+    await_invitations_function,
+)
+
 _PROJECT_PATTERN = re.compile(r"aselbox_e2e_[0-9a-f]{12}")
 _EXCLUDED_SERVICES = (
-    "realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor"
+    "realtime",
+    "imgproxy",
+    "postgres-meta",
+    "studio",
+    "logflare",
+    "vector",
+    "supavisor",
 )
+_ACCOUNT_SERVICES = ("mailpit", "edge-runtime")
+# The mail port comes last: only a stack with account services needs one.
+_CONFIGURED_PORTS = {
+    54321: ("api", "port"),
+    54322: ("db", "port"),
+    54320: ("db", "shadow_port"),
+    54324: ("local_smtp", "port"),
+}
 _SCHEDULED_JOBS = ("company-payout-reports", "default-reference-assignments")
 
 
@@ -137,12 +157,12 @@ def _local_docker_environment() -> dict[str, str]:
     return env
 
 
-def _available_ports() -> tuple[int, int, int]:
+def _available_ports(count: int) -> tuple[int, ...]:
     with ExitStack() as stack:
-        sockets = [stack.enter_context(socket.socket()) for _ in range(3)]
+        sockets = [stack.enter_context(socket.socket()) for _ in range(count)]
         for listener in sockets:
             listener.bind(("127.0.0.1", 0))
-        return cast(tuple[int, int, int], tuple(listener.getsockname()[1] for listener in sockets))
+        return tuple(listener.getsockname()[1] for listener in sockets)
 
 
 @contextmanager
@@ -161,15 +181,23 @@ def _isolated_libpq_environment() -> Generator[None]:
 
 
 class LocalSupabaseStack:
-    """Own and clean up one isolated stack; no configurable remote target exists."""
+    """Own and clean up one isolated stack; no configurable remote target exists.
 
-    def __init__(self) -> None:
+    Account services are the Edge Function runtime, which serves the invitations function, and
+    Mailpit, which receives the emails that Auth renders with the repository's templates.
+    """
+
+    def __init__(self, *, account_services: bool = False) -> None:
         self.project_id = "aselbox_e2e_" + uuid4().hex[:12]
         self.api_url = ""
         self.database_url = ""
         self.publishable_key = ""
+        self.secret_key = ""
         self.anon_key = ""
         self.service_key = ""
+        self.jwt_secret = ""
+        self._account_services = account_services
+        self._mailbox: Mailbox | None = None
         self._docker_environment: dict[str, str] = {}
         self._cleanup = ExitStack()
 
@@ -199,33 +227,39 @@ class LocalSupabaseStack:
         docker_config.mkdir()
         (docker_config / "config.json").write_text('{"auths": {}}', encoding="utf-8")
         env["DOCKER_CONFIG"] = str(docker_config)
-        supabase = root / "supabase"
-        supabase.mkdir()
-        api_port, database_port, shadow_port = _available_ports()
-        self._api_port = api_port
-        # Keep application API and DB configuration from the repository, changing
-        # only the project identity and listener ports. Optional services are excluded.
+        ports = self._write_project(root / "supabase")
+        self._start_services(root, env)
+        self._read_status(_status(root, env), ports)
+        self._pause_schedulers()
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        logging.getLogger("httpcore").setLevel(logging.WARNING)
+        if self._account_services:
+            await_invitations_function(self.request)
+            await_email_templates(self.request, self.mailbox)
+
+    def _write_project(self, project: Path) -> tuple[int, ...]:
+        """Copy the repository's configuration, changing only the identity and the ports."""
+        ports = _available_ports(4 if self._account_services else 3)
         source = Path(__file__).parents[2]
         config = (source / "config.toml").read_text(encoding="utf-8")
         config = re.sub(
             r"^project_id = .*$", f'project_id = "{self.project_id}"', config, flags=re.M
         )
-        for original, replacement in (
-            (54321, api_port),
-            (54322, database_port),
-            (54320, shadow_port),
-        ):
-            config = re.sub(rf"\b{original}\b", str(replacement), config)
+        listeners = list(zip(_CONFIGURED_PORTS.items(), ports, strict=False))
+        for (original, _), port in listeners:
+            config = re.sub(rf"\b{original}\b", str(port), config)
         configured = tomllib.loads(config)
-        if (
-            configured.get("project_id") != self.project_id
-            or configured.get("api", {}).get("port") != api_port
-            or configured.get("db", {}).get("port") != database_port
-            or configured.get("db", {}).get("shadow_port") != shadow_port
+        if configured.get("project_id") != self.project_id or any(
+            configured.get(section, {}).get(key) != port for (_, (section, key)), port in listeners
         ):
             raise ValueError("Could not isolate the Supabase project identity and ports.")
-        (supabase / "config.toml").write_text(config, encoding="utf-8")
-        shutil.copytree(source / "migrations", supabase / "migrations")
+        project.mkdir()
+        (project / "config.toml").write_text(config, encoding="utf-8")
+        for directory in ("migrations", "functions", "templates"):
+            shutil.copytree(source / directory, project / directory)
+        return ports
+
+    def _start_services(self, root: Path, env: dict[str, str]) -> None:
         network = self.project_id + "_network"
         _command(
             [
@@ -240,6 +274,7 @@ class LocalSupabaseStack:
         )
         self._cleanup.callback(_command, ["docker", "network", "rm", network], env=env)
         self._cleanup.callback(self._stop, root, env)
+        excluded = _EXCLUDED_SERVICES + (() if self._account_services else _ACCOUNT_SERVICES)
         _command(
             [
                 "supabase",
@@ -249,28 +284,30 @@ class LocalSupabaseStack:
                 "--network-id",
                 network,
                 "--exclude",
-                _EXCLUDED_SERVICES,
+                ",".join(excluded),
             ],
             env=env,
             timeout=600,
         )
-        status = cast(
-            dict[str, object],
-            json.loads(
-                _command(["supabase", "status", "--workdir", str(root), "-o", "json"], env=env)
-            ),
-        )
-        api_url = _status_text(status, "API_URL")
-        database_url = _status_text(status, "DB_URL")
-        require_local_endpoint(api_url, port=api_port)
-        require_local_endpoint(database_url, port=database_port, database=True)
-        self.api_url = api_url
-        self.database_url = database_url
+
+    def _read_status(self, status: dict[str, object], ports: tuple[int, ...]) -> None:
+        self._api_port, database_port, _, *mail_ports = ports
+        self.api_url = _status_text(status, "API_URL")
+        self.database_url = _status_text(status, "DB_URL")
+        require_local_endpoint(self.api_url, port=self._api_port)
+        require_local_endpoint(self.database_url, port=database_port, database=True)
         self.publishable_key = _status_text(status, "PUBLISHABLE_KEY")
+        self.secret_key = _status_text(status, "SECRET_KEY")
         self.anon_key = _status_text(status, "ANON_KEY")
         self.service_key = _status_text(status, "SERVICE_ROLE_KEY")
-        # Fixture setup must not race the production schedulers. This stack is
-        # owned by this test; normal installations retain the active cron jobs.
+        self.jwt_secret = _status_text(status, "JWT_SECRET")
+        if self._account_services:
+            mail_url = _status_text(status, "MAILPIT_URL")
+            require_local_endpoint(mail_url, port=mail_ports[0])
+            self._mailbox = Mailbox(mail_url)
+
+    def _pause_schedulers(self) -> None:
+        """Fixture setup must not race the production schedulers; installations keep theirs."""
         with psycopg.connect(self.database_url) as connection:
             jobs = connection.execute(
                 "select jobid from cron.job where jobname = any(%s)", (list(_SCHEDULED_JOBS),)
@@ -279,8 +316,25 @@ class LocalSupabaseStack:
                 raise RuntimeError("The application schedulers were not installed.")
             for (job,) in jobs:
                 connection.execute("select cron.alter_job(%s,active:=false)", (job,))
-        logging.getLogger("httpx").setLevel(logging.WARNING)
-        logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+    @property
+    def mailbox(self) -> Mailbox:
+        if self._mailbox is None:
+            raise ValueError("Only a stack with account services receives email.")
+        return self._mailbox
+
+    def service_log(self, service: str) -> str:
+        """The complete log of one service of this stack, both streams."""
+        result = subprocess.run(  # noqa: S603 - fixed Docker command for our own container
+            ["docker", "logs", f"supabase_{service}_{self.project_id}"],  # noqa: S607
+            env=self._docker_environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        return result.stdout
 
     def _stop(self, root: Path, env: dict[str, str]) -> None:
         if not _PROJECT_PATTERN.fullmatch(self.project_id):
@@ -346,6 +400,11 @@ class LocalSupabaseStack:
                 params=params,
                 content=content,
             )
+
+
+def _status(root: Path, env: dict[str, str]) -> dict[str, object]:
+    output = _command(["supabase", "status", "--workdir", str(root), "-o", "json"], env=env)
+    return cast(dict[str, object], json.loads(output))
 
 
 def _status_text(status: dict[str, object], key: str) -> str:

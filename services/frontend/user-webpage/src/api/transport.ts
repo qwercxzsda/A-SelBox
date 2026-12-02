@@ -1,4 +1,4 @@
-import { parseTotalCount } from "./validation.ts";
+import { isJsonObject, parseTotalCount } from "./validation.ts";
 import { parseCsv } from "./csv.ts";
 import { validateApiConfig, type ApiClientConfig } from "./runtime-config.ts";
 import type { PageResult } from "./types.ts";
@@ -9,12 +9,21 @@ import {
   REQUEST_TIMEOUT_MS,
 } from "./request-deadline.ts";
 
-/** A null status identifies a transport failure; server response bodies stay private. */
+/**
+ * A null status identifies a transport failure. Server response bodies stay private, except a
+ * machine-readable reason the caller knows (`refusal`).
+ */
 export class ApiError extends Error {
   readonly status: number | null;
   readonly timedOut: boolean;
+  readonly code: string | null;
 
-  constructor(operation: string, status: number | null, timedOut = false) {
+  constructor(
+    operation: string,
+    status: number | null,
+    timedOut = false,
+    code: string | null = null,
+  ) {
     super(
       timedOut
         ? `${operation} timed out. Please try again.`
@@ -25,7 +34,13 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = status;
     this.timedOut = timedOut;
+    this.code = code;
   }
+}
+
+/** The server may have carried the request out, although it did not say so. */
+export function isUnconfirmed(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === null || error.status >= 500);
 }
 
 export function requireAccessToken(accessToken: string): void {
@@ -56,6 +71,19 @@ export async function readJson(
   } catch {
     throw new Error(`${operation} returned invalid JSON`);
   }
+}
+
+/** A refused request as an error, with its reason only when it is one of the caller's codes. */
+export async function refusal(
+  response: Response,
+  operation: string,
+  signal: AbortSignal,
+  { field, codes }: { field: "code" | "error_code"; codes: readonly string[] },
+): Promise<ApiError> {
+  const body: unknown = codes.length ? await response.json().catch(() => null) : null;
+  signal.throwIfAborted();
+  const reason = isJsonObject(body) ? codes.find((code) => code === body[field]) : undefined;
+  return new ApiError(operation, response.status, false, reason);
 }
 
 export function createTransport(
@@ -158,6 +186,7 @@ export function createTransport(
     args: object,
     operation: string,
     signal?: AbortSignal,
+    codes: readonly string[] = [],
   ): Promise<unknown> {
     return request(
       `/rest/v1/rpc/${name}`,
@@ -188,7 +217,7 @@ export function createTransport(
             const publicError = publicRpcError(name, args, body);
             if (publicError) throw publicError;
           }
-          throw new ApiError(operation, response.status);
+          throw await refusal(response, operation, requestSignal, { field: "code", codes });
         }
         return readJson(response, operation, requestSignal);
       },

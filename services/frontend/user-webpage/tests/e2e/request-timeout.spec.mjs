@@ -14,7 +14,7 @@ test("a stalled sign-in stops waiting, never replays automatically, and allows a
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect.poll(() => fixture.authRequests).toBe(1);
     await page.clock.fastForward(30_001);
-    await expect(page.getByRole("alert")).toContainText("Sign in timed out");
+    await expect(page.getByRole("alert")).toHaveText("Could not sign in. The request timed out.");
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     await page.clock.fastForward(60_000);
     expect(fixture.authRequests).toBe(1);

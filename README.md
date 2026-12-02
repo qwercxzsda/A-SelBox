@@ -6,12 +6,12 @@ Every Finances amount gets one outcome. A company amount enters that company's m
 
 ## Repository
 
-| Path                             | Content                                                                                             |
-| -------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `services/sync`                  | Python service that downloads Amazon sources, archives them and preprocesses them into the database |
-| `services/db/supabase`           | PostgreSQL schema (migrations), database tests and read benchmarks                                  |
-| `services/frontend/user-webpage` | Web client for members and administrators                                                           |
-| `docs`                           | Design documents                                                                                    |
+| Path                             | Content                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `services/sync`                  | Python service that downloads Amazon sources, archives them and preprocesses them into the database                      |
+| `services/db/supabase`           | PostgreSQL schema (migrations), invitations function, email templates, Auth settings, database tests and read benchmarks |
+| `services/frontend/user-webpage` | Web client for members and administrators                                                                                |
+| `docs`                           | Design documents                                                                                                         |
 
 ## Setup and checks
 
@@ -41,5 +41,5 @@ The database tests need the local Supabase stack; see the database guide.
 | [Inventory](docs/inventory.md)                                  | Daily inventory captures                                                 |
 | [Amazon source examples](docs/amazon_source_examples/README.md) | Anonymized example answers of each source                                |
 | [Sync guide](services/sync/README.md)                           | Sync commands and configuration                                          |
-| [Database guide](services/db/supabase/README.md)                | Local database and tests                                                 |
+| [Database guide](services/db/supabase/README.md)                | Local database, accounts and email, hosted project settings, and tests   |
 | [Web client guide](services/frontend/user-webpage/README.md)    | Workspace behavior, configuration and Docker commands                    |

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reset your A-SelBox password</title>
+  </head>
+  <body style="margin: 0; padding: 24px; background-color: #ffffff; color: #1f2937; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 24px;">
+    <p style="margin: 0 0 24px;">Someone asked to reset the password of your A-SelBox account.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+      <tr>
+        <td bgcolor="#1d4ed8" style="border-radius: 6px;">
+          <a href="{{ .SiteURL }}/#token_hash={{ .TokenHash }}&amp;type=recovery" style="display: inline-block; padding: 12px 24px; color: #ffffff; font-weight: bold; text-decoration: none;">Choose a password</a>
+        </td>
+      </tr>
+    </table>
+    <p style="margin: 24px 0 8px;">Or copy this link into your browser:</p>
+    <p style="margin: 0 0 24px; word-break: break-all;">{{ .SiteURL }}/#token_hash={{ .TokenHash }}&amp;type=recovery</p>
+    <p style="margin: 0;">The link works for 24 hours. If you did not expect this email, you can ignore it.</p>
+  </body>
+</html>

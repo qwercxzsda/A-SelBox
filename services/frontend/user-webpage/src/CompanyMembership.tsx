@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { Alert, Button, Group, Select, Stack, Text } from "@mantine/core";
+import { useEffect, useRef, type RefObject } from "react";
+import { useIsMutating } from "@tanstack/react-query";
+import { Group, Stack } from "@mantine/core";
+import { accountName, accountStatus, hasAccepted } from "./account-status.ts";
 import type { CanonicalRow, Company } from "./api/types.ts";
-import { parseAppAccount } from "./api/workspace.ts";
-import { parseCsvBoolean } from "./api/csv.ts";
 import { humanizeCode } from "./categories.ts";
 import { companyLabel, companyNames } from "./view-model.ts";
-import { useCompanyMembership } from "./use-company-membership.ts";
 import { useMembershipFailures, type MembershipFeedback } from "./use-membership-save-feedback.ts";
+import { useAccountInvitation } from "./use-account-invitation.ts";
+import { useInvitationResults } from "./use-invitations.ts";
 import type { SaveError } from "./save-error.ts";
 import { ErrorAlert } from "./ErrorAlert.tsx";
 import { AdditionalDetails } from "./AdditionalDetails.tsx";
 import { DetailDrawer } from "./DetailDrawer.tsx";
+import { CancelInvitationConfirmation, InvitationActions } from "./InvitationControls.tsx";
+import { MembershipEditor } from "./MembershipEditor.tsx";
 import { StatusBadge, type StatusTone } from "./StatusBadge.tsx";
 import "./CompanyMembership.css";
 
@@ -24,8 +27,18 @@ interface MembershipProps {
   accessToken: string;
   companies: Company[];
   row: CanonicalRow | null;
+  /** The open account's last failed change. */
+  problem: SaveError | null;
+  /** The page's notice, which takes focus when a saved change removed the account's row. */
+  noticeRef: RefObject<HTMLDivElement | null>;
+  /** The page's latest problem, which takes focus when a failed change removed the account's row. */
+  pageProblemRef: RefObject<HTMLDivElement | null>;
   onClose: () => void;
-  /** A successful save closes the drawer; the page names the saved account. */
+  /** A change that finished after its drawer closed. */
+  onNotice: (notice: string) => void;
+  /** A failed change of any account, or none any more. */
+  onProblem: (account: string, problem: SaveError | null, focus?: boolean) => void;
+  /** A successful change closes the drawer; the page names the account. */
   onSaved: (notice: string) => void;
   onAddCompany?: () => void;
 }
@@ -35,253 +48,153 @@ function accessScope(row: CanonicalRow, companies: Company[]) {
   return companyLabel(row.company_id, companyNames(companies));
 }
 
-interface MembershipProblem {
-  name: string;
-  error: SaveError;
-}
-
-export function CompanyMembership({ row, onSaved, ...props }: MembershipProps) {
-  const [problems, setProblems] = useState(() => new Map<string, MembershipProblem>());
-  const userId = row?.user_id ?? "";
-  const visibleProblem = problems.get(userId);
-  function updateProblem(id: string, problem?: MembershipProblem) {
-    setProblems((previous) => {
-      const next = new Map(previous);
-      if (problem) next.set(id, problem);
-      else next.delete(id);
-      return next;
-    });
-  }
-  useMembershipFailures((id, name, error) => {
-    updateProblem(id, { name, error });
-  });
-  const problemRef = useRef<HTMLDivElement>(null);
-  // Updated access remounts the editor; keep its pending result tied to this drawer.
-  const observedSaveRef = useRef<number | null>(null);
-  // A drawer restored on reload has no opener, so a save returns focus to the account's row itself.
-  const savedRowRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (visibleProblem) problemRef.current?.focus();
-  }, [visibleProblem]);
+function AccountBadges({ row }: { row: CanonicalRow }) {
+  const role = row.access_role ?? "";
+  const status = accountStatus(row);
   return (
-    <>
-      {[...problems]
-        .filter(([id]) => id !== userId)
-        .map(([id, problem]) => (
-          <ErrorAlert
-            key={id}
-            title={`${problem.error.title}: ${problem.name}`}
-            detail={problem.error.detail}
-            onDismiss={() => {
-              updateProblem(id);
-            }}
-          />
-        ))}
-      <DetailDrawer
-        opened={row !== null}
-        onClose={() => {
-          observedSaveRef.current = null;
-          updateProblem(userId);
-          props.onClose();
-        }}
-        onExitTransitionEnd={() => {
-          savedRowRef.current?.focus({ preventScroll: true });
-          savedRowRef.current = null;
-        }}
-        width="record"
-        title="User access details"
-        context={
-          row ? `${row.email ?? "Email unavailable"} · ${accessScope(row, props.companies)}` : ""
-        }
-      >
-        {visibleProblem ? <ErrorAlert ref={problemRef} {...visibleProblem.error} /> : null}
-        {row ? (
-          <MembershipEditor
-            key={`${row.user_id ?? ""}:${row.access_role ?? ""}:${row.company_id ?? ""}`}
-            row={row}
-            observedSaveRef={observedSaveRef}
-            {...props}
-            onFeedbackChange={(feedback: MembershipFeedback | null) => {
-              if (feedback?.kind === "success") {
-                savedRowRef.current = document.querySelector<HTMLElement>(
-                  '[aria-label="User access"] .inspectable-row[aria-selected="true"]',
-                );
-                updateProblem(userId);
-                onSaved(`${feedback.message}: ${row.email ?? row.user_id ?? ""}`);
-              } else {
-                updateProblem(
-                  userId,
-                  feedback ? { name: row.email ?? userId, error: feedback.error } : undefined,
-                );
-              }
-            }}
-          />
-        ) : null}
-      </DetailDrawer>
-    </>
+    <Group gap="xs">
+      <StatusBadge tone={ROLE_TONES[role] ?? "neutral"}>{humanizeCode(role)}</StatusBadge>
+      {hasAccepted(row) ? null : <StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
+    </Group>
   );
 }
 
-function MembershipEditor({
+export function CompanyMembership({
   row,
-  accessToken,
-  companies,
-  onFeedbackChange,
-  onAddCompany,
-  observedSaveRef,
-}: Omit<MembershipProps, "row" | "onSaved"> & {
-  row: CanonicalRow;
-  onFeedbackChange: (feedback: MembershipFeedback | null) => void;
-  observedSaveRef: RefObject<number | null>;
-}) {
-  const account = parseAppAccount(row, row.user_id ?? "");
-  const { companyId, setCompanyId, isSaving, confirmRevocation, setConfirmRevocation, save } =
-    useCompanyMembership({
-      accessToken,
-      account,
-      companies,
-      userLabel: row.email ?? account.user_id,
-      onFeedbackChange,
-      observedSaveRef,
-    });
-  const confirmationRef = useRef<HTMLDivElement>(null);
-  const revokeButtonRef = useRef<HTMLButtonElement>(null);
-  const wasConfirmingRevocation = useRef(false);
+  problem,
+  noticeRef,
+  pageProblemRef,
+  onNotice,
+  onProblem,
+  onSaved,
+  ...props
+}: MembershipProps) {
+  const userId = row?.user_id ?? "";
+  const name = row ? accountName(row) : "";
+  const problemRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (confirmRevocation) confirmationRef.current?.focus();
-    else if (wasConfirmingRevocation.current) revokeButtonRef.current?.focus();
-    wasConfirmingRevocation.current = confirmRevocation;
-  }, [confirmRevocation]);
-  const administrator = account.access_role === "administrator";
-  const unavailableCompany = companyId !== null && !companies.some(({ id }) => id === companyId);
-  const label = companyLabel(account.company_id, companyNames(companies));
-  const emailConfirmed = parseCsvBoolean(row.email_confirmed, "email_confirmed");
+    if (problem) problemRef.current?.focus();
+  }, [problem]);
+  // Updated access remounts the editor; keep its pending result tied to this drawer.
+  const observedSaveRef = useRef<number | null>(null);
+  // The account last opened here and not closed, although its row may be gone.
+  const shownAccount = useRef("");
+  useEffect(() => {
+    if (name) shownAccount.current = name;
+  }, [name]);
+  // A drawer restored on reload has no opener, so a saved change says where focus goes.
+  const focusOnceClosed = useRef<(() => void) | null>(null);
+  const isSavingMembership = useIsMutating({ mutationKey: ["company-membership", userId] }) > 0;
+  const invitation = useAccountInvitation(props.accessToken, row);
+
+  function clearProblem() {
+    onProblem(name, null);
+  }
+
+  function closeSaved(notice: string, removed = false) {
+    const savedRow = document.querySelector<HTMLElement>(
+      '[aria-label="User access"] .inspectable-row[aria-selected="true"]',
+    );
+    focusOnceClosed.current = removed
+      ? () => noticeRef.current?.focus()
+      : () => savedRow?.focus({ preventScroll: true });
+    invitation.stopAsking();
+    clearProblem();
+    onSaved(notice);
+  }
+
+  /** A reload of the list can remove the account, before or after its failure is reported. */
+  function reportFailure(account: string, failure: SaveError) {
+    const removed = row === null && account === shownAccount.current;
+    onProblem(account, failure, removed);
+    if (account === name) focusOnceClosed.current = () => pageProblemRef.current?.focus();
+  }
+
+  useMembershipFailures(reportFailure);
+  useInvitationResults("listed", ({ request, problem: failure }) => {
+    const canceled = request.action === "cancel";
+    const notice = `Invitation ${canceled ? "canceled" : "sent"}: ${request.email}`;
+    if (failure) reportFailure(request.email, failure);
+    else if (request.target === userId) closeSaved(notice, canceled);
+    else onNotice(notice);
+  });
 
   return (
-    <>
-      <Stack gap="lg" className="company-membership-content">
-        <StatusBadge tone={ROLE_TONES[account.access_role] ?? "neutral"}>
-          {humanizeCode(account.access_role)}
-        </StatusBadge>
-        {administrator ? (
-          <Alert>Administrator access can only be changed by the database manager.</Alert>
-        ) : (
-          <>
-            {emailConfirmed ? null : (
-              <Alert color="orange">Email not confirmed. They can't sign in yet.</Alert>
-            )}
-            <Stack gap={4}>
-              <Group justify="space-between" align="flex-start" gap="xs">
-                <Text className="ui-input-label">Company</Text>
-                {onAddCompany ? (
-                  <Button
-                    type="button"
-                    variant="subtle"
-                    size="compact-sm"
-                    disabled={isSaving || confirmRevocation}
-                    onClick={onAddCompany}
-                  >
-                    Add company
-                  </Button>
-                ) : null}
-              </Group>
-              <Select
-                aria-label="Company"
-                placeholder="Select a company"
-                searchable
-                data={companies.map(({ id, name }) => ({ value: id, label: name }))}
-                value={unavailableCompany ? null : companyId}
-                onChange={setCompanyId}
-                disabled={isSaving || confirmRevocation}
-                nothingFoundMessage="Nothing found"
-                error={
-                  unavailableCompany
-                    ? "This company is no longer available. Choose another company."
-                    : undefined
-                }
+    <DetailDrawer
+      opened={row !== null}
+      onClose={() => {
+        observedSaveRef.current = null;
+        shownAccount.current = "";
+        focusOnceClosed.current = null;
+        invitation.stopAsking();
+        clearProblem();
+        props.onClose();
+      }}
+      onExitTransitionEnd={() => {
+        focusOnceClosed.current?.();
+        focusOnceClosed.current = null;
+      }}
+      opensOnClose
+      width="record"
+      title="User access details"
+      context={
+        row ? `${row.email ?? "Email unavailable"} · ${accessScope(row, props.companies)}` : ""
+      }
+      headerActions={
+        invitation.canChange && !invitation.confirmsCancel ? (
+          <InvitationActions
+            resending={invitation.resending}
+            disabled={invitation.isPending || isSavingMembership}
+            cancelRef={invitation.cancelRef}
+            onResend={() => {
+              clearProblem();
+              invitation.resend();
+            }}
+            onCancel={invitation.askToCancel}
+          />
+        ) : undefined
+      }
+    >
+      {problem ? <ErrorAlert ref={problemRef} {...problem} /> : null}
+      {row ? (
+        <>
+          <Stack gap="lg" className="company-membership-content">
+            <AccountBadges row={row} />
+            {invitation.confirmsCancel ? (
+              <CancelInvitationConfirmation
+                email={name}
+                canceling={invitation.canceling}
+                onConfirm={() => {
+                  clearProblem();
+                  invitation.cancel();
+                }}
+                onKeep={invitation.keep}
               />
-              {companyId !== account.company_id ? (
-                <Text size="sm" c="var(--ui-status-warning-text)" role="status">
-                  Unsaved change.
-                </Text>
-              ) : null}
-            </Stack>
-            {companies.length === 0 ? (
-              <Text size="sm" c="dimmed">
-                No companies yet. Add one first.
-              </Text>
             ) : null}
-            {confirmRevocation ? (
-              <Alert
-                ref={confirmationRef}
-                tabIndex={-1}
-                color="orange"
-                title="Revoke company membership?"
-              >
-                <Text size="sm">This user loses access to {label}.</Text>
-                <Group mt="md">
-                  <Button
-                    color="red"
-                    loading={isSaving}
-                    onClick={() => {
-                      save(null);
-                    }}
-                  >
-                    Confirm revocation
-                  </Button>
-                  <Button
-                    variant="default"
-                    disabled={isSaving}
-                    onClick={() => {
-                      setConfirmRevocation(false);
-                    }}
-                  >
-                    Keep membership
-                  </Button>
-                </Group>
-              </Alert>
-            ) : (
-              <Group justify="space-between">
-                <Button
-                  loading={isSaving}
-                  disabled={!companyId || unavailableCompany || companyId === account.company_id}
-                  onClick={() => {
-                    save(companyId);
-                  }}
-                >
-                  Save membership
-                </Button>
-                {account.access_role === "member" ? (
-                  <Button
-                    ref={revokeButtonRef}
-                    color="red"
-                    variant="light"
-                    disabled={isSaving}
-                    onClick={() => {
-                      setConfirmRevocation(true);
-                    }}
-                  >
-                    Revoke membership
-                  </Button>
-                ) : null}
-              </Group>
-            )}
-          </>
-        )}
-      </Stack>
-      <AdditionalDetails
-        stateKey={`row:accounts:${account.user_id}:metadata`}
-        rows={[
-          { field: "User ID", value: account.user_id },
-          { field: "Company ID", value: account.company_id },
-          {
-            field: "Joined (UTC)",
-            kind: "instant",
-            value: row.created_at,
-          },
-          { field: "Email confirmed", value: emailConfirmed ? "Yes" : "No" },
-        ]}
-      />
-    </>
+            <MembershipEditor
+              key={`${userId}:${row.access_role ?? ""}:${row.company_id ?? ""}`}
+              row={row}
+              locked={invitation.confirmsCancel || invitation.isPending}
+              observedSaveRef={observedSaveRef}
+              accessToken={props.accessToken}
+              companies={props.companies}
+              onAddCompany={props.onAddCompany}
+              onFeedbackChange={(feedback: MembershipFeedback | null) => {
+                if (feedback?.kind === "success") closeSaved(`${feedback.message}: ${name}`);
+                else onProblem(name, feedback?.error ?? null);
+              }}
+            />
+          </Stack>
+          <AdditionalDetails
+            stateKey={`row:accounts:${userId}:metadata`}
+            rows={[
+              { field: "User ID", value: userId },
+              { field: "Company ID", value: row.company_id },
+              { field: "Created (UTC)", kind: "instant", value: row.created_at },
+            ]}
+          />
+        </>
+      ) : null}
+    </DetailDrawer>
   );
 }

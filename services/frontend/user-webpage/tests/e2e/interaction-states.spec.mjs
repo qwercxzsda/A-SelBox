@@ -139,17 +139,17 @@ async function setup(page, administrator = true) {
   return fixture;
 }
 
-test("sign-in and sign-up actions visibly respond without moving and retain keyboard focus", async ({
+test("sign-in and reset actions visibly respond without moving and retain keyboard focus", async ({
   page,
 }) => {
   await mockSupabase(page);
   await hoverChangesShade(page, button(page, "Sign in"));
   await expectKeyboardFocus(page, button(page, "Sign in"));
-  const switchMode = button(page, "New to A-SelBox? Create an account");
-  await hoverChangesShade(page, switchMode);
-  await switchMode.click();
-  await hoverChangesShade(page, button(page, "Create account"));
-  await hoverChangesShade(page, button(page, "Already have an account? Sign in"));
+  const forgot = button(page, "Forgot password?");
+  await hoverChangesShade(page, forgot);
+  await forgot.click();
+  await hoverChangesShade(page, button(page, "Send recovery link"));
+  await hoverChangesShade(page, button(page, "Back to sign in"));
 });
 
 test("summary rows, UTC period shortcuts and the date chooser keep distinct keyboard actions", async ({
@@ -407,7 +407,7 @@ test.describe("mouse input on a touch-configured browser", () => {
     // A real mouse event can still arrive on a touch-configured browser. Do not gate
     // its :hover feedback on the capability reported by a media query.
     await hoverChangesShade(page, button(page, "Sign in"));
-    await hoverChangesShade(page, button(page, "New to A-SelBox? Create an account"));
+    await hoverChangesShade(page, button(page, "Forgot password?"));
     await hoverChangesShade(page, button(page, "Toggle password visibility"));
   });
 

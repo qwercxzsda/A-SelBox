@@ -2,7 +2,6 @@
 
 import base64
 import json
-import secrets
 import unittest
 from decimal import Decimal
 from typing import cast
@@ -23,20 +22,11 @@ from services.sync.src.finances.workflow import preprocess_finances_acquisition
 class AppAccessTests(LocalWorkflowCase):
     """Service credentials create Auth fixtures; app operations use ordinary JWTs."""
 
-    def test_email_signup_and_directory_use_real_auth_without_granting_company_access(self) -> None:
-        email = f"signup-{uuid7().hex}@example.invalid"
-        signed_up = self.stack.request(
-            "POST",
-            "/auth/v1/signup",
-            json={
-                "email": email,
-                "password": secrets.token_urlsafe(32),
-                "data": {"access_role": "administrator", "company_id": str(uuid7())},
-            },
+    def test_new_account_and_directory_use_real_auth_without_granting_company_access(self) -> None:
+        user, token = self.create_auth_user(
+            user_metadata={"access_role": "administrator", "company_id": str(uuid7())}
         )
-        self.assertEqual(signed_up.status_code, 200)
-        token = signed_up.json()["access_token"]
-        user = signed_up.json()["user"]["id"]
+        email = self.stack.request("GET", "/auth/v1/user", token=token).json()["email"]
         self.assertEqual(
             self.read_rows("app_accounts", token, select="user_id,access_role,company_id"),
             [{"user_id": user, "access_role": "unassigned", "company_id": None}],

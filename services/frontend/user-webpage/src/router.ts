@@ -6,7 +6,7 @@ import {
   validateWorkspaceSearch,
 } from "./router-search.ts";
 
-// App's auth bootstrap removes callback tokens before the router reads the initial URL.
+// App's auth bootstrap takes an account link out of the URL before the router reads it.
 // The workspace lives in search parameters; retain support for deployments below any pathname.
 const rootRoute = createRootRoute({ component: App, validateSearch: validateWorkspaceSearch });
 const workspaceRoute = createRoute({ getParentRoute: () => rootRoute, path: "$" });

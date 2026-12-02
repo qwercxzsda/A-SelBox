@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type SubmitEvent } from "reac
 import { flushSync } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
 import { ApiError } from "./api/transport.ts";
-import type { Session } from "./api/types.ts";
+import type { EmailLinkType, Session } from "./api/types.ts";
 import { apiClient } from "./api/client.ts";
 import {
   browserSessionStore,
@@ -10,33 +10,77 @@ import {
   loadIdentity,
   renewIdentity,
   type Identity,
-  verifyRecoverySession,
-  restoreAuthentication,
+  type SaveSession,
 } from "./auth-session.ts";
+import {
+  LinkRefusedError,
+  openEmailLink,
+  passwordSession,
+  restoreAuthentication,
+  savePassword,
+  type PasswordSetup,
+} from "./link-session.ts";
+import { readEmailLink } from "./email-link.ts";
+import { browserAuthFlowStore } from "./auth-flow-storage.ts";
+import {
+  authErrorDetail,
+  passwordErrorText,
+  recoveryRequestErrorText,
+  REFUSED_LINK,
+  signInErrorText,
+  UNUSABLE_LINK,
+} from "./auth-messages.ts";
 import { sessionRefreshDelayMs } from "./session.ts";
 import { loadErrorDetail } from "./load-error.ts";
+import { useAuthScreen, type SignedOutScreen } from "./use-auth-screen.ts";
+import { useReturnedPage } from "./use-returned-page.ts";
 import { sameAccount } from "./workspace-revisions.ts";
 import { clearBrowserWorkspace } from "./workspace-storage.ts";
-import { AuthCallbackError, takeAuthCallback } from "./auth-callback.ts";
-import { bootstrapAuthCallback } from "./auth-callback-storage.ts";
 import { clearWorkspaceLocation } from "./router-search.ts";
 
-type SessionTask = (save: (session: Session) => Session) => Promise<Identity | null>;
-type AuthMode = "sign-in" | "sign-up" | "recover";
-const callbackBootstrap = bootstrapAuthCallback();
-const callbackStore = callbackBootstrap.store;
+type SessionTask = (save: SaveSession) => Promise<Identity | null>;
+
+const store = browserSessionStore();
+const flows = browserAuthFlowStore();
+// This module runs before the router exists, so its listener also runs before the router's.
+let onLink: (() => void) | null = null;
+window.addEventListener("popstate", () => {
+  if (onLink) onLink();
+  // React is not listening yet: the reloaded page starts with the link.
+  else if (readEmailLink(window.location.hash)) window.location.reload();
+});
+const initialLink = openEmailLink(store, flows);
+const initialError = initialLink === "unusable" ? UNUSABLE_LINK : null;
+
+/** Saves a session only while the operation that received it still counts. */
+function saveWhile(current: () => boolean): SaveSession {
+  return (session) => {
+    if (!current()) throw new DOMException("Session operation was replaced", "AbortError");
+    return store.write(session);
+  };
+}
+
+/** Best effort: this tab's own session is settled whether or not the server answers. */
+function signOutSessions(accessToken: string, scope: "others" | "global"): Promise<void> {
+  return apiClient()
+    .signOut(accessToken, scope)
+    .catch(() => undefined);
+}
+
+/** What a reload of this tab would continue with. */
+function savedState(): string {
+  return JSON.stringify([store.read(), flows.read()]);
+}
 
 export function useAuth() {
   const router = useRouter();
-  const [store] = useState(browserSessionStore);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [authMode, setAuthMode] = useState<AuthMode>(() =>
-    callbackStore.read().recovery?.stage === "request" ? "recover" : "sign-in",
+  const { screen, setScreen, showScreen, error, setError, setStatus, ...form } = useAuthScreen(
+    flows,
+    initialError,
   );
-  const [authStatus, setAuthStatus] = useState<string | null>(null);
-  const [authStatusTitle, setAuthStatusTitle] = useState("Check your email");
-  const [recoverySession, setRecoverySession] = useState<Session | null>(null);
+  const { email, setEmail, password, setPassword } = form;
+  /** Counts the links opened in this page, so that each starts with an empty form. */
+  const [linkCount, setLinkCount] = useState(0);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const latestIdentity = useRef<Identity | null>(null);
   const identityLoad = useRef(0);
@@ -46,57 +90,76 @@ export function useAuth() {
   }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const [isRestoring, setIsRestoring] = useState(true);
+  const [restoresSession] = useState(screen === null);
+  const [isRestoring, setIsRestoring] = useState(restoresSession);
   /** Why the saved session could not be restored, shown beneath "Could not restore your session". */
   const [restoreError, setRestoreError] = useState<string | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
   const operation = useRef(0);
   const mounted = useRef(false);
   const pendingAuth = useRef<Promise<void> | null>(null);
-  const callbackError = useRef(callbackBootstrap.error);
+  /** The password of an unconfirmed save, which Auth may have kept. */
+  const unconfirmedPassword = useRef<string | null>(null);
   const session = identity?.session;
+
+  /** Replace any earlier operation; the result says whether this one still counts. */
+  const startOperation = useCallback(() => {
+    const generation = ++operation.current;
+    return () => mounted.current && generation === operation.current;
+  }, []);
+
+  /** Forget this tab's session or link, and show a signed-out screen. */
+  const endSession = useCallback(
+    (...shown: Parameters<typeof showScreen>) => {
+      startOperation();
+      pendingAuth.current = null;
+      unconfirmedPassword.current = null;
+      store.clear();
+      clearBrowserWorkspace();
+      updateIdentity(null);
+      setIsSubmitting(false);
+      setIsSigningOut(false);
+      setIsRestoring(false);
+      setRestoreError(null);
+      showScreen(...shown);
+    },
+    [showScreen, startOperation, updateIdentity],
+  );
+
+  const requireSignIn = useCallback(
+    (cause: unknown) => {
+      endSession(null, { error: `Please sign in again. ${loadErrorDetail(cause)}` });
+    },
+    [endSession],
+  );
+
+  const requestNewLink = useCallback(
+    (type: EmailLinkType) => {
+      const address = store.read()?.user.email;
+      endSession({ stage: "request" }, { error: REFUSED_LINK[type] });
+      if (address) setEmail(address);
+    },
+    [endSession, setEmail],
+  );
 
   // StrictMode may replay effects. Share one task so a refresh token is exchanged only once.
   const runSessionTask = useCallback(
     (task: SessionTask) => {
       if (pendingAuth.current) return pendingAuth.current;
-      const generation = ++operation.current;
-      const current = () => mounted.current && generation === operation.current;
-      const save = (next: Session) => {
-        if (!current()) throw new DOMException("Session operation was replaced", "AbortError");
-        return store.write(next);
-      };
-      const pending = task(save)
+      const current = startOperation();
+      const pending = task(saveWhile(current))
         .then((next) => {
           if (!current()) return;
           updateIdentity(next);
-          setAuthError(null);
           setRestoreError(null);
         })
-        .catch((error: unknown) => {
+        .catch((cause: unknown) => {
           if (!current()) return;
-          updateIdentity(null);
-          if (isTemporaryAuthError(error)) {
-            setRestoreError(loadErrorDetail(error));
-          } else {
-            const flow = callbackStore.read();
-            const recovery =
-              flow.pending?.kind === "recovery" ||
-              flow.recovery?.stage === "password" ||
-              (error instanceof AuthCallbackError && error.recovery);
-            callbackStore.clear();
-            setRecoverySession(null);
-            store.clear();
-            clearBrowserWorkspace();
-            setRestoreError(null);
-            if (recovery) {
-              callbackStore.write({ pending: null, recovery: { stage: "request" } });
-              setAuthMode("recover");
-              setAuthError("Recovery link expired. Request a new one below.");
-            } else {
-              setAuthError(`Please sign in again. ${loadErrorDetail(error)}`);
-            }
-          }
+          const flow = flows.read();
+          if (isTemporaryAuthError(cause)) {
+            updateIdentity(null);
+            setRestoreError(authErrorDetail(cause));
+          } else if (flow?.stage === "password") requestNewLink(flow.type);
+          else requireSignIn(cause);
         })
         .finally(() => {
           if (current()) setIsRestoring(false);
@@ -105,61 +168,46 @@ export function useAuth() {
       pendingAuth.current = pending;
       return pending;
     },
-    [store, updateIdentity],
+    [requestNewLink, requireSignIn, startOperation, updateIdentity],
   );
 
   const restoreSavedSession = useCallback(
     () =>
       runSessionTask(async (save) => {
-        if (callbackError.current) {
-          const error = callbackError.current;
-          callbackError.current = null;
-          throw error instanceof Error
-            ? error
-            : new Error("This account link could not be verified.");
-        }
-        const restored = await restoreAuthentication(store, callbackStore, save);
-        if (restored.kind === "recovery") {
-          setRecoverySession(restored.session);
-          return null;
-        }
-        return restored.identity;
+        const restored = await restoreAuthentication(store, flows, save);
+        if (restored.kind === "workspace") return restored.identity;
+        setScreen(restored.setup);
+        return null;
       }),
-    [runSessionTask, store],
+    [runSessionTask, setScreen],
   );
 
   useEffect(() => {
     mounted.current = true;
-    void restoreSavedSession();
-    const onAuthCallback = () => {
-      try {
-        const callback = takeAuthCallback();
-        if (!callback) return;
-        callbackStore.write({ pending: callback, recovery: null });
-      } catch (error) {
-        callbackStore.clear();
-        callbackError.current = error;
-      }
-      ++operation.current;
-      pendingAuth.current = null;
-      store.clear();
-      clearBrowserWorkspace();
+    if (restoresSession) void restoreSavedSession();
+    onLink = () => {
+      const opened = openEmailLink(store, flows);
+      if (!opened) return;
+      // The previous account's workspace must be gone before the router reads the URL.
       flushSync(() => {
-        updateIdentity(null);
-        setRecoverySession(null);
-        setIsSubmitting(false);
-        setAuthError(null);
-        setRestoreError(null);
-        setIsRestoring(true);
+        if (opened === "unusable") endSession(null, { error: UNUSABLE_LINK });
+        else endSession(opened);
+        setLinkCount((count) => count + 1);
       });
-      void restoreSavedSession();
     };
-    window.addEventListener("hashchange", onAuthCallback);
     return () => {
       mounted.current = false;
-      window.removeEventListener("hashchange", onAuthCallback);
+      onLink = null;
     };
-  }, [restoreSavedSession, store, updateIdentity]);
+  }, [endSession, restoreSavedSession, restoresSession]);
+
+  useReturnedPage(savedState, () => {
+    startOperation();
+    pendingAuth.current = null;
+    updateIdentity(null);
+    setIsRestoring(true);
+    window.location.reload();
+  });
 
   useEffect(() => {
     if (!session || isSigningOut) return;
@@ -179,163 +227,109 @@ export function useAuth() {
     return restoreSavedSession();
   }
 
-  function discardStoredSession() {
-    ++operation.current;
-    pendingAuth.current = null;
-    callbackError.current = null;
-    setRecoverySession(null);
-    store.clear();
-    clearBrowserWorkspace();
-    updateIdentity(null);
-    setIsSubmitting(false);
-    setIsRestoring(false);
-    setRestoreError(null);
-    resetAuthForm("sign-in");
+  function clearError() {
+    setError(null);
   }
 
-  function resetAuthForm(mode: AuthMode) {
-    setAuthMode(mode);
-    setPassword("");
-    setAuthError(null);
-    setAuthStatus(null);
-    setAuthStatusTitle("Check your email");
-    if (mode === "recover") callbackStore.write({ pending: null, recovery: { stage: "request" } });
-    else callbackStore.clear();
+  function changeScreen(next: SignedOutScreen) {
+    if (!isSubmitting) showScreen(next);
   }
 
-  function changeAuthMode(mode: AuthMode) {
-    if (isSubmitting) return;
-    resetAuthForm(mode);
-  }
-
-  async function handleAuthenticate(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  /** Run one form submission at a time; whatever replaces it also takes over its outcome. */
+  async function submit(run: (current: () => boolean) => Promise<void>) {
     if (isSubmitting || isSigningOut || isRestoring) return;
-    const generation = ++operation.current;
-    const current = () => mounted.current && generation === operation.current;
+    const current = startOperation();
     setIsSubmitting(true);
-    setAuthError(null);
-    setAuthStatus(null);
-    setRestoreError(null);
-    updateIdentity(null);
-    store.clear();
-    clearBrowserWorkspace();
-    if (authMode !== "recover") callbackStore.clear();
-    let saved: Session | null = null;
+    setError(null);
+    setStatus(null);
+    await run(current);
+    if (current()) setIsSubmitting(false);
+  }
+
+  /** Open a saved session's workspace; a temporary failure keeps the session for Retry. */
+  async function openWorkspace(saved: Session, current: () => boolean) {
     try {
-      if (authMode === "recover") {
-        await apiClient().requestPasswordRecovery(
-          email.trim(),
-          `${window.location.origin}${window.location.pathname}`,
-        );
-        if (current()) setAuthStatus("If the account exists, we sent a link.");
-        return;
-      }
-      const received =
-        authMode === "sign-up"
-          ? await apiClient().signUp(
-              email.trim(),
-              password,
-              `${window.location.origin}${window.location.pathname}`,
-            )
-          : await apiClient().signIn(email.trim(), password);
-      if (!current()) return;
-      setPassword("");
-      if (!received) {
-        setAuthMode("sign-in");
-        setAuthStatus("Open the link in your email, then sign in.");
-        return;
-      }
-      saved = store.write(received);
       const next = await loadIdentity(saved);
       if (current()) updateIdentity(next);
-    } catch (error) {
+    } catch (cause) {
       if (!current()) return;
-      if (saved && isTemporaryAuthError(error)) {
-        setRestoreError(loadErrorDetail(error));
-      } else {
-        store.clear();
-        setAuthError(
-          authMode === "sign-up" &&
-            error instanceof ApiError &&
-            [400, 422].includes(error.status ?? 0)
-            ? "Could not create the account. Try signing in."
-            : error instanceof Error
-              ? error.message
-              : "Unexpected request failure.",
-        );
-      }
-    } finally {
-      if (current()) setIsSubmitting(false);
+      if (isTemporaryAuthError(cause)) setRestoreError(authErrorDetail(cause));
+      else requireSignIn(cause);
     }
   }
 
-  async function handleSignOut() {
+  function signIn(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    return submit(async (current) => {
+      clearBrowserWorkspace();
+      let saved: Session;
+      try {
+        saved = saveWhile(current)(await apiClient().signIn(email.trim(), password));
+      } catch (cause) {
+        if (current()) setError(signInErrorText(cause));
+        return;
+      }
+      setPassword("");
+      await openWorkspace(saved, current);
+    });
+  }
+
+  function requestRecovery(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    return submit(async (current) => {
+      try {
+        await apiClient().requestPasswordRecovery(email.trim());
+        if (current()) setStatus("If the account exists, we sent a link.");
+      } catch (cause) {
+        if (current()) setError(recoveryRequestErrorText(cause));
+      }
+    });
+  }
+
+  /** Use the link, unless it already gave its session, and save the password. */
+  function choosePassword(setup: PasswordSetup, password: string) {
+    return submit(async (current) => {
+      let verified: Session;
+      try {
+        verified = await passwordSession(setup, flows, saveWhile(current));
+        setScreen({ stage: "password", type: setup.type, session: verified });
+        await savePassword(verified, password, unconfirmedPassword);
+      } catch (cause) {
+        if (!current()) return;
+        if (cause instanceof LinkRefusedError) requestNewLink(setup.type);
+        else setError(passwordErrorText(cause));
+        return;
+      }
+      if (!current()) return;
+      // A reload from here on does not ask for the password again.
+      flows.clear();
+      if (setup.type === "recovery") {
+        store.clear();
+        // Signing in waits for the answer: it would end a session started before it.
+        await signOutSessions(verified.access_token, "global");
+        if (current()) endSession(null, { status: "Sign in with your new password." });
+        return;
+      }
+      unconfirmedPassword.current = null;
+      void signOutSessions(verified.access_token, "others");
+      await openWorkspace(verified, current);
+      if (current()) setScreen(null);
+    });
+  }
+
+  async function signOut() {
     if (!session || isSigningOut) return;
     const accessToken = session.access_token;
     clearWorkspaceLocation(router);
-    discardStoredSession();
-    const generation = operation.current;
-    const current = () => mounted.current && generation === operation.current;
+    endSession();
+    const current = startOperation();
     setIsSigningOut(true);
     try {
       await apiClient().signOut(accessToken);
     } catch {
-      if (current()) setAuthError("Signed out of this browser. The server could not be notified.");
+      if (current()) setError("Signed out of this browser. The server could not be notified.");
     } finally {
       if (current()) setIsSigningOut(false);
-    }
-  }
-
-  function requestNewRecoveryLink() {
-    const address = recoverySession?.user.email ?? email;
-    discardStoredSession();
-    setEmail(address);
-    resetAuthForm("recover");
-  }
-
-  async function handlePasswordUpdate(nextPassword: string): Promise<void> {
-    if (!recoverySession || isSubmitting || isRestoring) return;
-    const generation = ++operation.current;
-    const current = () => mounted.current && generation === operation.current;
-    setIsSubmitting(true);
-    setAuthError(null);
-    try {
-      const verified = await verifyRecoverySession(
-        recoverySession,
-        (value) => {
-          if (!current()) throw new DOMException("Password recovery was replaced", "AbortError");
-          return store.write(value);
-        },
-        recoverySession.user.id,
-      );
-      if (!current()) return;
-      const updated = await apiClient().updatePassword(verified.access_token, nextPassword);
-      if (!current()) return;
-      if (updated.id !== verified.user.id)
-        throw new AuthCallbackError("The recovery session changed. Request a new link.", true);
-      // Clear recovery state before another await or reload can replay the completed operation.
-      discardStoredSession();
-      setAuthStatusTitle("Password updated");
-      setAuthStatus("Sign in with your new password.");
-      void apiClient()
-        .signOut(verified.access_token)
-        .catch(() => {
-          /* Local credentials are already cleared. */
-        });
-    } catch (error) {
-      if (!current()) return;
-      if (
-        error instanceof AuthCallbackError ||
-        (error instanceof ApiError && [401, 403].includes(error.status ?? 0))
-      ) {
-        requestNewRecoveryLink();
-        setAuthError("Recovery link expired. Request a new one below.");
-      } else {
-        setAuthError(`Could not update your password. ${loadErrorDetail(error)}`);
-      }
-    } finally {
-      if (current()) setIsSubmitting(false);
     }
   }
 
@@ -354,16 +348,15 @@ export function useAuth() {
         updateIdentity(next);
       });
       return sameAccount(next.account, previous.account);
-    } catch (error) {
+    } catch (cause) {
       if (!current()) return false;
-      if (isTemporaryAuthError(error)) throw error;
-      if (error instanceof ApiError && error.status === 401) {
+      if (isTemporaryAuthError(cause)) throw cause;
+      if (cause instanceof ApiError && cause.status === 401) {
         await runSessionTask((save) =>
           renewIdentity(previous.session, save, { previous, forceCatalog }),
         );
       } else {
-        discardStoredSession();
-        setAuthError(`Please sign in again. ${loadErrorDetail(error)}`);
+        requireSignIn(cause);
       }
       return false;
     }
@@ -374,23 +367,23 @@ export function useAuth() {
     setEmail,
     password,
     setPassword,
-    authMode,
-    changeAuthMode,
-    authStatus,
-    authStatusTitle,
-    recoverySession,
+    screen,
+    changeScreen,
+    linkCount,
+    status: form.status,
+    error,
+    clearError,
     identity,
     isSubmitting,
     isSigningOut,
     isRestoring,
     restoreError,
-    authError,
-    handleAuthenticate,
-    handleSignOut,
+    signIn,
+    requestRecovery,
+    choosePassword,
+    signOut,
+    endSession,
     refreshIdentity,
     retryRestore,
-    discardStoredSession,
-    handlePasswordUpdate,
-    requestNewRecoveryLink,
   };
 }

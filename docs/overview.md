@@ -33,7 +33,7 @@ Daily inventory is a separate pipeline that feeds the Inventory tab only. See [I
 | Payout reports         | Saved reports, earlier versions, readiness                  | Members (own company), administrators |
 | Current fees           | SKU owners and fee periods                                  | Members read, administrators edit     |
 | Assignments            | Campaign, promotion and inbound shipment owners             | Members read own, administrators edit |
-| User access, Companies | Membership and companies                                    | Administrators                        |
+| User access, Companies | Invitations, membership and companies                       | Administrators                        |
 | Raw data               | Finances amounts and current invoices and warehouse reports | Administrators                        |
 | Financial review       | Every Finances amount by outcome, per month                 | Administrators                        |
 

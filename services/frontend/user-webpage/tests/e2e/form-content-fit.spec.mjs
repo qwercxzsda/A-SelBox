@@ -1,6 +1,23 @@
 import { expect, test } from "@playwright/test";
 import { mockSupabase, signIn } from "./fixtures.mjs";
-import { createReplies } from "./mocks/http.mjs";
+import { authError } from "./mocks/auth.mjs";
+import {
+  choosePassword,
+  newPassword,
+  openLink,
+  passwordForm,
+  saveButton,
+} from "./email-link-fixtures.mjs";
+import {
+  INVITED,
+  drawer,
+  drawerButton,
+  inviteDialog,
+  openAccount,
+  openInvite,
+  openUserAccess,
+  sendButton,
+} from "./invitation-fixtures.mjs";
 import {
   COMPANY,
   OTHER_COMPANY,
@@ -72,21 +89,9 @@ for (const [width, textSize] of [
     await expect(password).toHaveAttribute("type", "text");
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeFocused();
-    const createAccount = page.getByRole("button", {
-      name: "New to A-SelBox? Create an account",
-      exact: true,
-    });
-    await expectActionFits(createAccount);
-    await createAccount.press("Enter");
-    await expect(page.getByRole("heading", { name: "Create account", exact: true })).toBeFocused();
-    await expectContained(page, panel);
-    const signInAction = page.getByRole("button", {
-      name: "Already have an account? Sign in",
-      exact: true,
-    });
-    await expectActionFits(signInAction);
-    await signInAction.press("Enter");
-    await page.getByRole("button", { name: "Forgot password?", exact: true }).press("Enter");
+    const forgot = page.getByRole("button", { name: "Forgot password?", exact: true });
+    await expectActionFits(forgot);
+    await forgot.press("Enter");
     await expect(
       page.getByRole("heading", { name: "Reset your password", exact: true }),
     ).toBeFocused();
@@ -96,36 +101,28 @@ for (const [width, textSize] of [
     expect(fixture.authRequests).toBe(0);
   });
 
-  test(`recovery keeps a long email and validation usable at ${width}px with ${textSize}px text`, async ({
+  test(`choosing a password keeps a long email and validation usable at ${width}px with ${textSize}px text`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width, height: 844 });
-    await mockSupabase(page);
+    const fixture = await mockSupabase(page);
     const email = `${"x".repeat(60)}@${"y".repeat(60)}.example.test`;
-    await page.route("https://example.invalid/auth/v1/user", (route) =>
-      createReplies(route).reply({ id: "member-a", email }),
-    );
-    const hash = new URLSearchParams({
-      access_token: "token-member-a",
-      refresh_token: "refresh-member-a",
-      token_type: "bearer",
-      expires_in: "3600",
-      type: "recovery",
-    });
-    await page.goto(`/#${hash}`);
-    await expect(
-      page.getByRole("heading", { name: "Choose a new password", exact: true }),
-    ).toBeFocused();
+    fixture.accountEmails["member-a"] = email;
+    await openLink(page, fixture, "invite");
+    await expect(passwordForm(page)).toBeFocused();
     await enlargeText(page, textSize);
     const panel = page.locator(".login-shell > section");
+    await expectContained(page, panel);
+    fixture.passwordFailure = authError(422, "weak_password");
+    await choosePassword(page, "new-password-123");
+    await expect(panel).toContainText(`For ${email}.`);
     await page.screenshot({
-      path: testInfo.outputPath("recovery-long-email.png"),
+      path: testInfo.outputPath("choose-password-long-email.png"),
       fullPage: true,
       animations: "disabled",
     });
     await expectContained(page, panel);
-    await expect(panel).toContainText(`Resetting the password for ${email}.`);
-    const password = page.getByLabel(/^New password/);
+    const password = newPassword(page);
     const confirmation = page.getByLabel(/^Confirm new password/);
     await password.fill("new-password-123");
     await password.press("Tab");
@@ -139,18 +136,47 @@ for (const [width, textSize] of [
     await confirmation.press("Tab");
     await expect(toggles.nth(1)).toBeFocused();
     await page.keyboard.press("Tab");
-    const submit = page.getByRole("button", { name: "Update password", exact: true });
+    const submit = saveButton(page);
     await expect(submit).toBeFocused();
     await expectActionFits(submit);
     await submit.press("Enter");
     await expect(confirmation).toBeFocused();
     await expect(page.getByRole("alert")).toHaveText("The passwords do not match.");
     await expect(page.getByRole("alert")).toBeInViewport();
-    await expectActionFits(
-      page.getByRole("button", { name: "Request a new recovery link", exact: true }),
-    );
     await expectActionFits(page.getByRole("button", { name: "Back to sign in", exact: true }));
     await expectContained(page, panel);
+  });
+
+  test(`a long address leaves the invitation forms and actions readable at ${width}px with ${textSize}px text`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 844 });
+    const address = `${"x".repeat(60)}@${"y".repeat(60)}.example.test`;
+    const fixture = await openUserAccess(page, (state) => {
+      state.accountEmails[INVITED] = address;
+      state.companyNames[COMPANY] = "Company" + "X".repeat(160);
+    });
+    await enlargeText(page, textSize);
+    await openInvite(page, address);
+    await expectActionFits(sendButton(page));
+    await expectContained(page, inviteDialog(page));
+    fixture.invitationFailure = { status: 502, code: "invitation_failed" };
+    await sendButton(page).click();
+    await expect(inviteDialog(page).getByRole("alert")).toBeFocused();
+    await expectContained(page, inviteDialog(page));
+    await page.screenshot({ path: testInfo.outputPath("invite-long-email.png") });
+    await page.keyboard.press("Escape");
+    await expect(inviteDialog(page)).toBeHidden();
+    await openAccount(page, address);
+    for (const name of ["Resend invitation", "Cancel invitation"])
+      await expectActionFits(drawerButton(page, name));
+    await expectContained(page, drawer(page));
+    await drawerButton(page, "Cancel invitation").click();
+    await expect(drawer(page)).toContainText(`${address} can no longer join.`);
+    await expectContained(page, drawer(page));
+    for (const name of ["Cancel invitation", "Keep invitation"])
+      await expectActionFits(drawerButton(page, name));
+    await page.screenshot({ path: testInfo.outputPath("cancel-long-email.png") });
   });
 
   test(`long company names leave membership confirmation readable at ${width}px with ${textSize}px text`, async ({

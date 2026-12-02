@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { deferred, mockSupabase, rowWithSku, signIn } from "./fixtures.mjs";
-import { createReplies } from "./mocks/http.mjs";
+import { authError } from "./mocks/auth.mjs";
 
 const SESSION_KEY = "aselbox.auth.session.v1:https://example.invalid";
 const restoring = (page) => page.getByRole("status").filter({ hasText: "Restoring session…" });
@@ -170,6 +170,7 @@ test("sign-out removes the saved session before a slow logout, and reload stays 
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await started.promise;
     expect(await storedSession(page)).toBeNull();
+    await expect(page.getByRole("button", { name: "Signing out…", exact: true })).toBeDisabled();
     await page.reload();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
     await expect(page.getByRole("tab")).toHaveCount(0);
@@ -202,13 +203,34 @@ for (const status of [400, 401, 403]) {
     fixture.authStatusForRequest = () => status;
     await page.reload();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText(`HTTP ${status}`);
+    await expect(page.getByRole("alert")).toHaveText("Please sign in again. Your session ended.");
     expect(await storedSession(page)).toBeNull();
     expect(refreshCalls(fixture)).toHaveLength(1);
     expect(fixture.identityRequests).toHaveLength(0);
     await expect(page.getByRole("tab")).toHaveCount(0);
   });
 }
+
+for (const [status, detail] of [
+  [503, "The server returned HTTP 503."],
+  [429, "Too many attempts. Wait a minute, then try again."],
+])
+  test(`a refresh that fails for now (HTTP ${status}) keeps the session for Retry`, async ({
+    page,
+  }) => {
+    const fixture = await mockSupabase(page);
+    await seedExpiredSession(page);
+    const saved = await storedSession(page);
+    fixture.authStatusForRequest = () => status;
+    await page.reload();
+    await expect(page.getByRole("alert")).toContainText("Could not restore your session");
+    await expect(page.getByRole("alert")).toContainText(detail);
+    expect(await storedSession(page)).toEqual(saved);
+    fixture.authStatusForRequest = () => 200;
+    await page.getByRole("button", { name: "Retry session", exact: true }).click();
+    await expect(rowWithSku(page, "ALPHA-001")).toBeVisible({ timeout: 15_000 });
+    expect(refreshCalls(fixture)).toHaveLength(2);
+  });
 
 for (const failure of ["server", "offline"]) {
   test(`a ${failure} restore failure retains the session for explicit retry without showing the workspace`, async ({
@@ -245,12 +267,12 @@ for (const failure of ["server", "offline"]) {
   });
 }
 
-test("an unauthorized saved access token gets one refresh fallback before server identity is loaded", async ({
+test("a saved access token Auth refuses (403) gets one refresh fallback before server identity is loaded", async ({
   page,
 }) => {
   const fixture = await mockSupabase(page);
   await signIn(page);
-  fixture.sessionUserStatus = 401;
+  fixture.sessionUserStatus = 403;
   await page.reload();
   await expect(rowWithSku(page, "ALPHA-001")).toBeVisible();
   expect(refreshCalls(fixture)).toHaveLength(1);
@@ -349,6 +371,31 @@ test("a late abandoned refresh cannot overwrite a different member's newly signe
   }
 });
 
+test("an abandoned refresh that never ends does not keep a new sign-in from retrying", async ({
+  page,
+}) => {
+  const fixture = await mockSupabase(page);
+  await seedExpiredSession(page);
+  const release = deferred();
+  fixture.beforeAuth = ({ grantType }) =>
+    grantType === "refresh_token" ? release.promise : Promise.resolve();
+  try {
+    await page.reload();
+    await expect.poll(() => refreshCalls(fixture).length).toBe(1);
+    await page.getByRole("button", { name: "Sign in instead", exact: true }).click();
+    fixture.revisionStatus = 503;
+    await page.getByLabel(/^Email/).fill("member-b@example.test");
+    await page.getByLabel(/^Password/).fill("synthetic-password");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("Could not restore your session");
+    fixture.revisionStatus = 200;
+    await page.getByRole("button", { name: "Retry session", exact: true }).click();
+    await expect(rowWithSku(page, "BRAVO-001")).toBeVisible({ timeout: 15_000 });
+  } finally {
+    release.resolve();
+  }
+});
+
 test("a failed identity lookup retains rotated tokens and retry verifies the new access token without another refresh", async ({
   page,
 }) => {
@@ -399,11 +446,27 @@ test("a failed logout reports the browser session was cleared", async ({ page })
   expect(await storedSession(page)).toBeNull();
 });
 
-test("a rejected password shows a neutral credential hint", async ({ page }) => {
+test("signing out of a session the server has already ended reports nothing", async ({ page }) => {
   await mockSupabase(page);
-  await page.route("**/auth/v1/token?grant_type=password", (route) =>
-    createReplies(route).reply({ error_code: "invalid_credentials" }, 400),
+  await signIn(page);
+  await page.route("**/auth/v1/logout?*", (route) =>
+    route.fulfill({
+      status: 403,
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: { error_code: "session_not_found" },
+    }),
   );
+  const answered = page.waitForResponse("**/auth/v1/logout?*");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await (await answered).finished();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await storedSession(page)).toBeNull();
+});
+
+test("a rejected password shows a neutral credential hint", async ({ page }) => {
+  const fixture = await mockSupabase(page);
+  fixture.signInFailure = authError(400, "invalid_credentials");
   await page.getByLabel(/^Email/).fill("member-a@example.test");
   await page.getByLabel(/^Password/).fill("wrong-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

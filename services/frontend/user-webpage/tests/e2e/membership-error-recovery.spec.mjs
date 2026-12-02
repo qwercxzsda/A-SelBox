@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { mockSupabase, signIn } from "./fixtures.mjs";
+import { deferred, mockSupabase, signIn } from "./fixtures.mjs";
 
 const targetUser = "00000000-0000-4000-8000-000000000001";
 const northCompany = "00000000-0000-4000-8000-00000000000a";
 const southCompany = "00000000-0000-4000-8000-00000000000b";
 
-async function selectMembership(page) {
+async function selectMembership(page, configure = () => {}) {
   const fixture = await mockSupabase(page);
   fixture.roles["member-a"] = "administrator";
   fixture.roles[targetUser] = "unassigned";
@@ -13,6 +13,7 @@ async function selectMembership(page) {
   fixture.companyIds[targetUser] = null;
   fixture.companyNames[northCompany] = "North Company";
   fixture.companyNames[southCompany] = "South Company";
+  configure(fixture);
   await signIn(page);
   await page.getByRole("tab", { name: "User access", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "concurrent-member@example.test" });
@@ -73,4 +74,53 @@ test("an uncertain membership response stays explained after a committed assignm
   await expect(problem).toBeFocused();
   await expect(drawer.getByRole("button", { name: "Save membership", exact: true })).toBeDisabled();
   expect(fixture.membershipRequests).toHaveLength(1);
+});
+
+for (const change of ["Save membership", "Revoke membership"])
+  for (const counted of ["with", "after"])
+    test(`${change} of an account deleted meanwhile says so on the page (counted ${counted} the list)`, async ({
+      page,
+    }) => {
+      const { fixture, row, drawer } = await selectMembership(page, (state) => {
+        if (change === "Save membership") return;
+        state.roles[targetUser] = "member";
+        state.companyIds[targetUser] = southCompany;
+      });
+      const count = deferred();
+      if (counted === "after")
+        await page.route("**/rest/v1/rpc/account_directory*", async (route) => {
+          if (route.request().method() === "HEAD") await count.promise;
+          await route.fallback();
+        });
+      if (change === "Revoke membership")
+        await drawer.getByRole("button", { name: change, exact: true }).click();
+      delete fixture.roles[targetUser];
+      await drawer
+        .getByRole("button", { name: change.replace("Revoke membership", "Confirm revocation") })
+        .click();
+      await expect(row).toHaveCount(0);
+      await expect(drawer).toHaveCount(0);
+      count.resolve();
+      const problem = page.getByRole("alert");
+      await expect(problem).toHaveText(
+        "Could not save the membership: concurrent-member@example.testThis account no longer exists.",
+      );
+      await expect(problem).toBeFocused();
+      expect(fixture.membershipRequests).toHaveLength(1);
+    });
+
+test("a failed save does not take focus back once its details are closed", async ({ page }) => {
+  const { fixture, drawer } = await selectMembership(page);
+  const saving = deferred();
+  fixture.beforeMembership = () => saving.promise;
+  delete fixture.roles[targetUser];
+  await drawer.getByRole("button", { name: "Save membership", exact: true }).click();
+  await expect.poll(() => fixture.membershipRequests.length).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  const search = page.getByRole("searchbox").first();
+  await search.focus();
+  saving.resolve();
+  await expect(page.getByRole("alert")).toContainText("This account no longer exists.");
+  await expect(search).toBeFocused();
 });

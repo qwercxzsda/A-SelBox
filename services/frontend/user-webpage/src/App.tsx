@@ -6,7 +6,7 @@ import { ErrorAlert } from "./ErrorAlert.tsx";
 import { accountLabel } from "./view-model.ts";
 import { useAuth } from "./use-auth.ts";
 import { RecoveryRequestPanel } from "./RecoveryRequestPanel.tsx";
-import { PasswordRecoveryPanel } from "./PasswordRecoveryPanel.tsx";
+import { ChoosePasswordPanel } from "./ChoosePasswordPanel.tsx";
 import "./App.css";
 
 const AuthenticatedWorkspace = lazy(async () => {
@@ -31,30 +31,8 @@ function WorkspaceLoadError() {
 }
 
 function App() {
-  const {
-    email,
-    setEmail,
-    password,
-    setPassword,
-    authMode,
-    changeAuthMode,
-    authStatus,
-    authStatusTitle,
-    recoverySession,
-    identity,
-    isSubmitting,
-    isSigningOut,
-    isRestoring,
-    restoreError,
-    authError,
-    handleAuthenticate,
-    handleSignOut,
-    refreshIdentity,
-    retryRestore,
-    discardStoredSession,
-    handlePasswordUpdate,
-    requestNewRecoveryLink,
-  } = useAuth();
+  const auth = useAuth();
+  const { identity, screen, email, error, isSubmitting, isSigningOut } = auth;
   useEffect(() => {
     if (!identity) document.title = "A-SelBox";
   }, [identity]);
@@ -72,7 +50,7 @@ function App() {
               <Button
                 variant="default"
                 disabled={isSigningOut}
-                onClick={() => void handleSignOut()}
+                onClick={() => void auth.signOut()}
                 type="button"
               >
                 {isSigningOut ? "Signing out…" : "Sign out"}
@@ -81,56 +59,62 @@ function App() {
           ) : null}
         </header>
 
-        {isRestoring || restoreError ? (
+        {auth.isRestoring || auth.restoreError ? (
           <SessionRestorePanel
-            pending={isRestoring}
-            error={restoreError}
-            onRetry={() => void retryRestore()}
-            onSignIn={discardStoredSession}
-          />
-        ) : recoverySession ? (
-          <PasswordRecoveryPanel
-            email={recoverySession.user.email}
-            pending={isSubmitting}
-            error={authError}
-            onSubmit={handlePasswordUpdate}
-            onRequestLink={requestNewRecoveryLink}
-            onCancel={discardStoredSession}
-          />
-        ) : !identity && authMode === "recover" ? (
-          <RecoveryRequestPanel
-            email={email}
-            onEmailChange={setEmail}
-            onSubmit={(event) => void handleAuthenticate(event)}
+            pending={auth.isRestoring}
+            error={auth.restoreError}
+            onRetry={() => void auth.retryRestore()}
             onSignIn={() => {
-              changeAuthMode("sign-in");
+              auth.endSession();
             }}
-            pending={isSubmitting}
-            error={authError}
-            status={authStatus}
           />
-        ) : !identity ? (
-          <LoginPanel
-            mode={authMode === "sign-up" ? "sign-up" : "sign-in"}
-            email={email}
-            error={authError}
-            status={authStatus}
-            statusTitle={authStatusTitle}
-            pending={isSubmitting || isSigningOut}
-            onModeChange={changeAuthMode}
-            onEmailChange={setEmail}
-            onPasswordChange={setPassword}
-            onSubmit={(event) => void handleAuthenticate(event)}
-            password={password}
-          />
-        ) : (
+        ) : identity ? (
           <Suspense fallback={<Text role="status">Loading workspace…</Text>}>
             <AuthenticatedWorkspace
               key={`${identity.account.user_id}:${identity.account.access_role}:${identity.account.company_id ?? ""}`}
               identity={identity}
-              onRefreshIdentity={refreshIdentity}
+              onRefreshIdentity={auth.refreshIdentity}
             />
           </Suspense>
+        ) : screen?.stage === "request" ? (
+          <RecoveryRequestPanel
+            email={email}
+            onEmailChange={auth.setEmail}
+            onSubmit={(event) => void auth.requestRecovery(event)}
+            onSignIn={() => {
+              auth.changeScreen(null);
+            }}
+            pending={isSubmitting}
+            error={error}
+            status={auth.status}
+          />
+        ) : screen ? (
+          <ChoosePasswordPanel
+            key={auth.linkCount}
+            setup={screen}
+            pending={isSubmitting}
+            error={error}
+            onClearError={auth.clearError}
+            onSubmit={(password) => void auth.choosePassword(screen, password)}
+            onCancel={() => {
+              auth.endSession();
+            }}
+          />
+        ) : (
+          <LoginPanel
+            email={email}
+            error={error}
+            status={auth.status}
+            signingIn={isSubmitting}
+            signingOut={isSigningOut}
+            onForgotPassword={() => {
+              auth.changeScreen({ stage: "request" });
+            }}
+            onEmailChange={auth.setEmail}
+            onPasswordChange={auth.setPassword}
+            onSubmit={(event) => void auth.signIn(event)}
+            password={auth.password}
+          />
         )}
       </div>
     </main>

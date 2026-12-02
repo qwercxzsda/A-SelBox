@@ -16,9 +16,54 @@ major_version = 17
 enabled = false
 
 [auth]
-enable_signup = true
+enable_signup = false
 site_url = "http://127.0.0.1:5173"
-additional_redirect_urls = ["http://127.0.0.1:5173/", "http://localhost:5173", "http://localhost:5173/"]
+# Every email links to the Site URL, so no other page may ask for links of its own.
+additional_redirect_urls = []
+minimum_password_length = 8
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+otp_expiry = 86400
+# Auth also accepts a numeric code in place of a link. No email shows it, and nobody must be able to
+# guess it in 24 hours.
+otp_length = 10
+
+# The app has no second factor, and an account that has one cannot reset its password.
+[auth.mfa.totp]
+enroll_enabled = false
+verify_enabled = false
+
+[auth.email.template.invite]
+subject = "Your invitation to A-SelBox"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.recovery]
+subject = "Reset your A-SelBox password"
+content_path = "./supabase/templates/recovery.html"
+
+# The app never asks for the emails below, but others can make Auth send them, and Auth's own
+# templates link to /auth/v1/verify. The link of a confirmation works as an invitation and the link
+# of a magic link email as a recovery.
+[auth.email.template.confirmation]
+subject = "Your invitation to A-SelBox"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.magic_link]
+subject = "Reset your A-SelBox password"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.email_change]
+subject = "Your A-SelBox email address"
+content_path = "./supabase/templates/email_change.html"
+
+[local_smtp]
+port = 54324
+
+# The function verifies the caller itself.
+[functions.invitations]
+verify_jwt = false
 
 [studio]
 port = 54323

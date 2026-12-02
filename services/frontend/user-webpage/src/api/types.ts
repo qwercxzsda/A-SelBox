@@ -22,6 +22,14 @@ export interface Session {
   user: SessionUser;
 }
 
+/** What an account email asks for: accept an invitation, or reset the password. */
+export type EmailLinkType = "invite" | "recovery";
+
+export interface EmailLink {
+  type: EmailLinkType;
+  tokenHash: string;
+}
+
 export interface Company {
   id: string;
   name: string;

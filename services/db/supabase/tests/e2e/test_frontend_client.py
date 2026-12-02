@@ -25,6 +25,8 @@ from services.sync.src.reference.acquisition import ReferenceRequest
 
 
 class FrontendClientTests(LocalWorkflowCase):
+    account_services = True
+
     def seed_promotion(self) -> None:
         raw = {
             "promotionId": "coupon",
@@ -87,7 +89,8 @@ class FrontendClientTests(LocalWorkflowCase):
         docker = shutil.which("docker")
         if docker is None:
             self.fail("Docker is required to run the frontend client.")
-        # Join only this test's gateway network namespace; login tokens stay in the stdin pipe.
+        # Join only this test's gateway network namespace, where Mailpit has its container's name;
+        # login tokens stay in the stdin pipe.
         run = subprocess.run(  # noqa: S603 - fixed Docker command for our disposable gateway
             [
                 docker,
@@ -107,6 +110,7 @@ class FrontendClientTests(LocalWorkflowCase):
             input=json.dumps(
                 {
                     "publishableKey": self.stack.publishable_key,
+                    "mailUrl": f"http://supabase_inbucket_{self.stack.project_id}:8025",
                     "admin": {"userId": user_id, "token": token},
                     "members": members,
                 }

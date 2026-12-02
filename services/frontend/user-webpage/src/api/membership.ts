@@ -3,6 +3,9 @@ import type { AppAccount } from "./types.ts";
 import { parseAppAccount } from "./workspace.ts";
 import { parseSingleObjectRow, requireUuid } from "./validation.ts";
 
+/** The account was deleted; PostgREST answers this code with status 500. */
+export const NO_ACCOUNT = "P0002";
+
 interface SetCompanyMembershipOptions {
   accessToken: string;
   account: AppAccount;
@@ -31,6 +34,8 @@ export function createMembershipApi({ postRpc }: ApiTransport) {
             p_expected_company_id: account.company_id,
           },
           "Company membership",
+          undefined,
+          [NO_ACCOUNT],
         ),
         "Company membership",
       );

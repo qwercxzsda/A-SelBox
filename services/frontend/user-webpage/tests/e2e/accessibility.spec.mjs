@@ -14,33 +14,84 @@ import {
 } from "./sku-configuration-fixtures.mjs";
 import { companyRow, companyDrawer, closeCompanyDetails } from "./company-actions.mjs";
 import { liveRow } from "./api-fixtures.mjs";
+import { authError } from "./mocks/auth.mjs";
+import {
+  choosePassword,
+  openLink,
+  resetForm,
+  saveButton,
+  typePassword,
+} from "./email-link-fixtures.mjs";
+import {
+  drawerButton,
+  inviteDialog,
+  openAccount,
+  openInvite,
+  openUserAccess,
+  sendButton,
+} from "./invitation-fixtures.mjs";
 
-for (const mode of ["sign-in", "sign-up", "recover"]) {
+for (const mode of ["sign-in", "recover"]) {
   test(`accessibility: ${mode} form`, async ({ page, expectAccessible }) => {
     await mockSupabase(page);
-    if (mode !== "sign-in") {
-      await page
-        .getByRole("button", {
-          name: mode === "sign-up" ? "New to A-SelBox? Create an account" : "Forgot password?",
-          exact: true,
-        })
-        .click();
-    }
+    if (mode === "recover")
+      await page.getByRole("button", { name: "Forgot password?", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Email", exact: true })).toBeVisible();
     await expectAccessible(mode);
   });
 }
 
+for (const type of ["invite", "recovery"]) {
+  test(`accessibility: ${type} link form, its refusals and its replacement`, async ({
+    page,
+    expectAccessible,
+  }) => {
+    const fixture = await mockSupabase(page);
+    await openLink(page, fixture, type);
+    await expectAccessible(`${type}-link`);
+    await typePassword(page, "new-password-123", "different-password");
+    await saveButton(page).click();
+    await expect(page.getByRole("alert")).toHaveText("The passwords do not match.");
+    await expectAccessible(`${type}-link-mismatch`);
+    fixture.passwordFailure = authError(422, "weak_password");
+    await choosePassword(page, "new-password-123");
+    await expect(page.getByRole("alert")).toHaveText("Choose a stronger password.");
+    await expectAccessible(`${type}-link-weak-password`);
+    await openLink(page, fixture, type);
+    fixture.emailLinks = {};
+    await choosePassword(page, "new-password-123");
+    await expect(resetForm(page)).toBeVisible();
+    await expectAccessible(`${type}-link-refused`);
+  });
+}
+
+for (const width of [1440, 390]) {
+  test(`accessibility: inviting a user and an account's invitation at ${width}px`, async ({
+    page,
+    expectAccessible,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const fixture = await openUserAccess(page);
+    await expectAccessible(`user-access-${width}`);
+    await openInvite(page);
+    await expectAccessible(`invite-user-${width}`);
+    fixture.invitationFailure = { status: 409, code: "already_accepted" };
+    await sendButton(page).click();
+    await expect(inviteDialog(page).getByRole("alert")).toBeVisible();
+    await expectAccessible(`invite-user-refused-${width}`);
+    await page.keyboard.press("Escape");
+    await expect(inviteDialog(page)).toBeHidden();
+    await openAccount(page);
+    await expectAccessible(`invitation-details-${width}`);
+    await drawerButton(page, "Cancel invitation").click();
+    await expectAccessible(`invitation-cancel-${width}`);
+  });
+}
+
 test("accessibility: sign-in error feedback on a phone", async ({ page, expectAccessible }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockSupabase(page);
-  await page.route("**/auth/v1/token*", (route) =>
-    route.fulfill({
-      status: 400,
-      contentType: "application/json",
-      body: JSON.stringify({ message: "These credentials could not be verified." }),
-    }),
-  );
+  const fixture = await mockSupabase(page);
+  fixture.signInFailure = authError(400, "invalid_credentials");
   await page.getByRole("textbox", { name: "Email", exact: true }).fill("qa@example.test");
   await page.getByLabel(/^Password/).fill("synthetic-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

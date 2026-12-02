@@ -82,10 +82,10 @@ export const TABLE_COLUMNS: Record<TableDatasetKey, readonly ColumnDefinition[]>
   ],
   accounts: [
     column("email", "Email", "name"),
-    column("email_confirmed", "Email confirmed", "text"),
+    column("email_confirmed", "Status", "status"),
     column("access_role", "Role", "text"),
     column("company_id", "Company", "company"),
-    column("created_at", "Joined (UTC)", "instant"),
+    column("created_at", "Created (UTC)", "instant"),
   ],
   ad_invoices: [
     column("invoice_date", "Invoice date", "day"),

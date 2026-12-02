@@ -1,7 +1,7 @@
 import { loadErrorDetail } from "./load-error.ts";
 
 /** Every failed change names itself in one form: "save the assignment", "add the company". */
-type FailedChange = `${"save" | "add" | "delete"} the ${string}`;
+type FailedChange = `${"save" | "add" | "delete" | "send" | "cancel"} the ${string}`;
 
 /**
  * A failed change, worded like a failed read: the title names the change ("Could not save the
