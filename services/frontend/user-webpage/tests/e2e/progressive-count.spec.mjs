@@ -451,6 +451,25 @@ test("new rows that contradict a cached count trigger a fresh count without a re
   expect(fixture.countRequests.map(({ count }) => count)).toEqual([10, 30]);
 });
 
+test("a changed revision whose recount repeats the total shows it again", async ({ page }) => {
+  await page.clock.install();
+  const fixture = await mockSupabase(page);
+  await signIn(page);
+  await expect(pagination(page, 1, 2)).toBeVisible();
+  const release = deferred();
+  fixture.beforeCount = () => release.promise;
+  fixture.revisions.finances = "1";
+  try {
+    await page.clock.fastForward(60_000);
+    await expect(pagination(page, 1, "—")).toBeVisible();
+    release.resolve();
+    await expect(pagination(page, 1, 2)).toBeVisible();
+    expect(fixture.countRequests).toHaveLength(2);
+  } finally {
+    release.resolve();
+  }
+});
+
 test("an immediate revision row response still refreshes the count once", async ({ page }) => {
   await page.clock.install();
   const fixture = await mockSupabase(page);
